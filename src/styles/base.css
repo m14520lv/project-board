@@ -14,9 +14,7 @@ body {
   min-height: 100vh;
   background: var(--bg);
   color: var(--text);
-  font-family: var(--font-ui);
-  font-size: var(--fs-item);
-  line-height: var(--lh-item);
+  font: var(--font-body);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
@@ -79,6 +77,7 @@ kbd {
   border: 0;
 }
 
-.tabular {
+/* :root raises specificity above module classes, whose `font` shorthand resets font-variant-numeric. */
+:root .tabular {
   font-variant-numeric: tabular-nums;
 }

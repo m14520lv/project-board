@@ -4,6 +4,20 @@ Screenshot review loop (SPEC §14.4), run after every milestone with at least 2 
 
 ---
 
+## Typography change: system font only (D-52)
+
+### Pass 1
+Board, tooltip, and mobile Today, in light and dark at 1440 and 390.
+- The wordmark and the rail's "Today" now share 20 / 600 / −0.02em, and the empty-state heading is 15 / 600 in `--text-2`. Controls are 13 / 400.
+- The serif's extra ascender height is gone, so the header and rail header feel tighter and more like a macOS toolbar.
+- **Native-macOS check:** weights match Reminders' list headers (semibold, not bold), and nothing reads heavier than the titles. No changes needed.
+- **Network:** zero font requests on macOS in Chromium and WebKit, asserted in E2E.
+
+### Pass 2
+Re-shot after the baselines were regenerated. No issues.
+
+---
+
 ## M0: shell (header, empty board, Today rail)
 
 ### Pass 1

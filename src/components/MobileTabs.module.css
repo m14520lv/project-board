@@ -31,7 +31,7 @@
   padding: 0 var(--space-4);
   border-radius: var(--r-full);
   color: var(--text-3);
-  font-size: var(--fs-control);
+  font: var(--font-control);
   font-weight: var(--fw-medium);
   transition: color var(--dur-fast) var(--ease-out);
 }

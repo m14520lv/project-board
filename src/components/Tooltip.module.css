@@ -11,8 +11,7 @@
   backdrop-filter: var(--glass-blur);
   box-shadow: var(--shadow-popover), var(--glass-highlight);
   color: var(--text-2);
-  font-size: var(--fs-meta);
-  line-height: var(--lh-meta);
+  font: var(--font-meta);
   pointer-events: none;
   opacity: 0;
   transform: translateY(2px);

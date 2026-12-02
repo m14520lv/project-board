@@ -104,7 +104,7 @@ A restored older version has older timestamps, so another device's next merge wo
 - **D-37 · Settings surface.** Settings opens as a right-side slide-over panel (glass, because it floats) with General, Sync, and History tabs. It's addressable by hash (`#settings/sync`, `#settings/history`), so clicking the error dot can deep-link into it.
 - **D-38 · Tooltips.** A small custom tooltip (glass, 400 ms delay) that also shows on keyboard focus and is linked with `aria-describedby`.
 - **D-39 · Theme.** `settings.theme` syncs across devices. `auto` follows `prefers-color-scheme`, and `light`/`dark` set `data-theme` on `<html>`. Dark shadows use low-alpha black, which is allowed because "no pure black" applies to surfaces and text.
-- **D-40 · Fonts.** `@fontsource-variable/source-serif-4`, latin subset only, self-hosted.
+- **D-40 · Fonts.** ~~`@fontsource-variable/source-serif-4`, self-hosted.~~ Superseded by D-52.
 
 ### Sync, data, and repo
 - **D-41 · First-run init (§2.1).** A remote `data.json` of `{}` (or a 404) counts as uninitialized, and the app writes a fresh `BoardData`. A remote file that's non-empty but fails Zod validation is **never** overwritten. The app shows the error state and offers Export and Restore from history.
@@ -117,4 +117,17 @@ A restored older version has older timestamps, so another device's next merge wo
 - **D-48 · Sync dot while sync is off.** A solid `--text-4` dot with the tooltip "Saved on this device · Sync is off". "Synced" uses `--text-3`. Amber and red are reserved for "waiting" and "error".
 - **D-49 · Rail count at zero.** The "N left" count is hidden when nothing is left, so the empty rail header shows just the title and date.
 - **D-50 · Touch copy.** Below 900 px, any instruction that says "hover" is rephrased as "tap", e.g. "Tap any task, then ☀."
-- **D-51 · Portable lockfile.** `package-lock.json` only contains `https://registry.npmjs.org/` URLs, so CI can run `npm ci` anywhere. A grep in CI fails the build if the lockfile ever contains another host.
+- **D-51 · Portable lockfile.** *Revised by the user, 2026-12-02:* local installs always use the machine's configured npm registry. Nothing in the repo or in scripts overrides it.
+  - **Lockfile:** `package-lock.json` only contains canonical `https://registry.npmjs.org/` URLs.
+  - **Local installs:** npm's default `replace-registry-host=npmjs` maps those URLs to the configured registry. Verified with an empty cache: every tarball came from the configured registry, and none came from npmjs directly.
+  - **Normalizing:** `scripts/normalize-lockfile.mjs` runs on `postinstall`, and as `npm run lock:fix` after `npm install <pkg>`, which skips root lifecycle scripts. It rewrites a `resolved` URL only when it's on the configured registry's host **and** ends in the standard `<name>/-/<name>-<version>.tgz` path for that entry. That way the tarball and its `integrity` hash are identical. Anything else fails loudly. The registry is read from `npm config` at runtime, so no host is hard-coded.
+  - **Guards:** the pre-commit hook rejects a staged lockfile with any non-npmjs `resolved` URL, and CI keeps its own grep guard before `npm ci`.
+
+### Typography
+- **D-52 · One family, Apple-native type (§11.4).** *User, 2026-12-02.* The serif is dropped entirely, and the board should read like Apple's own apps.
+  - **Stack:** `-apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Inter", system-ui, "Segoe UI", sans-serif`.
+  - **Inter fallback:** Inter (variable, latin and latin-ext) is self-hosted through `@font-face` rules named `"Inter"` in `src/styles/fonts.css`. Browsers only fetch a web font that's actually used for rendering, so on macOS and iOS, where the system font matches first, it's never requested. E2E asserts zero font requests on macOS (Chromium and WebKit), and same-origin Inter requests elsewhere (Linux CI).
+  - **Role tokens:** `--font-wordmark`, `--font-rail-title`, `--font-title`, `--font-heading`, `--font-body`, `--font-status`, `--font-control`, `--font-meta`, `--font-pill`, and `--font-badge` are `font` shorthands, paired with `--tracking-*` tokens. Values are in SPEC §11.4.
+  - **Controls:** buttons and search use 13 / 400, like macOS toolbar buttons. The mobile segmented control uses 500 for both states, so the selected label doesn't change width.
+  - **`.tabular`:** the utility is `:root .tabular`, so it beats module classes whose `font` shorthand resets `font-variant-numeric`.
+  - **Visual baselines:** intentionally regenerated for this change.

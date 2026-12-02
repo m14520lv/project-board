@@ -44,11 +44,8 @@
 }
 
 .title {
-  font-family: var(--font-display);
-  font-size: var(--fs-rail-title);
-  font-weight: var(--fw-medium);
-  line-height: 1.2;
-  letter-spacing: -0.01em;
+  font: var(--font-rail-title);
+  letter-spacing: var(--tracking-rail-title);
   color: var(--text);
 }
 
@@ -56,8 +53,7 @@
   display: flex;
   gap: var(--space-2);
   color: var(--text-3);
-  font-size: var(--fs-meta);
-  line-height: var(--lh-meta);
+  font: var(--font-meta);
 }
 
 .empty {
@@ -77,8 +73,7 @@
 .emptyText {
   max-width: 200px;
   color: var(--text-3);
-  font-size: var(--fs-control);
-  line-height: var(--lh-item);
+  font: var(--font-control);
 }
 
 .inlineIcon {

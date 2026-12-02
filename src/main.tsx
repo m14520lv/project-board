@@ -1,4 +1,4 @@
-import '@fontsource-variable/source-serif-4/opsz.css';
+import './styles/fonts.css';
 import './styles/tokens.css';
 import './styles/base.css';
 

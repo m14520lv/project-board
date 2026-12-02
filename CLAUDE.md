@@ -7,6 +7,7 @@
 - **Gray by default.** Ink color is only for titles, item text, and plan pills. Meta, labels, status text, and archive content step down the gray ramp (§11).
 - DO TODAY, DO TOMORROW, and ADDRESS must stay the most noticeable elements. Nothing else may compete with them.
 - Every warning pairs color with a word or icon.
+- One typeface: the Apple system font stack, with self-hosted Inter only as the non-Apple fallback (never downloaded on macOS/iOS). Build hierarchy from weight, size, and tracking using the `--font-*` / `--tracking-*` role tokens (§11.4). Never add a serif or a second family.
 - Use glass only on floating layers.
 - Never animate layout-triggering properties (`width`, `height`, `top`/`left`/`right`/`bottom`, `margin`, `padding`, `inset`, `font-size`, etc.). Movement and size changes use `transform` and `opacity`, plus Motion `layout` for height and reflow.
   - **Allowed exception, paint-only transitions:** `color`, `background-color`, `border-color`, `fill`, and `stroke-dashoffset`, each at ≤ 700 ms. Use these for text and pill color fades, the checkbox fill and tick draw, and the jump-to background flash. Never `box-shadow`, `filter`, or `backdrop-filter` (fade a pseudo-element's opacity instead).

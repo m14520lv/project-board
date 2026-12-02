@@ -29,7 +29,7 @@ The visual language is warm and calm, close to Claude's palette: pastel accents 
 | State | **Zustand** with an undo/redo command stack | Small, and makes undo easy. |
 | Validation | **Zod** schema for `data.json`, with versioned migrations | Bad data never gets rendered. |
 | Dates | **date-fns**, plus **chrono-node** for natural-language dates | "fri", "next week", "in 3 days". |
-| Fonts | Self-hosted via **@fontsource** (`Source Serif 4`), with the system sans stack for UI | No runtime CDN, so the CSP can stay strict. |
+| Fonts | One family: the Apple system font, with **Inter** (variable, self-hosted via `@fontsource-variable/inter`) as the fallback for non-Apple devices only | Feels like Apple's own apps. No runtime CDN, so the CSP can stay strict. |
 | Deploy | GitHub Actions workflow: build, then `actions/deploy-pages` | Every push to `main` deploys. |
 | Tests | **Vitest** (unit), **Playwright** (E2E + visual + clock control), **@axe-core/playwright** (a11y) | See §14. |
 
@@ -148,7 +148,7 @@ Only `check` items can have `due`, `plannedFor`, or `priority`. If one of those 
 
 ```
 ┌────────────────────────────────────────────────┐  ← 3px pastel bar (optional)
-│ Project title (serif)        Edited 3h ago [1d] │  ⋯ on hover
+│ Project title (semibold)     Edited 3h ago [1d] │  ⋯ on hover
 │ ⌄ Status  Nov 28 [⚠ Overdue]  One-line status…  🗄 │
 │ ───────────────────────────────────────────── │
 │ ① [DO TODAY] ○ Ship the review doc     Fri     │
@@ -169,7 +169,7 @@ Only `check` items can have `due`, `plannedFor`, or `priority`. If one of those 
 - The `⋯` menu fades in on hover. It contains: Color (9 swatches plus None), Collapse, Archive project, and Delete (with a confirm step and undo).
 
 ### 5.2 Title row
-- The title is editable in place (contenteditable, single line, wraps up to 2 lines). It uses the serif face at 17/1.3, weight 500, in `--text`.
+- The title is editable in place (contenteditable, single line, wraps up to 2 lines). It uses `--font-title` (15/1.3, weight 600, letter-spacing −0.01em) in `--text`.
 - **Last edited** is right-aligned, 12 px, `--text-3`, e.g. "Edited just now", "3h ago", "Yesterday", "Mon". The tooltip shows the full timestamp.
   - `lastTouchedAt` updates on any **content** edit inside the card: title, status, and item text, kind, check, due, plan, or priority.
   - It does **not** update on collapse, color, or card reordering.
@@ -326,7 +326,7 @@ When a pill appears, it scales from .8 to 1 with a small spring bounce (`bounce:
 
 - **Width**: 300 px (260 px between 900 and 1279 px wide). It's sticky and scrolls on its own. The header area is glass.
 - **Header**:
-  - "Today" in serif 20 px.
+  - "Today" in `--font-rail-title` (20 px, weight 600, −0.02em).
   - The date "Wed, Dec 2" in 12 px `--text-3`.
   - A count, e.g. "4 left", in `--text-3`.
 - **Sections**, top to bottom:
@@ -350,7 +350,7 @@ When a pill appears, it scales from .8 to 1 with a small spring bounce (`bounce:
 ## 9. Board-level features
 
 - **Header** (56 px, sticky, turns glass after you scroll 8 px):
-  - Left: the "Projects" wordmark in serif.
+  - Left: the "Projects" wordmark in `--font-wordmark` (20 px, weight 600, −0.02em).
   - Center: the search pill "Search ⌘K".
   - Right: "+ New project" (**N**), the sync dot, and a settings gear.
 - **New project**: a card animates in at the start of the board (scale .96→1 plus fade) with the title focused. Pressing Esc on an empty title removes it.
@@ -412,16 +412,24 @@ When a pill appears, it scales from .8 to 1 with a small spring bounce (`bounce:
 `clay #E8A58C` · `peach #F2C38B` · `butter #EBD58A` · `sage #A9C49A` · `mint #9FD0C1` · `sky #9EC3E0` · `lavender #B9A8DD` · `rose #E7A9BE` · `stone #C8C4B8`. In dark mode, show them at 80% opacity.
 
 ### 11.4 Type
-- **UI**: `-apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, "Inter", "Segoe UI", sans-serif`.
-- **Display** (wordmark, card titles, rail header): `"Source Serif 4", "Newsreader", Charter, Georgia, serif`, self-hosted.
-- **Sizes**:
-  - Item text: 14/1.45.
-  - Status: 13.5.
-  - Meta: 12/1.35.
-  - Pills: 11 uppercase.
-  - Card title: 17 serif.
-  - Rail header: 20 serif.
-- Use `font-variant-numeric: tabular-nums` for dates and badges.
+- **One family everywhere**, so the board reads like Apple's own apps (Notes, Reminders, Settings): `-apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Inter", system-ui, "Segoe UI", sans-serif`.
+  - Inter (variable) is self-hosted as the fallback for non-Apple devices only. It must never download on macOS or iOS.
+- **Hierarchy comes from weight, size, and tracking**, never a second typeface. Each role is a token (`--font-*`, plus `--tracking-*`) in one place:
+
+| Role | Token | Size / weight / tracking |
+|---|---|---|
+| Wordmark "Projects" | `--font-wordmark` | 20 / 600 / −0.02em |
+| Rail header "Today" | `--font-rail-title` | 20 / 600 / −0.02em |
+| Card title | `--font-title` | 15 / 600 / −0.01em, line-height 1.3 |
+| Empty-state heading | `--font-heading` | 15 / 600, in `--text-2` |
+| Body and item text | `--font-body` | 14 / 400, line-height 1.45 |
+| Status text | `--font-status` | 13.5 / 400 |
+| Controls (buttons, search) | `--font-control` | 13 / 400 |
+| Meta | `--font-meta` | 12 / 400, line-height 1.35 |
+| Pills | `--font-pill` | 11 / 600, uppercase, +0.03em |
+| Badges | `--font-badge` | 10 / 600 |
+
+- Use `font-variant-numeric: tabular-nums` for dates, counts, and badges.
 - Turn on `-webkit-font-smoothing: antialiased` and `text-rendering: optimizeLegibility`.
 
 ### 11.5 Shape, space, and material
@@ -520,6 +528,7 @@ Take screenshots of every state in §14.3 and critique each one against this che
 - [ ] Dark mode has no pure black or white and no illegible pill.
 - [ ] Empty states look intentional: no projects, no items, no status, and an empty rail.
 - [ ] Animations feel smooth in a recorded trace, with no double-animations or flicker.
+- [ ] At a glance, the board reads like a native macOS app. Compare it side by side with Apple Reminders and Notes, and fix anything that feels off: weights too heavy, tracking too loose, or sizes too big.
 
 Record what was fixed in `docs/ui-review-log.md`.
 

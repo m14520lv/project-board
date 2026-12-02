@@ -27,15 +27,41 @@ test.describe('board shell (M0)', () => {
     );
   });
 
-  test('loads the display serif from the same origin', async ({ page }) => {
+  test('uses the system font, and only downloads Inter where the Apple font is missing', async ({ page }) => {
     const fontRequests: string[] = [];
     page.on('request', (req) => {
       if (req.resourceType() === 'font') fontRequests.push(req.url());
     });
     await openBoard(page);
-    expect(await page.evaluate(() => document.fonts.check('500 17px "Source Serif 4 Variable"'))).toBe(true);
-    expect(fontRequests.length).toBeGreaterThan(0);
+    await page.waitForLoadState('networkidle');
+
+    // Chromium serializes BlinkMacSystemFont as "system-ui", so compare family names loosely.
+    const families = await page.evaluate(() =>
+      getComputedStyle(document.body)
+        .fontFamily.split(',')
+        .map((f) => f.trim().replace(/"/g, '')),
+    );
+    expect(families[0]).toBe('-apple-system');
+    expect(families.indexOf('Inter')).toBeGreaterThan(families.indexOf('SF Pro Display'));
+    expect(families.some((f) => /serif/i.test(f) && f !== 'sans-serif')).toBe(false);
+
+    if (process.platform === 'darwin') {
+      expect(fontRequests, 'no web fonts on Apple platforms').toEqual([]);
+    } else {
+      expect(fontRequests.length).toBeGreaterThan(0);
+      for (const url of fontRequests) expect(url).toMatch(/\/assets\/inter-latin(-ext)?-wght-normal-[\w-]+\.woff2$/);
+    }
     for (const url of fontRequests) expect(new URL(url).origin).toBe(new URL(page.url()).origin);
+  });
+
+  test('self-hosts the Inter fallback under the CSP', async ({ page }) => {
+    await openBoard(page);
+    const faces = await page.evaluate(async () => {
+      const loaded = await document.fonts.load('600 15px Inter');
+      return loaded.map((f) => ({ family: f.family, status: f.status }));
+    });
+    expect(faces.length).toBeGreaterThan(0);
+    for (const f of faces) expect(f).toEqual({ family: 'Inter', status: 'loaded' });
   });
 
   test('sync dot explains its state in a tooltip on keyboard focus', async ({ page }) => {

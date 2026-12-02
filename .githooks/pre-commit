@@ -1,6 +1,7 @@
 #!/bin/sh
-# Fails if anything that looks like a GitHub token is staged (SPEC §2.3).
-# With --all, scans every tracked file instead of the staged diff.
+# 1. Fails if anything that looks like a GitHub token is staged (SPEC §2.3).
+# 2. Fails if the staged package-lock.json resolves any package outside the public npm registry (decisions D-51).
+# With --all, runs the token scan over every tracked file instead of the staged diff.
 PATTERN='(github_pat_[A-Za-z0-9_]{20,}|gh[pousr]_[A-Za-z0-9]{30,})'
 
 if [ "$1" = "--all" ]; then
@@ -15,5 +16,12 @@ fi
 if git diff --cached -U0 --no-color | grep -E '^\+' | grep -Eq "$PATTERN"; then
   echo "pre-commit: refusing to commit, a GitHub token pattern is staged." >&2
   exit 1
+fi
+
+if git diff --cached --name-only | grep -qx 'package-lock.json'; then
+  if git show :package-lock.json | grep -E '"resolved": "https?://' | grep -qv '"https://registry.npmjs.org/'; then
+    echo "pre-commit: package-lock.json resolves packages outside registry.npmjs.org. Run: npm run lock:fix" >&2
+    exit 1
+  fi
 fi
 exit 0
