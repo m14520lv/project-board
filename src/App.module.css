@@ -1,0 +1,28 @@
+.app {
+  min-height: 100dvh;
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--rail-w);
+  align-items: start;
+}
+
+.board {
+  min-width: 0;
+  padding: var(--space-2) var(--page-pad) var(--space-12);
+}
+
+.board[hidden] {
+  display: none;
+}
+
+@media (max-width: 899px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .layout > * {
+    padding: var(--space-2) var(--page-pad) calc(var(--mobile-tabs-h) + var(--space-12));
+  }
+}

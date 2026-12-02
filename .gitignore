@@ -1,0 +1,18 @@
+node_modules/
+dist/
+coverage/
+
+# secrets and local overrides
+.env*
+*.local
+
+# Playwright artifacts (baselines in e2e/__screenshots__ are tracked)
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
+
+# screenshot review loop output
+review/
+
+.DS_Store

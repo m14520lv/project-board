@@ -1,0 +1,19 @@
+#!/bin/sh
+# Fails if anything that looks like a GitHub token is staged (SPEC §2.3).
+# With --all, scans every tracked file instead of the staged diff.
+PATTERN='(github_pat_[A-Za-z0-9_]{20,}|gh[pousr]_[A-Za-z0-9]{30,})'
+
+if [ "$1" = "--all" ]; then
+  if git grep -nE "$PATTERN" -- . ':!package-lock.json' >/dev/null 2>&1; then
+    echo "check:secrets: a GitHub token pattern was found in tracked files:" >&2
+    git grep -nlE "$PATTERN" -- . ':!package-lock.json' >&2
+    exit 1
+  fi
+  exit 0
+fi
+
+if git diff --cached -U0 --no-color | grep -E '^\+' | grep -Eq "$PATTERN"; then
+  echo "pre-commit: refusing to commit, a GitHub token pattern is staged." >&2
+  exit 1
+fi
+exit 0

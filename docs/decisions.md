@@ -1,0 +1,120 @@
+# Decisions
+
+Choices the spec didn't cover, or where two parts of the spec (or `SPEC.md` and `CLAUDE.md`) disagree. Each entry names the spec section it touches. Newest entries go at the bottom. Any of these can be changed later.
+
+---
+
+## Contradictions resolved
+
+### D-01 · Hard-coded pill colors vs. "never hard-code colors" (§6, §7, §8 vs. CLAUDE.md)
+The spec gives literal hex values for the pills, the priority badge, the Address bar, and the jump-to flash. **Decision:** all of them become named tokens in the token stylesheet (`--pill-today-bg`, `--pill-today-text`, `--pill-tomorrow-*`, `--pill-address-*`, `--badge-hi-*`, `--flash-bg`), using the spec's exact values. Components only reference tokens.
+- Dark values the spec omits: the priority 1–3 badge reuses the dark DO TODAY pair, and the flash uses the dark DO TOMORROW background.
+
+### D-02 · Non-transform animations named in the spec (§5.4, §8, §12 vs. "animate only transform and opacity")
+*Approved by the user, 2026-12-02.* The rule exists to ban **layout-triggering** properties. Small paint-only transitions are allowed, and `CLAUDE.md` now states the exception precisely: `color`, `background-color`, `border-color`, `fill`, and `stroke-dashoffset`, each ≤ 700 ms, and never `box-shadow`, `filter`, or `backdrop-filter`. **Decision:** the spec'd designs are built as written:
+- **Checkbox fill:** a `background-color` (or SVG `fill`) fade to `--check` (140 ms), with the press to scale .9.
+- **Tick:** drawn with `stroke-dashoffset` (180 ms, 60 ms delay).
+- **Done text:** a `color` fade to `--text-3` and a strikethrough in `--text-4` (200 ms).
+- **Flash:** a `background-color` fade from `--flash-bg` to transparent (700 ms).
+- Under `prefers-reduced-motion`, these paint fades shorten to ≤ 120 ms.
+
+### D-03 · Overdue pill "at about 60% opacity" vs. 4.5:1 contrast (§5.3 vs. §13)
+Putting the whole pill at 60% opacity drops the text to about 2.4:1. **Decision:** the 60% applies to the pill's background tint only. The text and icon stay at full `--warn-text`.
+
+### D-04 · `--text-4` on real text vs. "decorative only" (§5.3, §5.4 vs. §11.1, §13)
+The spec puts `--text-4` (about 2.6:1) on the "▸ Archived · N" toggle and shows archived rows at 55% opacity. Both would fail axe's contrast check (a serious violation).
+- **Archived toggle:** uses `--text-3`, the lowest legible step, at 12 px. It still reads as very muted.
+- **Archived rows:** the text uses `--text-3`. The 55% opacity applies only to the non-text parts (checkbox and markers).
+- **Placeholders** ("Add a status…", "What's the latest?"): rendered as real `placeholder` text, which axe exempts, so `--text-4` stays on those as spec'd.
+- **Tomorrow section (85% opacity, §8):** the opacity applies to the pill and checkbox. Item text stays `--text`, and the project tag stays `--text-3` at full opacity.
+
+### D-05 · `--text-3` on `--surface-2` fails 4.5:1 (§11.1). This overrides the §11 token values.
+`#73726E` on `#F5F4EE` measures 4.37:1. In dark mode, `#8F8D86` on `#2E2D2A` measures 4.15:1. *Approved by the user, 2026-12-02:* darken `--text-3` just enough to pass on all three surfaces in both modes, rather than promoting meta text to `--text-2`. That keeps the gray ramp's four steps distinct. I used the lightest value that passes everywhere with a small (~0.1–0.2) safety margin:
+
+| Mode | Old `--text-3` | **New `--text-3`** | on `--bg` | on `--surface` | on `--surface-2` |
+|---|---|---|---|---|---|
+| Light | `#73726E` | **`#6E6D69`** | 4.92 | 5.18 | 4.70 |
+| Dark | `#8F8D86` | **`#97958E`** | 5.74 | 5.18 | 4.59 |
+
+- The suggested `#6B6A66` also passes (4.91 on `--surface-2`), but it sits closer to `--text-2`. `#6E6D69` keeps a clearer step.
+- Ratios are WCAG 2.x relative luminance. They're re-checked by axe in E2E.
+
+### D-06 · `StatusEntry` has no `updatedAt` or `deletedAt`, but merge needs one on every entity (§2.2 vs. §3)
+**Decision:** `StatusEntry` gets `updatedAt: ISOTime` and an optional `deletedAt`. This is the initial schema, so `schemaVersion` stays `1`. `Settings` gets a single `updatedAt`, and the whole settings object merges as one entity (newer wins).
+
+### D-07 · `deviceName` inside synced `Settings` (§3)
+If it synced, every device would overwrite every other device's name. **Decision:** `deviceName` is stored per device in `localStorage` and never written to `data.json`. The default is derived from the platform and browser, e.g. "Mac · Chrome".
+
+### D-08 · "Merge by entity id, newer `updatedAt` wins" vs. nested entities (§2.2)
+If an item edit bumped the project's `updatedAt`, last-writer-wins at the project level would drop another device's item edits. **Decision:** merge is hierarchical.
+- **Project fields** (title, color, order, collapsed, archivedAt) merge by `project.updatedAt`. Item and status edits do not bump it.
+- **`lastTouchedAt`** takes the later of the two values.
+- **Items** merge by their own id and `updatedAt`, and so do **status entries**.
+- **Status after merge:** `status.current` is the newest entry without `archivedAt`. Every other entry goes into `history`, newest first.
+- **Tombstones:** a tombstone wins whenever its `deletedAt` is newer than the other side's `updatedAt`.
+- **"Three-way conflict retry" (§14.1):** read as "conflict handled with up to 3 retries and backoff". The merge is two-way per entity, with no stored base snapshot.
+
+### D-09 · Restore and Import vs. "newer `updatedAt` wins" (§2.2)
+A restored older version has older timestamps, so another device's next merge would quietly undo the restore. **Decision:** Restore and Import JSON rewrite every entity with `updatedAt = now`, and they tombstone any entity that exists now but is missing from the restored version. That way the restore wins on every device.
+
+### D-10 · CSP meta vs. the Vite dev server (§2.3)
+`script-src 'self'` blocks Vite's inline React-refresh preamble, and the HMR websocket isn't covered by `connect-src`. **Decision:** the CSP `<meta>` is injected only into production builds. E2E tests run against the production build (`vite preview`), so the CSP is exercised on every test run. GitHub Pages can't send headers, so `frame-ancestors` isn't available. This is accepted.
+
+### D-11 · Priority scope: "only while effectively Today" (§3) vs. "Today or Address" (§7)
+**Decision:** follow §7. Priorities are dense 1..n across every open Today **and** Address item in non-archived projects.
+
+---
+
+## Ambiguities: defaults chosen
+
+### Dates and plans
+- **D-12 · Due date on a non-workday (§5.5, §6).** For plan derivation, a weekend or holiday due date counts as due on the last workday on or before it. For example, a Saturday due date shows DO TODAY on Friday and DO TOMORROW on Thursday. The chip still shows the real date ("Sat"). The item becomes overdue or ADDRESS only once the real date has passed.
+- **D-13 · "2d overdue" units (§5.5).** Counted in workdays, to match the rest of the workday math. Something due Friday and seen on Monday reads "1d overdue".
+- **D-14 · "DO MON" generalization (§6).** Whenever the next workday isn't the calendar tomorrow (because of a weekend or holiday), the pill reads `DO <WEEKDAY>`, e.g. "DO MON", or "DO FRI" before a Thursday holiday.
+- **D-15 · `@next week` and `@eow` (§5.4).** `@next week` means next Monday. `@eow` means the last workday of the current week, or of next week if today is already that day. A token only counts when it starts a word, so `bob@example.com` stays plain text.
+- **D-16 · Auto-archive cutoff (§5.4).** A done item is archived when more than 7 calendar days separate its `doneAt` local date from today. Something done on Dec 1 is still visible on Dec 8 and archived on Dec 9.
+- **D-17 · Quick-fixing a status in place (§5.3).** This counts as a touch (it updates `lastTouchedAt`), but it keeps the entry's date. It doesn't reset the overdue clock, because only "archive + new status" counts as a weekly update.
+- **D-18 · "No status" warning start (§5.3).** Measured from `project.createdAt`.
+
+### Priorities and the rail
+- **D-19 · Priorities are stored raw and displayed dense.** Stored numbers can drift when an item stops being Today on its own (for example, a due date moves). The displayed number is always the dense rank (1..n), and stale numbers are cleared the next time that item is written.
+- **D-20 · Address in the rail.** Address items share the one priority sequence with Today and sort the same way: numbered first, then stable order. Dragging an Address item into the Today zone re-plans it to today. Setting a priority on an Address item keeps it Address.
+- **D-21 · Rail count "N left".** Counts open Address and Today items. Tomorrow items aren't counted.
+- **D-22 · Archived projects.** Their items leave the rail and the priority sequence, and their stale and overdue pills are hidden. Collapsed projects still feed the rail.
+- **D-23 · Project with no color.** The rail dot is a `--text-4` ring.
+
+### Checking and undo
+- **D-24 · Uncheck vs. Undo (§5.4).** Checking never changes `order`, so a plain uncheck returns the row to its old spot. It doesn't restore the cleared plan or priority. A due-driven plan comes back by itself because the due date is kept. **Undo** from the toast or ⌘Z restores everything, including plan and priority.
+- **D-25 · Undo stack scope.** Per device and in memory, 50 steps. Commands store before and after snapshots of each entity, so an undo never clobbers changes that arrived from another device in the meantime.
+- **D-26 · Item order.** Fractional `order` values (midpoint between neighbors) keep inserts on two devices from colliding. Ties break by id, and the values are renormalized when gaps get tiny.
+
+### Editor
+- **D-27 · Editable surface.** Item rows use an auto-growing `<textarea>` with a mirrored highlight layer behind it, which is what shows the inline token highlights. This keeps everything plain text. The card title uses the same component (single line, wraps up to 2 lines) instead of raw `contenteditable`. That's safer and behaves the same on Chromium and WebKit.
+- **D-28 · "Last used kind" (§5.4).** Global, saved per device, and defaults to `check`.
+- **D-29 · Backspace on a `text` row (§5.4).** A text row has no marker to remove, so the first press at its start merges it with the row above. Indent is kept when a marker is removed.
+- **D-30 · Multi-line paste.** Leading `- `, `* `, `• `, `[] `, and `[ ] ` markers are stripped from each pasted line. Each line becomes a row of the current kind.
+- **D-31 · Shortcuts off Mac.** ⌘ maps to Ctrl. ⌃⌘↑/↓ maps to Ctrl+Shift+↑/↓. The **N** shortcut and the ⌥ shortcuts only fire when focus is outside any text field (⌥ shortcuts: inside an item row). **Known risk:** Safari reserves ⇧⌘L for its sidebar and may not let the page override it. *Approved by the user, 2026-12-02:* **⌥L** (matched by `event.code === 'KeyL'`) is an always-working alias for the check ↔ bullet toggle on every platform. It's listed next to ⇧⌘L in menus and tooltips.
+- **D-32 · Blurring an empty new project title.** The card stays, with an "Untitled" placeholder. Only Esc on an empty title removes it, as spec'd. Nothing is ever deleted without an explicit action.
+
+### Layout and UI
+- **D-33 · Masonry.** Native CSS masonry is used only if stable Chrome and stable Safari both support it at build time. Until that's verified, the board uses the JS shortest-column layout: cards go into the shortest column in data order, the DOM and tab order follow data order, and positions animate with Motion `layout`.
+- **D-34 · Board alignment.** Columns are 300–380 px with a 16 px gap and are left-aligned with the header wordmark. Below 900 px, cards are full width (up to 640 px, centered).
+- **D-35 · Header at 390 px.** The search pill shrinks to an icon button and "+ New project" shrinks to a "+" icon. Both keep their accessible labels.
+- **D-36 · Primary button fill.** The solid `--accent` fill is used only for primary buttons inside dialogs, such as Save in Settings. The header's "+ New project" is a quiet ghost button, so nothing competes with the plan pills.
+- **D-37 · Settings surface.** Settings opens as a right-side slide-over panel (glass, because it floats) with General, Sync, and History tabs. It's addressable by hash (`#settings/sync`, `#settings/history`), so clicking the error dot can deep-link into it.
+- **D-38 · Tooltips.** A small custom tooltip (glass, 400 ms delay) that also shows on keyboard focus and is linked with `aria-describedby`.
+- **D-39 · Theme.** `settings.theme` syncs across devices. `auto` follows `prefers-color-scheme`, and `light`/`dark` set `data-theme` on `<html>`. Dark shadows use low-alpha black, which is allowed because "no pure black" applies to surfaces and text.
+- **D-40 · Fonts.** `@fontsource-variable/source-serif-4`, latin subset only, self-hosted.
+
+### Sync, data, and repo
+- **D-41 · First-run init (§2.1).** A remote `data.json` of `{}` (or a 404) counts as uninitialized, and the app writes a fresh `BoardData`. A remote file that's non-empty but fails Zod validation is **never** overwritten. The app shows the error state and offers Export and Restore from history.
+- **D-42 · Demo mode (`?demo=1`).** The seed is fake data, generated in code relative to "now" so it always shows Today, Tomorrow, Address, stale, and overdue states. Demo mode uses a separate in-memory store: it never syncs, never reads the token, and never touches the real IndexedDB data. Visual tests pin the clock with `page.clock`.
+- **D-43 · "N changes waiting".** The number of local commands since the last successful push.
+- **D-44 · CI scope.** *Approved by the user, 2026-12-02.* The Pages workflow runs typecheck, Vitest (with coverage thresholds), build, and then the **Playwright E2E suite on Chromium**, including axe and console-error checks but without visual snapshots. **Deploy depends on that job passing.** Visual snapshots and WebKit run locally before each milestone commit, because the screenshot baselines are platform-specific (macOS). Snapshot specs are tagged `@visual` and skipped in CI with `--grep-invert @visual`.
+- **D-45 · Pre-commit secret check (§2.3).** A tracked `.githooks/pre-commit` script, enabled through `core.hooksPath` by the npm `prepare` script. It fails if any staged content contains `github_pat_` or `ghp_`.
+- **D-46 · Base path.** Production builds use `base: '/project-board/'` for Pages. The dev server uses `/`.
+- **D-47 · Data policy pending review (§2.1 policy note).** *User, 2026-12-02:* don't block on it. M0–M5 are local-only (IndexedDB). M6 builds GitHub sync as spec'd, but it stays **off until the user turns it on** in Settings → Sync and enters a token themselves. With sync off, the app makes no requests to `api.github.com`. The private data repo may be created empty (with `data.json` = `{}`), but no real data is written until the user confirms.
+- **D-48 · Sync dot while sync is off.** A solid `--text-4` dot with the tooltip "Saved on this device · Sync is off". "Synced" uses `--text-3`. Amber and red are reserved for "waiting" and "error".
+- **D-49 · Rail count at zero.** The "N left" count is hidden when nothing is left, so the empty rail header shows just the title and date.
+- **D-50 · Touch copy.** Below 900 px, any instruction that says "hover" is rephrased as "tap", e.g. "Tap any task, then ☀."
+- **D-51 · Portable lockfile.** `package-lock.json` only contains `https://registry.npmjs.org/` URLs, so CI can run `npm ci` anywhere. A grep in CI fails the build if the lockfile ever contains another host.

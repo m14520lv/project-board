@@ -1,0 +1,558 @@
+# Project Board: Build Spec (v1)
+
+A personal, desktop-first board for tracking work projects. Project cards are laid out in a masonry grid. Each card has a title, an automatic "last edited" tracker, a one-line status with history, and an Apple-Notes-style list of notes and checklist items. A narrow **Today** rail on the right gathers everything planned for today and tomorrow.
+
+The visual language is warm and calm, close to Claude's palette: pastel accents and Notion-level restraint, with Apple-grade motion. **Anything that isn't essential is gray.**
+
+---
+
+## 0. How to use this spec
+
+- This file is the source of truth. `CLAUDE.md` contains the standing rules the build agent follows on every session.
+- Build in the milestone order in §15. After each milestone, run the full test suite and the **screenshot review loop** in §14.4. Don't start the next milestone while anything is red.
+- Wherever this spec says *(default)*, it is a reasonable choice that can be changed later. Don't stop to ask about those.
+
+---
+
+## 1. Architecture
+
+| Concern | Choice | Why |
+|---|---|---|
+| App hosting | **GitHub Pages**, from a **public** repo `project-board` | Free and stable. Holds only code, never data. |
+| Data storage | `data.json` in a **separate private repo** `project-board-data` | Every save is a commit, so the full version history means nothing is ever lost. No database needed. |
+| Sync transport | GitHub REST **Contents API** (`GET`/`PUT /repos/{owner}/{repo}/contents/data.json`) called from the browser | Works on any device. No server. |
+| Auth | **Fine-grained personal access token**, scoped to the data repo only, with *Contents: Read & write* | Least privilege. Entered once per device. |
+| Local cache | **IndexedDB** (via `idb-keyval`) | Instant load, works offline, survives reloads. |
+| Framework | **Vite + React 19 + TypeScript (strict)** | Has the most mature animation and drag-and-drop ecosystem. |
+| Animation | **Motion** (`motion/react`, formerly Framer Motion) | Spring physics plus automatic FLIP layout animations for reorders. |
+| Drag and drop | **dnd-kit** (`@dnd-kit/core`, `@dnd-kit/sortable`) | Accessible, keyboard-draggable, works with Motion. |
+| State | **Zustand** with an undo/redo command stack | Small, and makes undo easy. |
+| Validation | **Zod** schema for `data.json`, with versioned migrations | Bad data never gets rendered. |
+| Dates | **date-fns**, plus **chrono-node** for natural-language dates | "fri", "next week", "in 3 days". |
+| Fonts | Self-hosted via **@fontsource** (`Source Serif 4`), with the system sans stack for UI | No runtime CDN, so the CSP can stay strict. |
+| Deploy | GitHub Actions workflow: build, then `actions/deploy-pages` | Every push to `main` deploys. |
+| Tests | **Vitest** (unit), **Playwright** (E2E + visual + clock control), **@axe-core/playwright** (a11y) | See §14. |
+
+Masonry layout: use native CSS masonry (`display: grid-lanes` / `grid-template-rows: masonry`) behind `@supports` **only if** Chrome and Safari stable both support it at build time. Otherwise use a small JS shortest-column layout: a `ResizeObserver` watches each card, items keep their left-to-right reading order, and position changes animate with Motion `layout`.
+
+---
+
+## 2. Data and sync
+
+### 2.1 Repos and setup (user does this once)
+1. Create a public repo `project-board` for the app code and enable Pages (source: GitHub Actions).
+2. Create a private repo `project-board-data` and commit `data.json` as `{}`. The app initializes it on first run.
+3. Create a fine-grained PAT with the data repo only and *Contents: Read and write*. Use a one-year expiry.
+4. Open the app, go to **Settings → Sync**, and paste the owner, the repo, and the token. Repeat on each device.
+
+> **Policy note:** data must only live in the private data repo. The app must never store data in the public repo.
+
+### 2.2 Sync algorithm (local-first)
+- **Every edit** is written to IndexedDB immediately and marks the state `dirty`.
+- **Push**: debounced, firing 1.5 s after the last edit, and forced after at most 10 s of continuous editing. It sends a `PUT` with the last known `sha`. The commit message is `sync: <deviceName> <ISO time>`.
+- **Pull** runs on app load, on window focus, every 60 s while the tab is visible, and before every push if the last pull is more than 30 s old.
+- **Conflict** (409/422 because the sha doesn't match): fetch the remote, **merge by entity id**, and retry, up to 3 times with backoff.
+  - Every entity (project, item, status entry) carries `updatedAt`. On a merge, the newer `updatedAt` wins per entity.
+  - Deletions are **tombstones** (`deletedAt`), so a deleted thing is never brought back by another device. Purge tombstones older than 30 days.
+- **Offline**: the queue persists in IndexedDB and flushes when the browser comes back online.
+- **Encoding**: base64 with correct UTF-8 handling (`TextEncoder`). Never use `btoa` on raw strings.
+- **Sync indicator** (header, 8 px dot plus a tooltip):
+
+  | State | Dot | Tooltip |
+  |---|---|---|
+  | Synced | gray | "Synced 2m ago" |
+  | Syncing | pulsing gray | — |
+  | Unsynced or offline | amber | "N changes waiting" |
+  | Error | red | Click opens Settings with the error message (never the token) |
+
+- **Version history**: **Settings → History** lists the last 50 commits that touched `data.json` (via `GET /commits?path=data.json`). You can preview any version read-only and click **Restore**, which writes that version as a new commit. **Export JSON** and **Import JSON** buttons are always available.
+
+### 2.3 Security rules
+- The token lives only in `localStorage` on the device. It is never in the repo, never logged, and never shown again after saving (display it as `••••abcd`). A **Forget token** button removes it.
+- CSP meta: `default-src 'self'; connect-src 'self' https://api.github.com; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'`.
+- Render user text **only** as text. No `dangerouslySetInnerHTML` and no `innerHTML`. There are no third-party scripts and no analytics.
+- `.gitignore` covers `.env*`, `*.local`, and Playwright artifacts. Add a pre-commit check that fails if a `github_pat_` string is staged.
+
+---
+
+## 3. Data model
+
+```ts
+type ISODate = string;      // 'YYYY-MM-DD' (local calendar date)
+type ISOTime = string;      // full ISO timestamp
+
+interface BoardData {
+  schemaVersion: 1;
+  projects: Project[];
+  settings: Settings;
+}
+
+interface Project {
+  id: string; title: string;
+  color: PastelKey | null;            // drives the header bar + rail dot
+  order: number;                      // board position
+  collapsed: boolean;
+  archivedAt: ISOTime | null;
+  lastTouchedAt: ISOTime;             // see §5.2
+  status: { current: StatusEntry | null; history: StatusEntry[] }; // history newest-first
+  items: Item[];
+  createdAt: ISOTime; updatedAt: ISOTime; deletedAt?: ISOTime;
+}
+
+interface StatusEntry { id: string; text: string; createdAt: ISOTime; archivedAt?: ISOTime }
+
+interface Item {
+  id: string;
+  kind: 'check' | 'bullet' | 'text';
+  text: string;
+  indent: 0 | 1 | 2;
+  order: number;
+  done: boolean; doneAt: ISOTime | null;      // check only
+  due: ISODate | null;                        // check only, optional
+  plannedFor: ISODate | null;                 // manual Do Today / Do Tomorrow (check only)
+  autoPlanDismissed: boolean;                 // user removed a due-driven flag
+  priority: number | null;                    // 1..n, only while effectively "Today"
+  createdAt: ISOTime; updatedAt: ISOTime; deletedAt?: ISOTime;
+}
+
+interface Settings {
+  workdays: number[];          // default [1,2,3,4,5] (Mon–Fri)
+  holidays: ISODate[];         // default []
+  theme: 'auto' | 'light' | 'dark';           // default 'auto'
+  showColorBars: boolean;                      // default true
+  staleDays: { warn: 1; alert: 2 };            // workdays, card "last edited"
+  statusDays: { warn: 5; alert: 10 };          // workdays, status overdue
+  archiveDoneAfterDays: 7;                     // calendar days
+  deviceName: string;
+}
+
+type PastelKey = 'clay'|'peach'|'butter'|'sage'|'mint'|'sky'|'lavender'|'rose'|'stone';
+```
+
+Only `check` items can have `due`, `plannedFor`, or `priority`. If one of those is applied to a bullet or text item, convert it to `check` automatically, with a smooth morph from the marker to the circle.
+
+---
+
+## 4. Workday math (pure functions, fully unit-tested)
+
+- `isWorkday(date)`: the weekday is in `settings.workdays` and the date is not in `holidays`.
+- `workdaysSince(t)` counts the workdays in the range **(date(t), today]**, so it excludes the touch day and includes today.
+  - Touched Mon, today is Tue → 1. Touched Fri, today is Sat → 0. Touched Fri, today is Mon → 1.
+- `nextWorkday(today)`: the next workday after today.
+- `workdaysUntil(due)`: the number of workdays in (today, due].
+- Recompute the derived state **every 60 s** and on `visibilitychange`, so the warnings update at midnight without a reload.
+
+---
+
+## 5. Card anatomy
+
+```
+┌────────────────────────────────────────────────┐  ← 3px pastel bar (optional)
+│ Project title (serif)        Edited 3h ago [1d] │  ⋯ on hover
+│ ⌄ Status  Nov 28 [⚠ Overdue]  One-line status…  🗄 │
+│ ───────────────────────────────────────────── │
+│ ① [DO TODAY] ○ Ship the review doc     Fri     │
+│   [DO TOMORROW] ○ Draft Q1 plan                │
+│   • Loose note bullet                          │
+│   ○ Unplanned task                             │
+│   ◉ ~~Completed task~~ (gray, at bottom)       │
+│ + Add item                                     │
+│ ▸ Archived · 6   (very muted)                  │
+└────────────────────────────────────────────────┘
+```
+
+### 5.1 Card shell
+- Width 300–380 px, 16 px gap, 16 px radius (`corner-shape: squircle` where supported). Padding is `14px 16px 10px`.
+- Background `--surface`, with a 1 px hairline ring rather than a heavy border.
+- **No colored card backgrounds.** Color appears only in the optional 3 px top bar, which can be turned off in Settings. This keeps the Do Today and Do Tomorrow pills the loudest color on the board.
+- On hover the card lifts `translateY(-1px)` and its shadow fades in. Implement the shadow on a pseudo-element and animate its opacity (200 ms) instead of animating `box-shadow`.
+- The `⋯` menu fades in on hover. It contains: Color (9 swatches plus None), Collapse, Archive project, and Delete (with a confirm step and undo).
+
+### 5.2 Title row
+- The title is editable in place (contenteditable, single line, wraps up to 2 lines). It uses the serif face at 17/1.3, weight 500, in `--text`.
+- **Last edited** is right-aligned, 12 px, `--text-3`, e.g. "Edited just now", "3h ago", "Yesterday", "Mon". The tooltip shows the full timestamp.
+  - `lastTouchedAt` updates on any **content** edit inside the card: title, status, and item text, kind, check, due, plan, or priority.
+  - It does **not** update on collapse, color, or card reordering.
+- **Stale pill** next to the timestamp. The pill text is always visible, never color alone:
+  - `workdaysSince ≥ 1`: soft orange, label "1d" with a small clock icon.
+  - `workdaysSince ≥ 2`: red, label "Nd" with a warning icon.
+  - Tooltip: "No edits for N workdays."
+  - When the user edits the card, the pill animates out (scale .9 plus fade, 160 ms).
+
+### 5.3 Status row
+- Layout, left to right:
+  - **Chevron** (12 px, `--text-3`): click opens the history popover.
+  - **"Status"** label: 12 px, weight 500, `--text-2`.
+  - **Date**: 12 px, `--text-3`, e.g. "Nov 28".
+  - **Overdue pill**, when it applies.
+  - **Status text**: 13.5 px, `--text-2` (gray on purpose), one line with an ellipsis. The full text shows in the tooltip, or as a wrapped 2-line view while hovered.
+  - **Archive icon** (`archive-box`, 14 px, at 0 opacity that fades to 60% on row hover, 100% on its own hover): sits at the far right.
+- Overdue rules:
+  - `workdaysSince(status.createdAt) ≥ 5`: soft orange pill at about 60% opacity, with a ⚠ icon and the word "Overdue". Tooltip: "Status last updated N workdays ago. Weekly updates are due every 5 workdays."
+  - `≥ 10`: red pill with the same structure and "2+ weeks" in the tooltip.
+  - No status yet: show the placeholder "Add a status…" in `--text-4`. There's no warning until the project is 5 workdays old.
+- **Archive and new-status flow**:
+  1. Click the archive icon. The current text slides up 6 px and fades toward the chevron (200 ms), which hints that it went into history.
+  2. An inline input appears in its place with the placeholder "What's the latest?" in `--text-3`. Typed text is also `--text-2`, so it stays understated.
+  3. **Enter** saves: the entry gets a new date, it counts as a touch, and the date flashes softly once. **Esc** cancels and restores the old status. An empty Enter also cancels.
+  4. Clicking the status text directly allows a quick fix in place, which edits the current entry without archiving it.
+- **History popover**: anchored under the chevron, 320 px wide, max height 280 px with scrolling, glass material. It lists entries newest first (date 12 px `--text-3`, text 13 px `--text-2`). If there are none it shows "No past updates yet." It opens with scale .96→1 plus fade at 180 ms and closes in 120 ms. It closes on Esc or an outside click.
+
+### 5.4 Items list (Apple Notes model)
+Each row has, from left to right: a drag handle (visible on hover, in the left gutter), the priority badge, the plan pill, the marker (circle checkbox / bullet dot / none), the text, the due chip, and the hover actions.
+
+**Creating and switching kinds (no markdown required)**
+- The **+ Add item** row at the bottom (13 px, `--text-3`) creates a row of the **last used kind**.
+- **Kind toggle**: hovering a row's marker shows a tiny 3-way segmented control (○ • ¶) right below it. **⇧⌘L** toggles check ↔ bullet, as in Apple Notes.
+- Typing `/` on an empty row opens a small slash menu (Notion-style) with: Checklist, Bullet, Text, Do today, Do tomorrow, Due date…
+- Markdown shortcuts still work silently for power use (`[] `, `- `). They're never needed.
+
+**Keyboard (inside a row)**
+
+| Key | Action |
+|---|---|
+| Enter | New row of the same kind below |
+| Enter on an empty check/bullet row | Convert to `text` and exit the list (Apple Notes) |
+| ⇧Enter | Soft line break |
+| Backspace at the start of a non-empty row | Remove the marker (becomes `text`); a second press merges with the row above |
+| Backspace on an empty row | Delete the row, focus the end of the previous row |
+| Tab / ⇧Tab | Indent / outdent (max 2) |
+| ⌃⌘↑ / ⌃⌘↓ | Move the row up / down (animated) |
+| ⌥T / ⌥M | Toggle Do Today / Do Tomorrow (use `event.code`) |
+| ⌥D | Open the due-date picker |
+| ⌥1–⌥9 / ⌥0 | Set / clear the priority |
+| ⌘Z / ⇧⌘Z | Global undo / redo (50 steps) |
+| Paste of several lines | One row per line, in the current kind |
+
+**Hover actions** (right edge of the row; fade in after an 80 ms delay over 120 ms, opacity only; hidden while typing)
+- ☀ **Sun**: toggle Do Today.
+- 🌅 **Sunrise**: toggle Do Tomorrow.
+- 📅 **Calendar**: opens the due-date picker.
+- Right-clicking a row opens a context menu with every action, including the priority and delete.
+
+**Inline tokens** (highlighted while typing like Todoist, turned into chips when the row commits or on space after the token; clicking the highlight before commit leaves the text as plain words)
+- `!today` / `!t` → Do Today.
+- `!tomorrow` / `!tm` → Do Tomorrow.
+- `!1`–`!9` → Do Today with that priority.
+- `@<date>` → due date, parsed by chrono-node with forward dates only, e.g. `@fri`, `@dec 12`, `@next week`, `@in 3 days`, `@eow`.
+
+**Checking items**
+- The checkbox is an 18 px circle with a 1.5 px `--text-4` border. On hover the border becomes `--text-3`.
+- When checked:
+  1. The circle presses to scale .9.
+  2. It fills with sage `--check` (140 ms) and a white tick draws via `stroke-dashoffset` (180 ms, 60 ms delay).
+  3. The text fades to `--text-3` with a strikethrough in `--text-4` (200 ms).
+  4. After a **400 ms pause**, so you see the check land, the row **slides to the bottom** with a FLIP/Motion `layout` animation (360 ms, spring).
+- Checking clears `plannedFor` and `priority`, renumbers the remaining priorities, and hides the due chip.
+- An **undo toast** appears ("Completed · Undo", glass, bottom center, 5 s).
+- Unchecking restores the row to its previous position.
+- **Completed order**: done items sit below every open item, sorted by `doneAt`, newest first.
+- **Auto-archive**: done items with `doneAt` older than 7 days move to the **Archived** section (this is derived and nothing is deleted).
+  - The section is a collapsed row "▸ Archived · N" (12 px, `--text-4`).
+  - Expanded, it shows its rows at 55% opacity.
+  - Unchecking an archived item brings it back.
+
+### 5.5 Due dates
+- Due dates are optional; most items won't have one. The chip sits to the right of the text at 12 px and shows "Fri", "Dec 12", or "Today". Color appears **only on the chip text and icon**, never on the whole row:
+
+| State | Look |
+|---|---|
+| > 3 workdays away | `--text-3`, calendar icon |
+| ≤ 3 workdays away | amber text `--warn-text`, small dot |
+| Due next workday | amber, and the item is auto-planned **Do Tomorrow** |
+| Due today | orange text "Today", and the item is auto-planned **Do Today** |
+| Overdue | red text "2d overdue" with a ⚠ icon, and the item escalates to **Address** |
+
+- **Picker popover** (glass):
+  - Quick options: Today, Tomorrow (next workday), Next Monday, In a week, Clear.
+  - A natural-language input ("Type a date…") with a live preview.
+  - A compact month calendar where weekends and holidays are dimmed.
+
+### 5.6 Collapsed card
+A collapsed card shows only the title row, the status row, and a summary line ("5 open · 2 today · 1 due soon", 12 px `--text-3`). Height animates with Motion `layout` (260 ms).
+
+---
+
+## 6. Plan states: Today, Tomorrow, Address
+
+`effectivePlan(item)` is derived and never stored:
+
+1. If the item is done → `none`.
+2. If `plannedFor` is set:
+   - before today → **address** (it was carried over unfinished);
+   - equal to today → **today**;
+   - equal to the next workday → **tomorrow**;
+   - later → `none`, with a quiet "Planned Mon" in `--text-3`.
+3. Otherwise, if `due` is set and `!autoPlanDismissed`:
+   - due before today → **address**;
+   - due today → **today**;
+   - due on the next workday → **tomorrow**.
+4. Otherwise → `none`.
+
+Tomorrow items become Today automatically at midnight with no stored changes. On Friday, "tomorrow" means Monday, and the pill reads **DO MON** instead of DO TOMORROW.
+
+Clearing the pill on a due-driven item sets `autoPlanDismissed = true`. Changing the due date resets it.
+
+**Pill styles** follow the user's existing Notion style: uppercase, 11 px, weight 600, letter-spacing .03em, 5 px radius, `padding: 1px 6px`, placed **before** the item text.
+
+| Plan | Label | Light (bg / text) | Dark (bg / text) |
+|---|---|---|---|
+| today | DO TODAY | `#FDE9D6` / `#8A4A0F` | `rgba(217,119,87,.20)` / `#F4B896` |
+| tomorrow | DO TOMORROW | `#FDF4D2` / `#6B5410` | `rgba(235,213,138,.14)` / `#E8D18A` |
+| address | ADDRESS | `#C9372C` / `#FFFFFF` (solid) | `#C9372C` / `#FFFFFF` |
+
+Address rows also get a 2 px `#C9372C` bar on the left edge of the row. They're the only solid-filled element in the whole app, on purpose.
+
+When a pill appears, it scales from .8 to 1 with a small spring bounce (`bounce: .2`, about 220 ms).
+
+---
+
+## 7. Priority numbers
+
+- The badge is a 16 px circle with a 10 px number (weight 600, tabular numerals), placed before the plan pill.
+  - Priorities 1–3: `#FDE9D6` fill, `#8A4A0F` text.
+  - 4 and up: hairline outline, `--text-2` text.
+- Priorities are dense (1..n) across **everything currently Today or Address, across all projects**.
+- There are two ways to set one, and both stay in sync:
+  1. **Click the badge** (or the empty ghost "#" that shows on hover of a Today row) to open a 1–9 picker plus Clear.
+     - Picking a number that's already taken inserts the item there and shifts the others down.
+     - Setting a priority on a non-Today item also makes it Do Today.
+  2. **Drag in the Today rail** (§8).
+- When an item stops being Today (checked, unplanned, or moved to Tomorrow), its priority clears and the rest renumber. Numbers animate as they change (crossfade, 150 ms).
+
+---
+
+## 8. Today rail (right column)
+
+- **Width**: 300 px (260 px between 900 and 1279 px wide). It's sticky and scrolls on its own. The header area is glass.
+- **Header**:
+  - "Today" in serif 20 px.
+  - The date "Wed, Dec 2" in 12 px `--text-3`.
+  - A count, e.g. "4 left", in `--text-3`.
+- **Sections**, top to bottom:
+  1. **Address**: shown only if there are any. The label is red, 11 px uppercase.
+  2. **Today**: numbered items first, sorted by priority, then a hairline, then the unnumbered items.
+     - Unnumbered items use a **stable** order (board order, then item order) rather than a random shuffle, so nothing jumps around between renders.
+  3. **Tomorrow**: quieter, at 85% opacity with a smaller 12 px label.
+  4. **Done today · N**: collapsed by default and muted. It's a small reward.
+- **Row**: priority badge, checkbox, text (13.5 px, wraps up to 2 lines), and beneath the text a project tag (a 6 px dot in the project color plus the project name, 11 px `--text-3`).
+  - Checking an item here behaves exactly as in the card, and both views animate.
+- **Drag to reorder** (dnd-kit sortable):
+  - Dropping an item into the numbered zone gives it that number and renumbers the rest.
+  - Dropping it below the divider clears its number.
+  - Dragging a Tomorrow item into Today re-plans it to today, and the reverse also works.
+  - While dragging, the item lifts (scale 1.02 plus a shadow) and the drop gap animates open.
+- **Click a row** to smooth-scroll the board to that card and briefly flash the item (soft `#FDF4D2` background, fading out over 700 ms).
+- **Empty state**: "Nothing planned yet. Hover any task and tap ☀." in `--text-3`, with a small line illustration.
+
+---
+
+## 9. Board-level features
+
+- **Header** (56 px, sticky, turns glass after you scroll 8 px):
+  - Left: the "Projects" wordmark in serif.
+  - Center: the search pill "Search ⌘K".
+  - Right: "+ New project" (**N**), the sync dot, and a settings gear.
+- **New project**: a card animates in at the start of the board (scale .96→1 plus fade) with the title focused. Pressing Esc on an empty title removes it.
+- **Reordering cards**: a grip "⋮⋮" appears at the top center of the card header on hover; drag it to reorder.
+  - The other cards reflow with Motion `layout`.
+  - Keyboard alternative: focus the grip, then Space, arrow keys, and Space again.
+- **Archive project**: the card shrinks and fades (240 ms) into a muted **"Archived projects · N"** drawer at the end of the board. The drawer opens to a grid of compact, read-only cards with **Restore** buttons.
+- **⌘K palette**:
+  - A centered glass panel, 560 px wide.
+  - It fuzzy-searches project titles, statuses, and items, with results grouped by project. Enter jumps to the result and highlights it.
+  - Commands: New project, Toggle theme, Sync now, Show archived, Export JSON, Settings.
+- **Undo** (⌘Z) works for every destructive action, including deletions and archiving.
+
+---
+
+## 10. Responsive
+
+| Width | Layout |
+|---|---|
+| ≥ 1280 | Masonry board plus a 300 px rail |
+| 900–1279 | Masonry board plus a 260 px rail |
+| < 900 | One-column cards. A bottom segmented control switches **Board / Today** (glass). Hover actions become a **tap on the row**, which shows the action bar. Long-press opens the context menu. Touch targets are ≥ 40 px. |
+
+---
+
+## 11. Design tokens
+
+**Principle:** ink is reserved for the things you act on: titles, item text, and pills. Everything else (timestamps, labels, status text, counts, archived items) steps down the gray ramp. Color is never the only signal, so every warning also has a word or an icon.
+
+### 11.1 Color (light)
+```css
+--bg:#FAF9F5;            /* ivory page (Anthropic) */
+--surface:#FFFFFF;       /* cards */
+--surface-2:#F5F4EE;     /* inputs, hover fills, popover rows */
+--ring:rgba(31,30,29,.08);
+--text:#1F1E1D;          /* ink */
+--text-2:#5E5D59;        /* status text, labels */
+--text-3:#73726E;        /* timestamps, meta (≥4.5:1 on ivory) */
+--text-4:#A3A29C;        /* decorative only: placeholders, archive, borders */
+--hover:rgba(31,30,29,.05);
+--accent:#D97757;        /* clay: focus ring, primary button fill */
+--check:#7A9566;         /* sage checkbox fill */
+--warn-text:#9A4F12;  --warn-bg:#FBE6D2;  /* soft orange */
+--alert-text:#9B2C24; --alert-bg:#FCE4E2; /* red */
+--glass:rgba(255,255,255,.62);
+```
+
+### 11.2 Color (dark, used automatically via `prefers-color-scheme`)
+```css
+--bg:#1C1B19; --surface:#252421; --surface-2:#2E2D2A; --ring:rgba(255,255,255,.07);
+--text:#ECEAE3; --text-2:#B9B7AF; --text-3:#8F8D86; --text-4:#5F5E59;
+--hover:rgba(255,255,255,.05); --accent:#E08A6D; --check:#8FA97B;
+--warn-text:#F0B07F; --warn-bg:rgba(240,176,127,.14);
+--alert-text:#F29B93; --alert-bg:rgba(242,155,147,.14);
+--glass:rgba(37,36,33,.66);
+```
+
+### 11.3 Project pastels (top bar and rail dot only)
+`clay #E8A58C` · `peach #F2C38B` · `butter #EBD58A` · `sage #A9C49A` · `mint #9FD0C1` · `sky #9EC3E0` · `lavender #B9A8DD` · `rose #E7A9BE` · `stone #C8C4B8`. In dark mode, show them at 80% opacity.
+
+### 11.4 Type
+- **UI**: `-apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, "Inter", "Segoe UI", sans-serif`.
+- **Display** (wordmark, card titles, rail header): `"Source Serif 4", "Newsreader", Charter, Georgia, serif`, self-hosted.
+- **Sizes**:
+  - Item text: 14/1.45.
+  - Status: 13.5.
+  - Meta: 12/1.35.
+  - Pills: 11 uppercase.
+  - Card title: 17 serif.
+  - Rail header: 20 serif.
+- Use `font-variant-numeric: tabular-nums` for dates and badges.
+- Turn on `-webkit-font-smoothing: antialiased` and `text-rendering: optimizeLegibility`.
+
+### 11.5 Shape, space, and material
+- **4 px spacing grid.** Rows are 28 px minimum, with 2 px between rows.
+- **Radii**: card 16, popover 12, button 8, pill 5, badge and checkbox 50%. Inner radius = outer radius − padding, so corners stay concentric.
+- **Shadows** (light):
+  - Card at rest: `0 0 0 1px var(--ring), 0 1px 2px rgba(31,30,29,.04)`.
+  - Card hover (fades in on a pseudo-element): `0 8px 24px -8px rgba(31,30,29,.12)`.
+  - Popover: `0 12px 32px -8px rgba(31,30,29,.18), 0 0 0 1px var(--ring)`.
+- **Glass** (floating layers only: header, popovers, palette, toasts, rail header):
+  - `background: var(--glass); backdrop-filter: blur(20px) saturate(180%);`
+  - `box-shadow: inset 0 1px 0 rgba(255,255,255,.6)` in light mode only.
+  - **Cards stay solid.**
+- **Focus**: `outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: 2px`. Show it only for keyboard focus (`:focus-visible`).
+
+---
+
+## 12. Motion
+
+| Token | Value |
+|---|---|
+| `--ease-out` | `cubic-bezier(.16,1,.3,1)` |
+| `--ease-ios` | `cubic-bezier(.32,.72,0,1)` |
+| `--dur-fast / base / slow` | 120 / 200 / 360 ms |
+| Motion spring (layout) | `{ type:'spring', stiffness: 520, damping: 42, mass: 1 }` |
+| Motion spring (pop-in) | `{ type:'spring', duration: .28, bounce: .2 }` |
+
+| Interaction | Spec |
+|---|---|
+| Hover reveal (actions, ⋯, grip) | opacity, 120 ms, 80 ms delay |
+| Card hover | translateY −1 px plus shadow opacity, 200 ms `--ease-out` |
+| Press (buttons, checkbox) | scale .97 (checkbox .9), 90 ms |
+| Popover open / close | opacity plus scale .96→1 plus y 4→0 over 180 ms `--ease-out`; close in 120 ms. Transform origin is the anchor. |
+| Check → sink | see §5.4. Layout spring, 400 ms hold before the move |
+| Reorder (drag, ⌃⌘↑↓, priority) | Motion `layout` spring; no other element may jump |
+| Collapse / expand | height via `layout`, 260 ms `--ease-ios`, content fades 120 ms |
+| Pill appear / disappear | pop-in spring / scale .9 plus fade 160 ms |
+| Toast | slides up 12 px plus fade, 240 ms; auto-dismiss 5 s; pauses on hover |
+| Item flash (jump-to) | background `#FDF4D2` → transparent, 700 ms |
+
+- Animate **only `transform` and `opacity`**, except where height is handled by Motion `layout`.
+- **`prefers-reduced-motion`**: remove every transform and spring. Reorders become instant and only opacity fades of 120 ms or less remain.
+- Use `will-change` only while an animation is running.
+
+---
+
+## 13. Accessibility
+- The checkbox is a `<button role="checkbox" aria-checked>`. Pills and badges have `aria-label`s, e.g. "Do today, priority 1". Tooltips are linked with `aria-describedby`.
+- The whole app is usable by keyboard, with logical tab order and focus traps in popovers and the palette.
+- Contrast: all text pairs listed above are ≥ 4.5:1. `--text-4` is decorative only.
+- Live region announces "Completed", "Synced", and undo prompts.
+
+---
+
+## 14. Testing and the UI quality loop
+
+### 14.1 Unit (Vitest), 100% coverage on `src/logic/**`
+- `workdaysSince`, `workdaysUntil`, and `nextWorkday` across weekends, holidays, Friday→Monday, month and year boundaries, and DST.
+- Thresholds for staleness (1 and 2 workdays) and status overdue (5 and 10).
+- `effectivePlan` for every branch in §6, including the Friday "DO MON" label and `autoPlanDismissed`.
+- Priority insert, shift, clear, and renumber.
+- The archive cutoff (7 days) and the sort order of completed items.
+- Token parsing: `!today`, `!tm`, `!3`, and `@fri` / `@next week` / `@dec 12` with a mocked "now".
+- Merge: concurrent edits, tombstones, and three-way conflict retry.
+- Zod schema plus migrations, which must reject malformed `data.json` without crashing.
+
+### 14.2 E2E (Playwright, Chromium + WebKit; use `page.clock` to control time)
+1. Create a project, rename it, and check that "Edited just now" appears.
+2. Advance the clock 1 workday and see the orange pill; advance 2 and see red; make an edit and see the pill disappear.
+3. Status: add one, archive it, add a new one, open history and see the old entry. Then +5 workdays shows Overdue (with the tooltip text), and +10 shows red.
+4. Editor keys: Enter, Enter on an empty row, Backspace ×2, Tab/⇧Tab, ⇧⌘L, ⌃⌘↑, and pasting several lines.
+5. Check an item: it ends at the bottom, grayed out, and the undo toast works. After +8 days it's in Archived, and unchecking restores it.
+6. Do Today via the hover sun, `!today`, and ⌥T. Do Tomorrow via sunrise and `!tm`. Each one appears in the correct rail section.
+7. Midnight rollover: Tomorrow becomes Today, and an unfinished Today becomes **ADDRESS**. On Friday the pill reads "DO MON".
+8. Due dates: due today auto-plans Today, due tomorrow auto-plans Tomorrow, overdue becomes ADDRESS, and dismissing the pill sticks.
+9. Priority: set it with the badge picker in a card, drag in the rail, and check that both views agree. Checking an item renumbers the rest.
+10. Rail click scrolls to the card and flashes the item.
+11. ⌘K search, then jump. Collapse and expand. Archive and restore a project. Drag-reorder cards (pointer and keyboard).
+12. Sync with the GitHub API mocked via `page.route`: first-run init, push, pull, 409 conflict merge, offline queue then reconnect, and error state. Assert the token never appears in the DOM, console, or network bodies other than the `Authorization` header.
+13. Dark mode and a mobile viewport (390×844): tab switching, and tapping a row shows the actions.
+
+### 14.3 Visual regression and quality gates
+- `toHaveScreenshot` on the seeded demo board (`?demo=1`, fixed clock) in light and dark × 1440 px and 390 px, plus states: hover row, history popover, date picker, ⌘K, rail drag in progress, Address row, and a collapsed card.
+- axe-core: **zero** serious or critical violations.
+- Performance: with 20 projects × 40 items, no long task over 50 ms during check, sink, or drag (Playwright trace), and no layout shift outside animated elements.
+- Zero console errors or warnings in every test.
+
+### 14.4 Screenshot review loop (run after every milestone, at least 2 passes)
+Take screenshots of every state in §14.3 and critique each one against this checklist. Fix what you find, then re-shoot.
+- [ ] Everything aligns to the 4 px grid, and baselines line up across a row (pill, checkbox, text, chip).
+- [ ] The gray hierarchy is correct: only titles, item text, and pills are high-contrast.
+- [ ] Do Today, Do Tomorrow, and Address are clearly the most noticeable color on the board, and nothing else competes.
+- [ ] No text overflows, clips, or breaks mid-word. Long titles and status text truncate gracefully.
+- [ ] Hover and focus states exist for every interactive element, with no layout jump on hover.
+- [ ] Popovers stay inside the viewport and flip when near an edge.
+- [ ] Dark mode has no pure black or white and no illegible pill.
+- [ ] Empty states look intentional: no projects, no items, no status, and an empty rail.
+- [ ] Animations feel smooth in a recorded trace, with no double-animations or flicker.
+
+Record what was fixed in `docs/ui-review-log.md`.
+
+---
+
+## 15. Milestones
+
+| # | Deliverable |
+|---|---|
+| M0 | Scaffold, tokens, fonts, CSP, Actions deploy to Pages, and the empty board shell with header and rail |
+| M1 | Data model, Zod, IndexedDB persistence, undo stack, cards with title, last edited, and stale pills, plus the demo seed |
+| M2 | Status row, archive flow, history popover, and overdue logic |
+| M3 | Items editor (kinds, keyboard, paste, slash menu), checking with sink animation, completed and archived sections |
+| M4 | Due dates and picker, `effectivePlan`, Today / Tomorrow / Address pills, inline tokens, hover actions |
+| M5 | Today rail, priorities (badge and drag), jump-to-item |
+| M6 | GitHub sync, settings, sync dot, version history and restore, export / import |
+| M7 | Card drag reorder, collapse, project archive drawer, ⌘K |
+| M8 | Responsive / mobile, full dark-mode pass, reduced motion |
+| M9 | Full test suite green, two screenshot-review passes, performance pass, README with setup steps §2.1 |
+
+---
+
+## 16. Defaults chosen (change any later)
+- The workweek is Mon–Fri with no preset holidays (add them in Settings).
+- "Haven't updated in 1 work day" is measured with `workdaysSince` as defined in §4.
+- Done items archive after 7 **calendar** days.
+- Unnumbered Today items use a stable order instead of a literal random shuffle, so the list never jumps.
+- On Fridays, "tomorrow" means the next workday and the pill reads **DO MON**.
+- Bullets and text rows can't have plans or dates. Applying one converts the row to a checkbox.
+- An unfinished item from a previous day becomes **ADDRESS**: a solid red pill, a row bar, and a place at the top of the rail.
+
+---
+
+## Appendix A: Kickoff prompt (paste into the build tool)
+
+> Read `SPEC.md` and `CLAUDE.md` fully before writing code. Build the app exactly as specified, milestone by milestone (§15). After each milestone: run unit and E2E tests, then do the §14.4 screenshot review loop (at least 2 passes), fix every issue, log the fixes in `docs/ui-review-log.md`, and commit with a message like `M3: items editor`. Don't move on while any test or check fails. If the spec is silent on something, choose the option most consistent with §11–§12 (calm, gray by default, Apple-smooth) and note it in `docs/decisions.md` rather than asking. Never commit tokens or real data. Start with M0 and create the GitHub repo `project-board` with Pages enabled via GitHub Actions.

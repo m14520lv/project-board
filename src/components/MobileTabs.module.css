@@ -1,0 +1,53 @@
+.nav {
+  display: none;
+}
+
+@media (max-width: 899px) {
+  .nav {
+    position: fixed;
+    left: 50%;
+    bottom: calc(var(--space-4) + env(safe-area-inset-bottom));
+    z-index: 30;
+    display: block;
+    transform: translateX(-50%);
+  }
+}
+
+.control {
+  display: flex;
+  gap: var(--space-1);
+  padding: var(--space-1);
+  border-radius: var(--r-full);
+  background: var(--glass);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--shadow-popover), var(--glass-highlight);
+}
+
+.tab {
+  position: relative;
+  min-width: 96px;
+  height: var(--touch-min);
+  padding: 0 var(--space-4);
+  border-radius: var(--r-full);
+  color: var(--text-3);
+  font-size: var(--fs-control);
+  font-weight: var(--fw-medium);
+  transition: color var(--dur-fast) var(--ease-out);
+}
+
+.tab[aria-selected='true'] {
+  color: var(--text);
+}
+
+.indicator {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--r-full);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+}
+
+.label {
+  position: relative;
+}

@@ -1,0 +1,32 @@
+import { defineConfig, type Plugin } from 'vite';
+import react from '@vitejs/plugin-react';
+
+const CSP = [
+  "default-src 'self'",
+  "connect-src 'self' https://api.github.com",
+  "img-src 'self' data:",
+  "style-src 'self' 'unsafe-inline'",
+  "script-src 'self'",
+].join('; ');
+
+/** Vite's dev server needs inline scripts and websockets, so the CSP is injected into production builds only. */
+function cspMeta(): Plugin {
+  return {
+    name: 'csp-meta',
+    apply: 'build',
+    transformIndexHtml: {
+      order: 'post',
+      handler: () => [
+        { tag: 'meta', attrs: { 'http-equiv': 'Content-Security-Policy', content: CSP }, injectTo: 'head-prepend' },
+      ],
+    },
+  };
+}
+
+export default defineConfig(({ command, isPreview }) => ({
+  base: command === 'build' || isPreview ? '/project-board/' : '/',
+  plugins: [react(), cspMeta()],
+  build: { target: 'es2022', sourcemap: false },
+  server: { port: 5173, strictPort: true },
+  preview: { port: 4173, strictPort: true },
+}));

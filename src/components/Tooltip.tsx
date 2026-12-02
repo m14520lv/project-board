@@ -1,0 +1,124 @@
+import {
+  cloneElement,
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type FocusEvent,
+  type PointerEvent,
+  type ReactElement,
+  type ReactNode,
+} from 'react';
+import { createPortal } from 'react-dom';
+import styles from './Tooltip.module.css';
+
+const SHOW_DELAY_MS = 400;
+const EDGE_PX = 8;
+const OFFSET_PX = 6;
+
+interface TriggerProps {
+  'aria-describedby'?: string;
+  onPointerEnter?: (e: PointerEvent<HTMLElement>) => void;
+  onPointerLeave?: (e: PointerEvent<HTMLElement>) => void;
+  onFocus?: (e: FocusEvent<HTMLElement>) => void;
+  onBlur?: (e: FocusEvent<HTMLElement>) => void;
+}
+
+interface TooltipProps {
+  content: ReactNode;
+  children: ReactElement<TriggerProps>;
+}
+
+/** Glass tooltip shown on hover or keyboard focus, linked with aria-describedby (§13, D-38). */
+export function Tooltip({ content, children }: TooltipProps) {
+  const id = useId();
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  const timer = useRef<number | undefined>(undefined);
+
+  const show = useCallback((el: HTMLElement, delay: number) => {
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => setAnchor(el), delay);
+  }, []);
+  const hide = useCallback(() => {
+    window.clearTimeout(timer.current);
+    setAnchor(null);
+  }, []);
+
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+
+  useEffect(() => {
+    if (!anchor) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') hide();
+    };
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('scroll', hide, true);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('scroll', hide, true);
+    };
+  }, [anchor, hide]);
+
+  const p = children.props;
+  const trigger = cloneElement(children, {
+    'aria-describedby': [p['aria-describedby'], id].filter(Boolean).join(' '),
+    onPointerEnter: (e) => {
+      p.onPointerEnter?.(e);
+      if (e.pointerType === 'mouse') show(e.currentTarget, SHOW_DELAY_MS);
+    },
+    onPointerLeave: (e) => {
+      p.onPointerLeave?.(e);
+      hide();
+    },
+    onFocus: (e) => {
+      p.onFocus?.(e);
+      if (e.currentTarget.matches(':focus-visible')) show(e.currentTarget, 0);
+    },
+    onBlur: (e) => {
+      p.onBlur?.(e);
+      hide();
+    },
+  });
+
+  return (
+    <>
+      {trigger}
+      <span id={id} hidden>
+        {content}
+      </span>
+      {anchor && createPortal(<Bubble anchor={anchor}>{content}</Bubble>, document.body)}
+    </>
+  );
+}
+
+function Bubble({ anchor, children }: { anchor: HTMLElement; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
+
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const a = anchor.getBoundingClientRect();
+    const b = el.getBoundingClientRect();
+    const vw = document.documentElement.clientWidth;
+    const vh = document.documentElement.clientHeight;
+    let top = a.bottom + OFFSET_PX;
+    if (top + b.height > vh - EDGE_PX) top = a.top - OFFSET_PX - b.height;
+    const left = Math.min(Math.max(a.left + a.width / 2 - b.width / 2, EDGE_PX), vw - EDGE_PX - b.width);
+    setPos({ left, top });
+  }, [anchor]);
+
+  return (
+    <div
+      ref={ref}
+      aria-hidden="true"
+      className={styles.bubble}
+      data-ready={pos ? '' : undefined}
+      style={pos ? { left: pos.left, top: pos.top } : undefined}
+    >
+      {children}
+    </div>
+  );
+}

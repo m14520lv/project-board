@@ -1,0 +1,57 @@
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--r-button);
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+
+.button:hover {
+  background: var(--hover);
+}
+
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--r-round);
+  background: var(--text-4);
+}
+
+.button[data-state='synced'] .dot,
+.button[data-state='syncing'] .dot {
+  background: var(--text-3);
+}
+
+.button[data-state='pending'] .dot {
+  background: var(--warn-text);
+}
+
+.button[data-state='error'] .dot {
+  background: var(--alert-text);
+}
+
+.button[data-state='syncing'] .dot {
+  animation: pulse 1.2s var(--ease-ios) infinite;
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .button[data-state='syncing'] .dot {
+    animation: none;
+    opacity: 0.6;
+  }
+}
+
+@media (max-width: 899px) {
+  .button {
+    width: var(--touch-min);
+    height: var(--touch-min);
+  }
+}
