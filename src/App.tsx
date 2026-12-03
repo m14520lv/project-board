@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Board } from './components/Board';
 import { EmptyBoard } from './components/EmptyBoard';
 import { Header } from './components/Header';
@@ -17,9 +17,9 @@ export function App() {
   const isMobile = useMediaQuery(MOBILE_QUERY);
   const [view, setView] = useState<MobileView>('board');
   const mode = useBoard((s) => s.mode);
-  const board = useBoard((s) => s.board);
-  const theme = board?.settings.theme ?? 'auto';
-  const projects = useMemo(() => (board ? liveProjects(board) : []), [board]);
+  const settings = useBoard((s) => s.board?.settings);
+  const hasProjects = useBoard((s) => !!s.board && liveProjects(s.board).length > 0);
+  const theme = settings?.theme ?? 'auto';
 
   useEffect(() => {
     void startBoard(window.location.search);
@@ -48,9 +48,9 @@ export function App() {
       <div className={styles.layout}>
         <main id="board" className={styles.board} aria-label="Board" hidden={isMobile && view !== 'board'}>
           {mode !== 'loading' &&
-            board &&
-            (projects.length > 0 ? (
-              <Board projects={projects} settings={board.settings} now={now} />
+            settings &&
+            (hasProjects ? (
+              <Board settings={settings} now={now} />
             ) : (
               <EmptyBoard onNewProject={newProject} />
             ))}

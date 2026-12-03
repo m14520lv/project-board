@@ -98,6 +98,12 @@ export function ItemsEditor({ project, settings, now }: Props) {
   const today = toISODate(now);
   const tomorrow = nextWorkday(now, settings);
   const tomorrowName = tomorrow === toISODate(addDays(now, 1)) ? null : format(parseISO(tomorrow), 'EEE');
+  // One object per pill kind, so memoized rows with a pill skip re-rendering while another row is typed in.
+  const pills = useMemo<Record<PlanPill['plan'], PlanPill>>(
+    () => ({ today: { plan: 'today', label: 'Do today' }, tomorrow: { plan: 'tomorrow', label: tomorrowName ? `Do ${tomorrowName}` : 'Do tomorrow' } }),
+    [tomorrowName],
+  );
+  const pill = (p: PlanPill | null) => p && pills[p.plan];
 
   const listRef = useRef<HTMLUListElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -645,7 +651,7 @@ export function ItemsEditor({ project, settings, now }: Props) {
               item={item}
               api={api}
               selected={selected.has(item.id)}
-              plan={planPillLabel(item, today, tomorrow, tomorrowName) ?? (held && heldPlans.current.get(item.id)) ?? null}
+              plan={pill(planPillLabel(item, today, tomorrow, tomorrowName)) ?? (held && heldPlans.current.get(item.id)) ?? null}
               layoutKey={layoutKey}
             />
           ))}

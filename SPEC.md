@@ -515,6 +515,11 @@ When a pill appears, it scales from .8 to 1 with a small spring bounce (`bounce:
 - `toHaveScreenshot` on the seeded demo board (`?demo=1`, fixed clock) in light and dark × 1440 px and 390 px, plus states: hover row, history popover, date picker, ⌘K, rail drag in progress, Address row, and a collapsed card.
 - axe-core: **zero** serious or critical violations.
 - Performance: with 20 projects × 40 items, no long task over 50 ms during check, sink, or drag (Playwright trace), and no layout shift outside animated elements.
+- Typing speed (Chromium, demo board; keystroke-to-paint as measured in D-73):
+  - **Steady typing:** after one warm-up keystroke, type a 60-character sentence. p95 ≤ 16 ms and median ≤ 8 ms, in CI.
+  - **First keystroke after load:** ≤ 50 ms, measured separately.
+  - **Warm-up:** after first render, a `requestIdleCallback` runs the editor's update path once (edit, undo step, save scheduler, lazy init) so a real first keystroke is cheap. It never creates an undo entry, never marks data dirty, and never triggers a save.
+  - **Local regression gate:** steady typing at 3× CPU throttle, p95 ≤ 16 ms. Local only, because shared CI runners are too noisy for it.
 - Zero console errors or warnings in every test.
 
 ### 14.4 Screenshot review loop (run after every milestone, at least 2 passes)

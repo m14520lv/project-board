@@ -1,5 +1,6 @@
 import { Check, MoreHorizontal, Trash2 } from 'lucide-react';
-import { useRef, useState, type CSSProperties } from 'react';
+import { memo, useRef, useState, type CSSProperties } from 'react';
+import { sameFields } from '../../lib/memo';
 import { deleteProject, setProjectColor } from '../../logic/ops';
 import { PASTEL_KEYS, type PastelKey, type Project } from '../../logic/schema';
 import { useBoard } from '../../store/board';
@@ -11,7 +12,10 @@ import styles from './CardMenu.module.css';
 const label = (k: PastelKey) => k[0]!.toUpperCase() + k.slice(1);
 
 /** The card's ⋯ menu (§5.1). Collapse and Archive join in M7 (D-56). */
-export function CardMenu({ project }: { project: Project }) {
+/** Re-renders only for the fields it shows, not for item or status edits. */
+export const CardMenu = memo(CardMenuView, (a, b) => sameFields(a.project, b.project, ['id', 'title', 'color']));
+
+function CardMenuView({ project }: { project: Project }) {
   const trigger = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const [confirming, setConfirming] = useState(false);

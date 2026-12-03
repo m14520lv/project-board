@@ -1,6 +1,7 @@
 import { AlertTriangle, Archive, ChevronDown } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type Ref } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type Ref } from 'react';
+import { sameFields } from '../../lib/memo';
 import { formatShortDate } from '../../logic/format';
 import { addStatus, cleanStatusText, editStatus } from '../../logic/ops';
 import type { Project, Settings } from '../../logic/schema';
@@ -23,7 +24,12 @@ interface StatusRowProps {
 type Mode = 'view' | 'compose' | 'fix';
 
 /** §5.3 status row: history chevron, date, Overdue pill, the status itself, and the archive-and-write-new flow. */
-export function StatusRow({ project, settings, now }: StatusRowProps) {
+export const StatusRow = memo(
+  StatusRowView,
+  (a, b) => a.settings === b.settings && a.now === b.now && sameFields(a.project, b.project, ['id', 'title', 'status']),
+);
+
+function StatusRowView({ project, settings, now }: StatusRowProps) {
   const name = project.title || 'Untitled';
   const current = project.status.current;
   const overdue = statusOverdue(project, now, settings);

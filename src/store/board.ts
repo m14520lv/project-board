@@ -1,7 +1,9 @@
 import { create } from 'zustand';
 import { demoBoard } from '../demo/seed';
 import { applyChanges, diffBoards, mergeSteps, type Change } from '../logic/history';
+import { saveDelay } from '../logic/save';
 import { emptyBoard, type BoardData } from '../logic/schema';
+import { warmEditorPath } from '../logic/warmup';
 import { loadLocal, saveLocal } from './persist';
 import { useToasts } from './toasts';
 
@@ -154,6 +156,18 @@ export const useBoard = create<BoardState>((set, get) => ({
   },
 }));
 
+/** Reads the board and never sets state, so it can't add an undo step, mark data unsaved, or schedule a save (D-74). */
+export function warmUp(): void {
+  const { board } = useBoard.getState();
+  if (board) warmEditorPath(board, nowISO());
+}
+
+/** Safari has no requestIdleCallback; a short timeout after load is close enough there. */
+function whenIdle(fn: () => void): void {
+  if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(() => fn(), { timeout: 2000 });
+  else window.setTimeout(fn, 200);
+}
+
 let started = false;
 
 /** Loads the board once. Demo mode (`?demo=1`) is in memory only and never reads or writes IndexedDB (D-42). */
@@ -163,12 +177,14 @@ export async function startBoard(search: string): Promise<void> {
 
   if (new URLSearchParams(search).get('demo') === '1') {
     useBoard.setState({ mode: 'demo', board: demoBoard(new Date()) });
+    whenIdle(warmUp);
     return;
   }
 
   try {
     const { board, recovered } = await loadLocal(nowISO());
     useBoard.setState({ mode: 'local', board });
+    whenIdle(warmUp);
     if (recovered) useToasts.getState().show('Saved data couldn’t be read, so the board started fresh. A backup was kept.');
   } catch {
     useBoard.setState({ mode: 'local', board: emptyBoard(nowISO()) });
@@ -206,7 +222,7 @@ export async function startBoard(search: string): Promise<void> {
     if (!pending) firstPending = at;
     pending = s.board;
     window.clearTimeout(timer);
-    timer = window.setTimeout(flush, Math.max(0, Math.min(SAVE_DEBOUNCE_MS, firstPending + SAVE_MAX_WAIT_MS - at)));
+    timer = window.setTimeout(flush, saveDelay(firstPending, at, SAVE_DEBOUNCE_MS, SAVE_MAX_WAIT_MS));
   });
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') flush();

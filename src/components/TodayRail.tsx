@@ -1,5 +1,5 @@
 import { Sun } from 'lucide-react';
-import { useState, type UIEvent } from 'react';
+import { memo, useState, type UIEvent } from 'react';
 import { formatLeftCount, formatRailDate, toISODate } from '../logic/format';
 import styles from './TodayRail.module.css';
 
@@ -12,7 +12,9 @@ interface TodayRailProps {
   touch?: boolean;
 }
 
-export function TodayRail({ now, id, hidden, touch }: TodayRailProps) {
+export const TodayRail = memo(TodayRailView);
+
+function TodayRailView({ now, id, hidden, touch }: TodayRailProps) {
   const [scrolled, setScrolled] = useState(false);
   const left = formatLeftCount(0);
 

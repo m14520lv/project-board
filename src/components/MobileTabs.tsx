@@ -1,5 +1,5 @@
 import { motion } from 'motion/react';
-import { useRef, type KeyboardEvent } from 'react';
+import { memo, useRef, type KeyboardEvent } from 'react';
 import { springLayout } from '../styles/motion';
 import styles from './MobileTabs.module.css';
 
@@ -16,7 +16,9 @@ interface MobileTabsProps {
 }
 
 /** Bottom glass segmented control below 900 px (§10). */
-export function MobileTabs({ view, onChange }: MobileTabsProps) {
+export const MobileTabs = memo(MobileTabsView);
+
+function MobileTabsView({ view, onChange }: MobileTabsProps) {
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {

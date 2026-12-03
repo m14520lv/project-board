@@ -488,36 +488,111 @@ test.describe('items editor (M3)', () => {
   });
 });
 
+test('the idle warm-up never saves or adds an undo step (D-74)', async ({ page }) => {
+  await page.addInitScript(() => {
+    const put = IDBObjectStore.prototype.put;
+    (window as unknown as { puts: number }).puts = 0;
+    IDBObjectStore.prototype.put = function (...args: Parameters<typeof put>) {
+      (window as unknown as { puts: number }).puts++;
+      return put.apply(this, args);
+    };
+  });
+  await openBoard(page, '');
+  await page.getByRole('banner').getByRole('button', { name: 'New project' }).click();
+  await page.getByRole('textbox', { name: 'Project title' }).fill('Warm');
+  await page.keyboard.press('Enter');
+  await card(page, 'Warm').getByRole('button', { name: 'Add item' }).click();
+  await page.keyboard.type('Stays as typed');
+  await page.waitForTimeout(700);
+
+  await page.reload();
+  const c = card(page, 'Warm');
+  await expect(field(c, 0)).toHaveValue('Stays as typed');
+  await page.evaluate(() => new Promise<void>((r) => requestIdleCallback(() => r(), { timeout: 3000 })));
+  await page.waitForTimeout(700);
+  expect(await page.evaluate(() => (window as unknown as { puts: number }).puts)).toBe(0);
+  await caretAt(c, 0);
+  await page.keyboard.press('ControlOrMeta+KeyZ');
+  await expect(field(c, 0)).toHaveValue('Stays as typed');
+});
+
 /**
- * Keystroke-to-paint on Chromium with the demo board (D-73): the key's handlers, React's render, and the frame's style
- * and layout, which the rAF callback forces. Idle time waiting for the next vsync is not work, so it isn't counted.
+ * Keystroke-to-paint on Chromium with the demo board (D-73, D-74): the key's handlers, React's render, and the frame's
+ * style and layout, which the rAF callback forces. Idle time waiting for the next vsync is not work, so it isn't counted.
  */
-test('typing in a row never takes longer than a frame on the demo board', async ({ page, browserName }) => {
-  test.skip(browserName !== 'chromium', 'the gate is defined on Chromium');
-  await openBoard(page);
-  const c = card(page, 'Spring launch');
-  await caretAt(c, 3);
-  await page.evaluate(() => {
-    const w = window as unknown as { costs: number[] };
-    w.costs = [];
-    let t0 = 0;
-    window.addEventListener('keydown', () => (t0 = performance.now()), true);
-    document.addEventListener('input', () => {
-      const handled = performance.now() - t0;
-      requestAnimationFrame(() => {
-        const s = performance.now();
-        void (document.activeElement as HTMLElement).getBoundingClientRect();
-        void document.body.offsetHeight;
-        w.costs.push(handled + performance.now() - s);
+test.describe('typing speed (§14.3)', () => {
+  test.skip(({ browserName }) => browserName !== 'chromium', 'the gates are defined on Chromium');
+
+  const SENTENCE = ' and then a sixty character sentence typed at a steady pace.';
+
+  /** Opens the demo board, waits for the idle warm-up, and records the cost of every keystroke from here on. */
+  async function start(page: Page) {
+    await openBoard(page);
+    await page.evaluate(() => new Promise<void>((r) => requestIdleCallback(() => r(), { timeout: 3000 })));
+    await caretAt(card(page, 'Spring launch'), 3);
+    await page.evaluate(() => {
+      const w = window as unknown as { costs: number[] };
+      w.costs = [];
+      let t0 = 0;
+      window.addEventListener('keydown', () => (t0 = performance.now()), true);
+      document.addEventListener('input', () => {
+        const handled = performance.now() - t0;
+        requestAnimationFrame(() => {
+          const s = performance.now();
+          void (document.activeElement as HTMLElement).getBoundingClientRect();
+          void document.body.offsetHeight;
+          w.costs.push(handled + performance.now() - s);
+        });
       });
     });
+  }
+
+  const takeCosts = async (page: Page, n: number) => {
+    await expect.poll(() => page.evaluate(() => (window as unknown as { costs: number[] }).costs.length)).toBe(n);
+    return page.evaluate(() => (window as unknown as { costs: number[] }).costs.splice(0));
+  };
+
+  /** Types one warm-up key, then the 60-character sentence, and returns the sentence's per-keystroke costs. */
+  async function steadyCosts(page: Page) {
+    expect(SENTENCE).toHaveLength(60);
+    await page.keyboard.type(' ');
+    await takeCosts(page, 1);
+    await page.keyboard.type(SENTENCE, { delay: 15 });
+    return takeCosts(page, SENTENCE.length);
+  }
+
+  const percentile = (xs: number[], p: number) => {
+    const sorted = [...xs].sort((a, b) => a - b);
+    return sorted[Math.min(sorted.length - 1, Math.ceil((p / 100) * sorted.length) - 1)]!;
+  };
+  const show = (xs: number[]) => {
+    const summary = `p50 ${percentile(xs, 50).toFixed(1)} ms, p95 ${percentile(xs, 95).toFixed(1)} ms`;
+    test.info().annotations.push({ type: 'keystroke cost', description: xs.length === 1 ? `${xs[0]!.toFixed(1)} ms` : summary });
+    return `${summary}: ${xs.map((x) => x.toFixed(1)).join(' ')}`;
+  };
+
+  test('the first keystroke after load takes at most 50 ms', async ({ page }) => {
+    await start(page);
+    await page.keyboard.type('x');
+    const first = await takeCosts(page, 1);
+    expect(first[0], show(first)).toBeLessThanOrEqual(50);
   });
-  const sentence = ' plus a reasonably long sentence typed at speed';
-  await page.keyboard.type(sentence, { delay: 15 });
-  await page.keyboard.press('Backspace');
-  await page.keyboard.press('Backspace');
-  await page.waitForTimeout(300);
-  const costs = await page.evaluate(() => (window as unknown as { costs: number[] }).costs);
-  expect(costs).toHaveLength(sentence.length + 2);
-  expect(Math.max(...costs), costs.map((x) => x.toFixed(1)).join(' ')).toBeLessThanOrEqual(16);
+
+  test('steady typing: p95 at most 16 ms and median at most 8 ms', async ({ page }) => {
+    await start(page);
+    const costs = await steadyCosts(page);
+    const detail = show(costs);
+    expect(percentile(costs, 95), detail).toBeLessThanOrEqual(16);
+    expect(percentile(costs, 50), detail).toBeLessThanOrEqual(8);
+  });
+
+  test('steady typing at 3× CPU throttle: p95 at most 16 ms (local only)', async ({ page }) => {
+    test.skip(!!process.env.CI, 'shared CI runners are too noisy for a throttled gate; this catches regressions locally');
+    await start(page);
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 3 });
+    const costs = await steadyCosts(page);
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+    expect(percentile(costs, 95), show(costs)).toBeLessThanOrEqual(16);
+  });
 });

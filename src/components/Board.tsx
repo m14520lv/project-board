@@ -1,6 +1,9 @@
 import { AnimatePresence, motion } from 'motion/react';
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { masonryLayout } from '../logic/masonry';
+import { liveProjects } from '../logic/ops';
+import { useBoard } from '../store/board';
 import type { Project, Settings } from '../logic/schema';
 import { MOBILE_QUERY, useMediaQuery } from '../hooks/useMediaQuery';
 import { dur, easeOut, springLayout, springPop } from '../styles/motion';
@@ -8,10 +11,58 @@ import { Card } from './card/Card';
 import styles from './Board.module.css';
 
 interface BoardProps {
-  projects: Project[];
   settings: Settings;
   now: Date;
 }
+
+interface SlotProps {
+  id: string;
+  settings: Settings;
+  now: Date;
+  x: number;
+  y: number;
+  width: number;
+  placed: boolean;
+  slots: Map<string, HTMLElement>;
+  observer: ResizeObserver;
+}
+
+/** One positioned card. It reads its own project from the store, so typing in a card re-renders only that card. */
+const Slot = memo(function Slot({ id, settings, now, x, y, width, placed, slots, observer }: SlotProps) {
+  const found = useBoard((s) => s.board?.projects.find((p) => p.id === id));
+  // A card removed outright keeps its last data while it plays its exit animation.
+  const last = useRef<Project | undefined>(found);
+  if (found) last.current = found;
+  const project = last.current;
+  const ref = useCallback(
+    (el: HTMLDivElement | null) => {
+      if (!el) return;
+      slots.set(id, el);
+      observer.observe(el);
+      return () => {
+        observer.unobserve(el);
+        slots.delete(id);
+      };
+    },
+    [id, slots, observer],
+  );
+  const move = placed ? springLayout : INSTANT;
+  if (!project) return null;
+  return (
+    <motion.div
+      ref={ref}
+      className={styles.slot}
+      data-project-id={id}
+      style={{ width }}
+      initial={{ opacity: 0, scale: 0.96, x, y }}
+      animate={{ opacity: 1, scale: 1, x, y }}
+      exit={{ opacity: 0, scale: 0.96, transition: { duration: dur.cardOut, ease: easeOut } }}
+      transition={{ x: move, y: move, default: springPop }}
+    >
+      <Card project={project} settings={settings} now={now} />
+    </motion.div>
+  );
+});
 
 const px = (name: string) => parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name)) || 0;
 const INSTANT = { duration: 0 };
@@ -20,7 +71,8 @@ const INSTANT = { duration: 0 };
  * JS shortest-column masonry (D-33). DOM and tab order follow data order; only x/y are computed.
  * Heights are measured before paint, and a card's first placement is instant so nothing slides in on load.
  */
-export function Board({ projects, settings, now }: BoardProps) {
+export function Board({ settings, now }: BoardProps) {
+  const ids = useBoard(useShallow((s) => (s.board ? liveProjects(s.board).map((p) => p.id) : [])));
   const isMobile = useMediaQuery(MOBILE_QUERY);
   const container = useRef<HTMLDivElement>(null);
   const slots = useRef(new Map<string, HTMLElement>());
@@ -71,16 +123,16 @@ export function Board({ projects, settings, now }: BoardProps) {
       gap: px('--board-gap'),
       single: isMobile ? px('--card-single-max') : undefined,
     };
-    const h = projects.map((p) => heights[p.id] ?? 0);
+    const h = ids.map((id) => heights[id] ?? 0);
     const fresh = masonryLayout(h, width, opts);
-    const measured = projects.every((p) => heights[p.id] !== undefined);
-    const key = `${fresh.columns}|${measured}|${projects.map((p) => p.id).join()}`;
+    const measured = ids.every((id) => heights[id] !== undefined);
+    const key = `${fresh.columns}|${measured}|${ids.join()}`;
     const next = pin.current?.key === key ? masonryLayout(h, width, opts, pin.current.columnOf) : fresh;
     pin.current = { key, columnOf: next.columnOf };
     return next;
-  }, [projects, heights, width, isMobile]);
+  }, [ids, heights, width, isMobile]);
 
-  const known = projects.filter((p) => heights[p.id] !== undefined).map((p) => p.id);
+  const known = ids.filter((id) => heights[id] !== undefined);
   useLayoutEffect(() => {
     for (const id of known) placed.current.add(id);
   });
@@ -89,31 +141,21 @@ export function Board({ projects, settings, now }: BoardProps) {
     <div ref={container} className={styles.masonry} style={{ height: layout.height }}>
       {width > 0 && (
         <AnimatePresence initial={false}>
-          {projects.map((p, i) => {
+          {ids.map((id, i) => {
             const pos = layout.positions[i] ?? { x: 0, y: 0 };
-            const move = placed.current.has(p.id) ? springLayout : INSTANT;
             return (
-              <motion.div
-                key={p.id}
-                ref={(el: HTMLDivElement | null) => {
-                  if (!el) return;
-                  slots.current.set(p.id, el);
-                  observer.observe(el);
-                  return () => {
-                    observer.unobserve(el);
-                    slots.current.delete(p.id);
-                  };
-                }}
-                className={styles.slot}
-                data-project-id={p.id}
-                style={{ width: layout.columnWidth }}
-                initial={{ opacity: 0, scale: 0.96, x: pos.x, y: pos.y }}
-                animate={{ opacity: 1, scale: 1, x: pos.x, y: pos.y }}
-                exit={{ opacity: 0, scale: 0.96, transition: { duration: dur.cardOut, ease: easeOut } }}
-                transition={{ x: move, y: move, default: springPop }}
-              >
-                <Card project={p} settings={settings} now={now} />
-              </motion.div>
+              <Slot
+                key={id}
+                id={id}
+                settings={settings}
+                now={now}
+                x={pos.x}
+                y={pos.y}
+                width={layout.columnWidth}
+                placed={placed.current.has(id)}
+                slots={slots.current}
+                observer={observer}
+              />
             );
           })}
         </AnimatePresence>

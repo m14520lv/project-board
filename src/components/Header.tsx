@@ -1,4 +1,5 @@
 import { Plus, Search, Settings } from 'lucide-react';
+import { memo } from 'react';
 import { useScrolled } from '../hooks/useScrolled';
 import { modKey } from '../lib/platform';
 import { SyncDot } from './SyncDot';
@@ -13,7 +14,9 @@ interface HeaderProps {
   onOpenSettings?: () => void;
 }
 
-export function Header({ onNewProject, onOpenSearch, onOpenSettings }: HeaderProps) {
+export const Header = memo(HeaderView);
+
+function HeaderView({ onNewProject, onOpenSearch, onOpenSettings }: HeaderProps) {
   const scrolled = useScrolled(GLASS_AFTER_PX);
   const searchKey = modKey('K');
 

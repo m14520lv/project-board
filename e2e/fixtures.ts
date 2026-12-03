@@ -28,6 +28,7 @@ export async function openBoard(page: Page, query = '?demo=1'): Promise<void> {
   await page.clock.install({ time: FIXED_NOW });
   await page.goto(`./${query}`);
   await page.evaluate(() => document.fonts.ready);
+  await expect(page.getByRole('main', { name: 'Board' }).locator('article, h2').first()).toBeVisible();
 }
 
 /**

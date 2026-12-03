@@ -1,4 +1,5 @@
-import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { memo, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { sameFields } from '../../lib/memo';
 import { renameProject } from '../../logic/ops';
 import type { Project } from '../../logic/schema';
 import { useBoard } from '../../store/board';
@@ -7,7 +8,9 @@ import styles from './Card.module.css';
 const singleLine = (s: string) => s.replace(/\s*\n\s*/g, ' ');
 
 /** In-place title editing (§5.2, D-27): a heading button that becomes an auto-growing textarea. */
-export function CardTitle({ project }: { project: Project }) {
+export const CardTitle = memo(CardTitleView, (a, b) => sameFields(a.project, b.project, ['id', 'title']));
+
+function CardTitleView({ project }: { project: Project }) {
   const isDraft = useBoard((s) => s.draftProjectId === project.id);
   const [editing, setEditing] = useState(isDraft);
   const [draft, setDraft] = useState(project.title);
