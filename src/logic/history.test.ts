@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { makeBoard, makeItem, makeProject, makeStatus, T0 } from '../test/factories';
-import { applyChanges, diffBoards, projectCore } from './history';
+import { applyChanges, diffBoards, mergeSteps, projectCore } from './history';
 import { createProject, deleteProject, renameProject } from './ops';
 import type { BoardData } from './schema';
 
@@ -58,6 +58,23 @@ describe('diffBoards', () => {
     const b = makeBoard();
     const next = { ...b, settings: { ...b.settings, showColorBars: false } };
     expect(diffBoards(b, next)).toEqual([{ type: 'settings', before: b.settings, after: next.settings }]);
+  });
+});
+
+describe('mergeSteps', () => {
+  it('keeps the earliest before and the latest after per entity', () => {
+    const p = makeProject({ items: [makeItem()] });
+    const b0 = makeBoard([p]);
+    const b1 = renameProject(b0, 'p1', 'One', T1);
+    const b2 = renameProject(b1, 'p1', 'Two', T2);
+    const withItem = { ...b2, projects: [{ ...b2.projects[0]!, items: [...p.items, makeItem({ id: 'i2' })] }] };
+    const merged = mergeSteps(diffBoards(b0, b1), [...diffBoards(b1, b2), ...diffBoards(b2, withItem)]);
+    expect(merged).toHaveLength(2);
+    expect(merged[0]).toMatchObject({ type: 'project', before: { title: 'Project' }, after: { title: 'Two' } });
+    expect(merged[1]).toMatchObject({ type: 'item', id: 'i2', before: null });
+    const s = { ...b0, settings: { ...b0.settings, theme: 'dark' as const } };
+    expect(mergeSteps(diffBoards(b0, s), diffBoards(s, b0))).toEqual([{ type: 'settings', before: b0.settings, after: b0.settings }]);
+    expect(applyChanges(withItem, merged, 'undo', T2).projects[0]!.title).toBe('Project');
   });
 });
 

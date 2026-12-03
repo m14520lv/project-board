@@ -70,6 +70,23 @@ export function diffBoards(prev: BoardData, next: BoardData): Change[] {
   return changes;
 }
 
+const changeKey = (c: Change) => (c.type === 'settings' ? 'settings' : c.type === 'project' ? `p:${c.id}` : `${c.type}:${c.projectId}:${c.id}`);
+
+/**
+ * One step that equals applying `older` and then `newer` (D-68): each entity keeps its earliest `before` and its latest
+ * `after`. Used to group typing into word- or pause-sized undo steps.
+ */
+export function mergeSteps(older: readonly Change[], newer: readonly Change[]): Change[] {
+  const merged = new Map<string, Change>();
+  for (const c of older) merged.set(changeKey(c), c);
+  for (const c of newer) {
+    const key = changeKey(c);
+    const prev = merged.get(key);
+    merged.set(key, prev ? ({ ...c, before: prev.before } as Change) : c);
+  }
+  return [...merged.values()];
+}
+
 /** A snapshot to restore, or a tombstone when the entity didn't exist on that side. Always stamped with `now`. */
 function restore<T extends { updatedAt: string; deletedAt?: string | undefined }>(snapshot: T | null, current: T | undefined, now: string): T | undefined {
   if (snapshot) return { ...snapshot, updatedAt: now };

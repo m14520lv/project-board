@@ -4,6 +4,31 @@ Screenshot review loop (SPEC §14.4), run after every milestone with at least 2 
 
 ---
 
+## M3: items editor
+
+### Pass 1
+States: board, two-row selection, the kind control on hover, the slash menu, and the sink hold right after a check, in light and dark at 1440 and 390. A frame-by-frame probe of the sink also logged every row's y position.
+
+| # | Checklist item | Finding | Fix |
+|---|---|---|---|
+| 1 | No layout jump | Checking a planned row dropped its pill at once. "Review the onboarding emails with Sam" un-wrapped from 49 to 28 px, so every row below it snapped up 20 px during the 400 ms hold, before the sink had even started. | During the hold, a just-checked row keeps its pill and fades it out (opacity, `--dur-base`). Its height only changes when the sink starts, inside the layout spring. The sink E2E now fails if any row moves before the hold ends. |
+| 2 | Floating layers legible | The ○ • ¶ kind control was see-through: the next row's text painted over it, because every row is its own stacking context. The ○ merged with the bullet behind it and looked like a light bulb. | The hovered or focused row rises (`z-index: 1`). |
+| 3 | Selection reads as one block | Selected rows were separate rounded tints with 2 px gaps between them, and indented rows had ragged left edges. | The tint covers the row gap and spans the full row width, and adjacent selected rows square off their shared corners (`:has(+ …)`), so a selection reads as one Notion-style block. |
+| 4 | Spec values | The plan pill used `0 5px` padding; §6 says `1px 6px`. | `1px 6px`, with a 1 px offset, so the 18 px pill centers on the 20 px first line next to the checkbox and the text. |
+
+- **Native-macOS check:** rows read like a Notes checklist. The 18 px circle checkbox sits on the first text line, the text is 14 px ink, done text steps down to `--text-3` with a `--text-4` strike, and "Add item" and "Archived · N" are quiet 13 px gray. Plan pills remain the loudest thing on the card, as §1 requires.
+
+### Pass 2
+
+| # | Checklist item | Finding | Fix |
+|---|---|---|---|
+| 1 | Floating layers legible | With the stacking fixed, the glass control still let the text right under it show through at 38%. That's too busy for a 22 px button strip over dense text. | The kind control is a solid `--surface` chip with the popover shadow and a 1 px `--ring` (D-72). The larger slash menu keeps the glass. |
+| 2 | No stray controls | Right after a click, the kind control appeared under the checked row's marker and hovered over the next row while that row sank. | Done rows don't show the kind control. Their marker is for unchecking. |
+
+- Re-shot after the fixes. The selection is one block, the hold shows no motion, the slash menu sits under the caret with its shortcut hints, and the kind control is crisp in both modes. No further issues.
+
+---
+
 ## M2: status row, archive flow, history popover, overdue
 
 ### Pass 1

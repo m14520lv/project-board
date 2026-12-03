@@ -1,0 +1,415 @@
+/* §5.4 items: one continuous document of rows (D-70). */
+.editor {
+  margin-top: var(--space-2);
+  padding-top: var(--space-1);
+  border-top: 1px solid var(--ring);
+  cursor: text;
+}
+
+.rows {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--row-gap);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  outline: none;
+}
+
+.row {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-height: var(--row-min);
+  padding: var(--space-1) 0 var(--space-1) calc(var(--indent, 0) * var(--indent-step));
+}
+
+/* Each row is its own stacking context, so the hovered one rises above the next row for its kind control. */
+.row:hover,
+.row:focus-within {
+  z-index: 1;
+}
+
+/* Row selection (Notion style): a soft tint that reaches a little into the card padding. Adjacent selected rows
+   cover the gap between them and join into one block. */
+.row::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: calc(var(--row-gap) / -2) calc(-1 * var(--space-2));
+  border-radius: var(--r-button);
+  background-color: var(--row-selected);
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease-out);
+  pointer-events: none;
+}
+
+.row[data-selected]::before {
+  opacity: 1;
+}
+
+.row[data-selected] + .row[data-selected]::before {
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+
+.row[data-selected]:has(+ .row[data-selected])::before {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+/* Text: a textarea over a hidden mirror with identical metrics. The mirror sizes the row and measures the caret (D-27). */
+.field {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.mirror,
+.input {
+  grid-area: 1 / 1;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font: var(--font-body);
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+
+.mirror {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.input {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  resize: none;
+  background: transparent;
+  color: var(--text);
+  caret-color: var(--text);
+  outline: none;
+  transition: color var(--dur-base) var(--ease-out);
+}
+
+/* The text fades (D-02's paint-only list); the strike isn't on that list, so it lands at once in the lighter --text-4. */
+.row[data-done] .input {
+  color: var(--text-3);
+  text-decoration: line-through var(--text-4);
+}
+
+/* Marker column: a 20 px line box, so the 18 px marker centers on the first text line. */
+.markerSlot {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 20px;
+}
+
+/* §5.4 checkbox: an 18 px circle; press .9, fill 140 ms, tick draws 180 ms after 60 ms (paint-only fades, CLAUDE.md). */
+.check {
+  position: relative;
+  display: block;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 1.5px solid var(--text-4);
+  border-radius: var(--r-round);
+  background-color: transparent;
+  color: var(--on-solid);
+  cursor: pointer;
+  transition:
+    background-color var(--dur-check-fill) var(--ease-out),
+    border-color var(--dur-check-fill) var(--ease-out),
+    transform var(--dur-press) var(--ease-out);
+}
+
+.check > svg {
+  position: absolute;
+  inset: -1.5px;
+}
+
+@media (hover: hover) {
+  .check:hover {
+    border-color: var(--text-3);
+  }
+}
+
+.check:active {
+  transform: scale(var(--scale-press-check));
+}
+
+.check[aria-checked='true'] {
+  border-color: var(--check);
+  background-color: var(--check);
+}
+
+.tick {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  transition: stroke-dashoffset var(--dur-tick) var(--ease-out);
+}
+
+.check[aria-checked='true'] .tick {
+  stroke-dashoffset: 0;
+  transition-delay: var(--dur-tick-delay);
+}
+
+.bullet {
+  position: relative;
+  flex: none;
+  width: 18px;
+  height: 20px;
+}
+
+.bullet::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 5px;
+  height: 5px;
+  margin: -2.5px 0 0 -2.5px;
+  border-radius: var(--r-round);
+  background: var(--text-2);
+}
+
+/* §5.4 kind toggle: hovering the marker shows ○ • ¶ right below it (opacity only, 80 ms delay, 120 ms). */
+.kinds {
+  position: absolute;
+  z-index: 20;
+  top: 100%;
+  left: calc(-1 * var(--space-1));
+  display: flex;
+  gap: 2px;
+  margin-top: 2px;
+  padding: 2px;
+  border-radius: var(--r-button);
+  /* Solid, not glass: it sits right on the next row's text, which glass would show through (D-72). */
+  background: var(--surface);
+  box-shadow: var(--shadow-popover), 0 0 0 1px var(--ring);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+
+/* Bridges the 2 px gap so the pointer can travel from the marker to the control. */
+.kinds::before {
+  content: '';
+  position: absolute;
+  inset: -4px 0 auto;
+  height: 4px;
+}
+
+/* A done row's marker is for unchecking; the kind control would only cover the row below while it sinks. */
+.row[data-done] .kinds {
+  display: none;
+}
+
+@media (hover: hover) {
+  .markerSlot:hover .kinds {
+    opacity: 1;
+    pointer-events: auto;
+    transition-delay: var(--dur-reveal-delay);
+  }
+}
+
+.kind {
+  position: relative;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-pill);
+  background-color: transparent;
+  color: var(--text-2);
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+
+.kind:hover,
+.kind[aria-pressed='true'] {
+  background-color: var(--hover);
+}
+
+.kind::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+}
+
+.kind[data-kind='check']::before {
+  width: 10px;
+  height: 10px;
+  border: 1.5px solid currentColor;
+  border-radius: var(--r-round);
+}
+
+.kind[data-kind='bullet']::before {
+  width: 5px;
+  height: 5px;
+  border-radius: var(--r-round);
+  background: currentColor;
+}
+
+.kind[data-kind='text']::before {
+  content: '¶';
+  font: var(--font-meta);
+}
+
+/* Manual plan pill (§6): 18 px tall with the spec's 1px 6px padding, centered on the 20 px first line. M4 adds due-driven plans and ADDRESS. */
+.plan {
+  flex: none;
+  margin-top: 1px;
+  padding: 1px 6px;
+  border-radius: var(--r-pill);
+  font: var(--font-pill);
+  letter-spacing: var(--tracking-pill);
+  text-transform: uppercase;
+  white-space: nowrap;
+  transition: opacity var(--dur-base) var(--ease-out);
+}
+
+.row[data-done] .plan {
+  opacity: 0;
+}
+
+.plan[data-plan='today'] {
+  background: var(--pill-today-bg);
+  color: var(--pill-today-text);
+}
+
+.plan[data-plan='tomorrow'] {
+  background: var(--pill-tomorrow-bg);
+  color: var(--pill-tomorrow-text);
+}
+
+/* §5.4 "+ Add item": 13 px, --text-3, the plus sits in the marker column. */
+.add {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: var(--row-min);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-3);
+  font: var(--font-control);
+  text-align: left;
+  cursor: text;
+  transition: color var(--dur-fast) var(--ease-out);
+}
+
+.add > svg {
+  box-sizing: content-box;
+  flex: none;
+  padding: 0 2px;
+}
+
+@media (hover: hover) {
+  .add:hover {
+    color: var(--text-2);
+  }
+}
+
+.archive {
+  padding-bottom: 2px;
+}
+
+.archiveToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1) 0 2px;
+  border: 0;
+  background: none;
+  color: var(--text-3);
+  font: var(--font-meta);
+  cursor: pointer;
+}
+
+.archiveToggle > svg {
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+
+.archiveToggle[aria-expanded='true'] > svg {
+  transform: rotate(90deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .archiveToggle > svg {
+    transition: none;
+  }
+}
+
+/* §5.4 shows archived rows at 55% opacity; that applies to the markers only, so the text keeps 4.5:1 (§13, D-72). */
+.archivedRows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--row-gap);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.archivedRows .markerSlot {
+  opacity: 0.55;
+}
+
+.archivedText {
+  flex: 1;
+  min-width: 0;
+  color: var(--text-3);
+  font: var(--font-body);
+  overflow-wrap: break-word;
+  text-decoration: line-through;
+  text-decoration-color: var(--text-4);
+}
+
+/* §5.4 slash menu: glass, like every floating layer. */
+.slash {
+  position: fixed;
+  z-index: 100;
+  min-width: 200px;
+  padding: var(--space-1);
+  border-radius: var(--r-popover);
+  background: var(--glass);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--shadow-popover), var(--glass-highlight);
+  font: var(--font-control);
+  transform-origin: top left;
+}
+
+.slashOption {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: 5px var(--space-2);
+  border-radius: var(--r-pill);
+  color: var(--text);
+  cursor: default;
+}
+
+.slashOption[aria-selected='true'] {
+  background-color: var(--hover);
+}
+
+.slashHint {
+  color: var(--text-3);
+  font: var(--font-meta);
+}

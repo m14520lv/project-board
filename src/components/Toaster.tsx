@@ -24,8 +24,13 @@ function ToastView({ toast }: { toast: Toast }) {
   const dismiss = useToasts((s) => s.dismiss);
   const [paused, setPaused] = useState(false);
   const remaining = useRef(TOAST_MS);
+  const version = useRef(toast.version);
 
   useEffect(() => {
+    if (version.current !== toast.version) {
+      version.current = toast.version;
+      remaining.current = TOAST_MS;
+    }
     if (paused) return;
     const started = Date.now();
     const id = window.setTimeout(() => dismiss(toast.id), remaining.current);
@@ -33,7 +38,7 @@ function ToastView({ toast }: { toast: Toast }) {
       window.clearTimeout(id);
       remaining.current -= Date.now() - started;
     };
-  }, [paused, dismiss, toast.id]);
+  }, [paused, dismiss, toast.id, toast.version]);
 
   return (
     <motion.div

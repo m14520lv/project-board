@@ -13,6 +13,8 @@ export const dur = {
   toast: 0.24,
   cardOut: 0.24,
   collapse: 0.26,
+  /** §5.4: a checked row holds still this long before it sinks. */
+  sinkHold: 0.4,
 } as const;
 
 export const springLayout: Transition = { type: 'spring', stiffness: 520, damping: 42, mass: 1 };
