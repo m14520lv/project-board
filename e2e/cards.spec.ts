@@ -323,6 +323,33 @@ test.describe('cards (M1, demo board)', () => {
     });
   }
 
+  test('editing a title that grows the card never moves other cards between columns (D-67)', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await openBoard(page);
+    const columns = () =>
+      page.evaluate(() =>
+        Object.fromEntries(
+          [...document.querySelectorAll<HTMLElement>('[data-project-id]')].map((el) => [el.dataset.projectId, el.offsetLeft + new DOMMatrix(getComputedStyle(el).transform).m41]),
+        ),
+      );
+    const before = await columns();
+    const c = card(page, 'Website refresh: new pricing, onboarding flow, and the long-awaited docs search');
+    const below = card(page, 'Team offsite');
+    const belowTop = (await below.boundingBox())!.y;
+    await c.getByRole('button', { name: /^Website refresh/ }).click();
+    const input = page.getByRole('textbox', { name: 'Project title' });
+    await expect(input).toBeFocused();
+    await input.press('End');
+    await input.pressSequentially(' plus a longer tail so it wraps again');
+    // The card below in the same column moves down; nothing changes column.
+    await expect.poll(async () => (await below.boundingBox())!.y).toBeGreaterThan(belowTop + 10);
+    expect(await columns()).toEqual(before);
+    await page.getByRole('heading', { name: 'Projects' }).click();
+    await expect(input).toBeHidden();
+    await page.waitForTimeout(200);
+    expect(await columns()).toEqual(before);
+  });
+
   test('hovering a card under reduced motion does not move it (§12)', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await openBoard(page);

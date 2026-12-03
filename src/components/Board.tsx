@@ -61,20 +61,24 @@ export function Board({ projects, settings, now }: BoardProps) {
 
   useLayoutEffect(measure);
 
-  const layout = useMemo(
-    () =>
-      masonryLayout(
-        projects.map((p) => heights[p.id] ?? 0),
-        width,
-        {
-          minWidth: px('--card-min'),
-          maxWidth: px('--card-max'),
-          gap: px('--board-gap'),
-          single: isMobile ? px('--card-single-max') : undefined,
-        },
-      ),
-    [projects, heights, width, isMobile],
-  );
+  // Columns re-pack only when the arrangement changes (cards added, removed, or reordered; a new column count;
+  // the first full measurement). A card growing while you edit it keeps everyone in their column (D-67).
+  const pin = useRef<{ key: string; columnOf: number[] } | null>(null);
+  const layout = useMemo(() => {
+    const opts = {
+      minWidth: px('--card-min'),
+      maxWidth: px('--card-max'),
+      gap: px('--board-gap'),
+      single: isMobile ? px('--card-single-max') : undefined,
+    };
+    const h = projects.map((p) => heights[p.id] ?? 0);
+    const fresh = masonryLayout(h, width, opts);
+    const measured = projects.every((p) => heights[p.id] !== undefined);
+    const key = `${fresh.columns}|${measured}|${projects.map((p) => p.id).join()}`;
+    const next = pin.current?.key === key ? masonryLayout(h, width, opts, pin.current.columnOf) : fresh;
+    pin.current = { key, columnOf: next.columnOf };
+    return next;
+  }, [projects, heights, width, isMobile]);
 
   const known = projects.filter((p) => heights[p.id] !== undefined).map((p) => p.id);
   useLayoutEffect(() => {

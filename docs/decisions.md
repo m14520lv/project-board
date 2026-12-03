@@ -162,6 +162,10 @@ A restored older version has older timestamps, so another device's next merge wo
   - **Reduced motion:** the card hover lift (−1 px), the swatch hover (×1.08), and the tooltip's 2 px rise still ran under reduced motion, against §12. They're now tokens (`--lift-hover`, `--scale-hover-swatch`, `--rise-tooltip`) that the reduced-motion block neutralizes, the same pattern as `--scale-press`.
   - **Popover anchoring:** a popover measured its anchor once, so opening it mid-transform (the hover lift, or the ⋯ press spring-back with motion on) left it offset. It now re-measures when a `transform` transition ends on the anchor or one of its ancestors.
   - Regression tests cover the 6 px gap to the trigger's resting edge with and without reduced motion, and a hovered card staying still under reduced motion. Both fail without the fix (27 of 30 runs).
+- **D-67 · Cards keep their column when another card changes height.** *User, 2026-12-03:* clicking a clamped title swapped the cards below between columns until the edit ended. That happened because the shortest-column pass (D-33) re-ran on every height change.
+  - **Behavior:** column assignments are pinned. A card that grows or shrinks (title editing, and later item edits or collapsing) only slides the cards below it in its own column, with the same layout spring.
+  - **When it re-packs:** columns are recomputed from scratch only when the arrangement changes: cards are added, removed, or reordered; the column count changes; or the first full measurement lands.
+  - **Trade-off:** after many edits, columns can drift out of balance until the next re-pack. That's accepted, because nothing ever moves out from under the cursor.
 
 ### Testing
 - **D-63 · E2E failure artifacts and the WebKit hover flake.** *User, 2026-12-02:* don't let it slide.

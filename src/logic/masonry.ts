@@ -11,10 +11,21 @@ export interface MasonryLayout {
   columns: number;
   columnWidth: number;
   positions: { x: number; y: number }[];
+  /** Column index per card, to pin with `keep` on the next layout. */
+  columnOf: number[];
   height: number;
 }
 
-export function masonryLayout(heights: readonly number[], width: number, o: MasonryOptions): MasonryLayout {
+/**
+ * `keep` pins each card to a previous column, so a card growing or shrinking only moves the cards below it in
+ * its own column (D-67). It's ignored unless it has one valid column per card.
+ */
+export function masonryLayout(
+  heights: readonly number[],
+  width: number,
+  o: MasonryOptions,
+  keep?: readonly number[],
+): MasonryLayout {
   if (o.single !== undefined) {
     const columnWidth = Math.max(0, Math.min(o.single, width));
     const x = (width - columnWidth) / 2;
@@ -24,20 +35,24 @@ export function masonryLayout(heights: readonly number[], width: number, o: Maso
       y += h + o.gap;
       return p;
     });
-    return { columns: 1, columnWidth, positions, height: Math.max(0, y - o.gap) };
+    return { columns: 1, columnWidth, positions, columnOf: heights.map(() => 0), height: Math.max(0, y - o.gap) };
   }
 
   const columns = Math.max(1, Math.floor((width + o.gap) / (o.minWidth + o.gap)));
   const fit = (width - o.gap * (columns - 1)) / columns;
   const columnWidth = Math.max(0, Math.min(o.maxWidth, fit));
+  const pinned =
+    keep?.length === heights.length && keep.every((c) => Number.isInteger(c) && c >= 0 && c < columns) ? keep : undefined;
   const tops = new Array<number>(columns).fill(0);
-  const positions = heights.map((h) => {
-    let col = 0;
-    for (let c = 1; c < columns; c++) if (tops[c]! < tops[col]!) col = c;
+  const columnOf: number[] = [];
+  const positions = heights.map((h, i) => {
+    let col = pinned?.[i] ?? 0;
+    if (!pinned) for (let c = 1; c < columns; c++) if (tops[c]! < tops[col]!) col = c;
     const p = { x: col * (columnWidth + o.gap), y: tops[col]! };
     tops[col] = p.y + h + o.gap;
+    columnOf.push(col);
     return p;
   });
   const used = tops.filter((t) => t > 0);
-  return { columns, columnWidth, positions, height: used.length ? Math.max(...used) - o.gap : 0 };
+  return { columns, columnWidth, positions, columnOf, height: used.length ? Math.max(...used) - o.gap : 0 };
 }

@@ -27,11 +27,37 @@ describe('masonryLayout', () => {
       { x: 0, y: 116 },
     ]);
     expect(l.height).toBe(300);
+    expect(l.columnOf).toEqual([0, 1, 2, 2, 0]);
+  });
+
+  it('keeps pinned columns when a card grows, so only cards below it in its column move (D-67)', () => {
+    const first = masonryLayout([100, 300, 50, 80, 10], 1100, o);
+    // The middle card grows; unpinned, the shortest-column pass would send later cards elsewhere.
+    const grown = [100, 300, 50, 80, 10].map((h, i) => (i === 2 ? 400 : h));
+    expect(masonryLayout(grown, 1100, o).columnOf).not.toEqual(first.columnOf);
+    const kept = masonryLayout(grown, 1100, o, first.columnOf);
+    expect(kept.columnOf).toEqual(first.columnOf);
+    expect(kept.positions).toEqual([
+      { x: 0, y: 0 },
+      { x: 372, y: 0 },
+      { x: 744, y: 0 },
+      { x: 744, y: 416 },
+      { x: 0, y: 116 },
+    ]);
+    expect(kept.height).toBe(496);
+  });
+
+  it('ignores a pin that no longer fits the cards or the column count', () => {
+    const fresh = masonryLayout([100, 300, 50], 1100, o);
+    expect(masonryLayout([100, 300, 50], 1100, o, [0, 1])).toEqual(fresh);
+    expect(masonryLayout([100, 300, 50], 1100, o, [0, 1, 3])).toEqual(fresh);
+    expect(masonryLayout([100, 300, 50], 1100, o, [0, -1, 2])).toEqual(fresh);
+    expect(masonryLayout([100, 300, 50], 1100, o, [0, 1.5, 2])).toEqual(fresh);
   });
 
   it('stacks a single centered column on mobile', () => {
     const l = masonryLayout([100, 50], 800, { ...o, single: 640 });
-    expect(l).toEqual({ columns: 1, columnWidth: 640, positions: [{ x: 80, y: 0 }, { x: 80, y: 116 }], height: 166 });
+    expect(l).toEqual({ columns: 1, columnWidth: 640, positions: [{ x: 80, y: 0 }, { x: 80, y: 116 }], columnOf: [0, 0], height: 166 });
     expect(masonryLayout([], 358, { ...o, single: 640 })).toMatchObject({ columnWidth: 358, height: 0 });
     expect(masonryLayout([], -1, { ...o, single: 640 }).columnWidth).toBe(0);
   });
