@@ -27,6 +27,17 @@ States: board, two-row selection, the kind control on hover, the slash menu, and
 
 - Re-shot after the fixes. The selection is one block, the hold shows no motion, the slash menu sits under the caret with its shortcut hints, and the kind control is crisp in both modes. No further issues.
 
+### End of session (typing speed, D-74): 3 weakest details
+The change was render-only and the visual snapshots matched unchanged. Fresh shots of `?demo=1`, light and dark, at 1440 and 390, plus 2× close-ups of cards.
+
+| # | Detail | Finding | Status |
+|---|---|---|---|
+| 1 | Dark-mode tick | The white tick on the dark `--check` fill (#8fa97b) is 2.6:1, under WCAG 1.4.11's 3:1 for graphics. A dark tick (`--bg`) would be 6.7:1. | Not changed: §5.4 specifies a white tick. Asked the user. |
+| 2 | Unchecked checkbox ring | The `--text-4` ring is 2.6:1 on white and 2.4:1 on dark `--surface`, so empty boxes read faint, especially in dark mode. A 3:1 ring would be #8f8e88 in light and #73716c in dark, still lighter than the `--text-3` hover. | Not changed: §5.4 specifies `--text-4`. Asked the user. |
+| 3 | Status ellipsis | When truncation lands after a space, the ellipsis floats ("Pricing …"). | Left as is: CSS can't trim the space, and a JS measure on every status isn't worth it before M9's performance pass. |
+
+- Also reviewed and kept: the ragged checkbox column on planned rows (§5.4 puts the pill before the marker), and the collapsed card's summary without a divider (§5.6).
+
 ---
 
 ## M2: status row, archive flow, history popover, overdue
