@@ -323,6 +323,31 @@ test.describe('cards (M1, demo board)', () => {
     });
   }
 
+  test('the first painted frame is already packed: cards never flash stacked before measuring (D-33)', async ({ page, browserName }) => {
+    // Real frames: page.clock would fake requestAnimationFrame, so this test loads the board without it.
+    if (browserName === 'chromium') {
+      const cdp = await page.context().newCDPSession(page);
+      await cdp.send('Emulation.setCPUThrottlingRate', { rate: 6 });
+    }
+    await page.addInitScript(() => {
+      const w = window as unknown as { firstFrame?: number[] };
+      const tick = () => {
+        const els = [...document.querySelectorAll<HTMLElement>('[data-project-id]')];
+        if (els.length === 0) return void requestAnimationFrame(tick);
+        w.firstFrame = els.map((el) => Math.round(new DOMMatrix(getComputedStyle(el).transform).m42));
+      };
+      requestAnimationFrame(tick);
+    });
+    await page.goto('./?demo=1');
+    await expect(board(page).getByRole('article').first()).toBeVisible();
+    await page.waitForTimeout(1000);
+    const [first, settled] = await page.evaluate(() => [
+      (window as unknown as { firstFrame: number[] }).firstFrame,
+      [...document.querySelectorAll<HTMLElement>('[data-project-id]')].map((el) => Math.round(new DOMMatrix(getComputedStyle(el).transform).m42)),
+    ]);
+    expect(first).toEqual(settled);
+  });
+
   test('editing a title that grows the card never moves other cards between columns (D-67)', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await openBoard(page);

@@ -1,4 +1,4 @@
-import { AnimatePresence, motion } from 'motion/react';
+import { animate, AnimatePresence, motion, useMotionValue, useReducedMotion } from 'motion/react';
 import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { masonryLayout } from '../logic/masonry';
@@ -34,9 +34,11 @@ const Slot = memo(function Slot({ id, settings, now, x, y, width, placed, slots,
   const last = useRef<Project | undefined>(found);
   if (found) last.current = found;
   const project = last.current;
+  const node = useRef<HTMLDivElement | null>(null);
   const ref = useCallback(
     (el: HTMLDivElement | null) => {
       if (!el) return;
+      node.current = el;
       slots.set(id, el);
       observer.observe(el);
       return () => {
@@ -46,18 +48,32 @@ const Slot = memo(function Slot({ id, settings, now, x, y, width, placed, slots,
     },
     [id, slots, observer],
   );
-  const move = placed ? springLayout : INSTANT;
+  const reduced = useReducedMotion();
+  const mx = useMotionValue(x);
+  const my = useMotionValue(y);
+  useLayoutEffect(() => {
+    if (placed && !reduced) {
+      animate(mx, x, springLayout);
+      animate(my, y, springLayout);
+      return;
+    }
+    mx.jump(x);
+    my.jump(y);
+    // Motion paints value changes on its next frame, after the browser has painted. Jumps are also written now,
+    // so the board never shows a frame of unmeasured, stacked cards.
+    if (node.current) node.current.style.transform = `translateX(${x}px) translateY(${y}px)`;
+  }, [placed, reduced, x, y, mx, my]);
   if (!project) return null;
   return (
     <motion.div
       ref={ref}
       className={styles.slot}
       data-project-id={id}
-      style={{ width }}
-      initial={{ opacity: 0, scale: 0.96, x, y }}
-      animate={{ opacity: 1, scale: 1, x, y }}
+      style={{ width, x: mx, y: my }}
+      initial={{ opacity: 0, scale: 0.96 }}
+      animate={{ opacity: 1, scale: 1 }}
       exit={{ opacity: 0, scale: 0.96, transition: { duration: dur.cardOut, ease: easeOut } }}
-      transition={{ x: move, y: move, default: springPop }}
+      transition={springPop}
     >
       <Card project={project} settings={settings} now={now} />
     </motion.div>
@@ -65,8 +81,6 @@ const Slot = memo(function Slot({ id, settings, now, x, y, width, placed, slots,
 });
 
 const px = (name: string) => parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name)) || 0;
-const INSTANT = { duration: 0 };
-
 /**
  * JS shortest-column masonry (D-33). DOM and tab order follow data order; only x/y are computed.
  * Heights are measured before paint, and a card's first placement is instant so nothing slides in on load.
