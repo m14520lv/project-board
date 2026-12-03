@@ -237,10 +237,10 @@ Each row has, from left to right: a drag handle (visible on hover, in the left g
 - `@<date>` → due date, parsed by chrono-node with forward dates only, e.g. `@fri`, `@dec 12`, `@next week`, `@in 3 days`, `@eow`.
 
 **Checking items**
-- The checkbox is an 18 px circle with a 1.5 px `--text-4` border. On hover the border becomes `--text-3`.
+- The checkbox is an 18 px circle with a 1.5 px `--check-ring` border (3:1 on the card, D-75). On hover the border becomes `--text-3`.
 - When checked:
   1. The circle presses to scale .9.
-  2. It fills with sage `--check` (140 ms) and a white tick draws via `stroke-dashoffset` (180 ms, 60 ms delay).
+  2. It fills with sage `--check` (140 ms) and an `--on-solid` tick (white in light mode, near-black in dark, D-75) draws via `stroke-dashoffset` (180 ms, 60 ms delay).
   3. The text fades to `--text-3` with a strikethrough in `--text-4` (200 ms).
   4. After a **400 ms pause**, so you see the check land, the row **slides to the bottom** with a FLIP/Motion `layout` animation (360 ms, spring).
 - Checking clears `plannedFor` and `priority`, renumbers the remaining priorities, and hides the due chip.

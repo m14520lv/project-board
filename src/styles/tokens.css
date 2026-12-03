@@ -16,6 +16,8 @@
   --row-selected: rgba(217, 119, 87, 0.12);
   --accent: #d97757;
   --check: #7a9566;
+  /* Unchecked checkbox ring: 3:1 on --surface (WCAG 1.4.11), still lighter than the --text-3 hover (D-75). */
+  --check-ring: #8f8e88;
   --warn-text: #9a4f12;
   --warn-bg: #fbe6d2;
   --alert-text: #9b2c24;
@@ -165,6 +167,8 @@
     --row-selected: rgba(224, 138, 109, 0.18);
     --accent: #e08a6d;
     --check: #8fa97b;
+    --check-ring: #73716c;
+    --on-solid: #1c1b19;
     --warn-text: #f0b07f;
     --warn-bg: rgba(240, 176, 127, 0.14);
     --alert-text: #f29b93;
@@ -199,6 +203,8 @@
   --row-selected: rgba(224, 138, 109, 0.18);
   --accent: #e08a6d;
   --check: #8fa97b;
+  --check-ring: #73716c;
+  --on-solid: #1c1b19;
   --warn-text: #f0b07f;
   --warn-bg: rgba(240, 176, 127, 0.14);
   --alert-text: #f29b93;

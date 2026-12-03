@@ -32,10 +32,11 @@ The change was render-only and the visual snapshots matched unchanged. Fresh sho
 
 | # | Detail | Finding | Status |
 |---|---|---|---|
-| 1 | Dark-mode tick | The white tick on the dark `--check` fill (#8fa97b) is 2.6:1, under WCAG 1.4.11's 3:1 for graphics. A dark tick (`--bg`) would be 6.7:1. | Not changed: §5.4 specifies a white tick. Asked the user. |
-| 2 | Unchecked checkbox ring | The `--text-4` ring is 2.6:1 on white and 2.4:1 on dark `--surface`, so empty boxes read faint, especially in dark mode. A 3:1 ring would be #8f8e88 in light and #73716c in dark, still lighter than the `--text-3` hover. | Not changed: §5.4 specifies `--text-4`. Asked the user. |
+| 1 | Dark-mode tick | The white tick on the dark `--check` fill (#8fa97b) is 2.6:1, under WCAG 1.4.11's 3:1 for graphics. A dark tick (`--bg`) would be 6.7:1. | Fixed with the user's approval (D-75): `--on-solid` is #1c1b19 in dark mode. |
+| 2 | Unchecked checkbox ring | The `--text-4` ring is 2.6:1 on white and 2.4:1 on dark `--surface`, so empty boxes read faint, especially in dark mode. A 3:1 ring would be #8f8e88 in light and #73716c in dark, still lighter than the `--text-3` hover. | Fixed with the user's approval (D-75): a new `--check-ring` token. |
 | 3 | Status ellipsis | When truncation lands after a space, the ellipsis floats ("Pricing …"). | Left as is: CSS can't trim the space, and a JS measure on every status isn't worth it before M9's performance pass. |
 
+- **Pass 2:** re-shot Spring launch at 2× in both modes. The dark tick is crisp, empty circles read as controls without competing with the plan pills, and hover still steps up to `--text-3`. No further issues.
 - Also reviewed and kept: the ragged checkbox column on planned rows (§5.4 puts the pill before the marker), and the collapsed card's summary without a divider (§5.6).
 
 ---

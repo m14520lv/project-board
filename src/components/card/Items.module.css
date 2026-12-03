@@ -119,7 +119,7 @@
   width: 18px;
   height: 18px;
   padding: 0;
-  border: 1.5px solid var(--text-4);
+  border: 1.5px solid var(--check-ring);
   border-radius: var(--r-round);
   background-color: transparent;
   color: var(--on-solid);
