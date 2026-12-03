@@ -1,0 +1,56 @@
+import { orderBefore } from './order';
+import type { BoardData, PastelKey, Project } from './schema';
+
+/** Pure board operations. Each returns a new board and keeps untouched entities by reference (history.ts relies on it). */
+
+export function liveProjects(board: BoardData): Project[] {
+  return board.projects.filter((p) => !p.deletedAt && !p.archivedAt).sort((a, b) => a.order - b.order || a.id.localeCompare(b.id));
+}
+
+export function findProject(board: BoardData, id: string): Project | undefined {
+  return board.projects.find((p) => p.id === id && !p.deletedAt);
+}
+
+function mapProject(board: BoardData, id: string, fn: (p: Project) => Project): BoardData {
+  let changed = false;
+  const projects = board.projects.map((p) => {
+    if (p.id !== id || p.deletedAt) return p;
+    const next = fn(p);
+    if (next !== p) changed = true;
+    return next;
+  });
+  return changed ? { ...board, projects } : board;
+}
+
+/** New projects start at the beginning of the board (§9). */
+export function createProject(board: BoardData, id: string, now: string, title = ''): BoardData {
+  const project: Project = {
+    id,
+    title,
+    color: null,
+    order: orderBefore(liveProjects(board).map((p) => p.order)),
+    collapsed: false,
+    archivedAt: null,
+    lastTouchedAt: now,
+    status: { current: null, history: [] },
+    items: [],
+    createdAt: now,
+    updatedAt: now,
+  };
+  return { ...board, projects: [...board.projects, project] };
+}
+
+/** Title edits are content edits, so they count as a touch (§5.2). */
+export function renameProject(board: BoardData, id: string, title: string, now: string): BoardData {
+  return mapProject(board, id, (p) => (p.title === title ? p : { ...p, title, updatedAt: now, lastTouchedAt: now }));
+}
+
+/** Color is not a content edit, so lastTouchedAt stays (§5.2). */
+export function setProjectColor(board: BoardData, id: string, color: PastelKey | null, now: string): BoardData {
+  return mapProject(board, id, (p) => (p.color === color ? p : { ...p, color, updatedAt: now }));
+}
+
+/** Deletion is a tombstone, so another device can never bring it back (§2.2). */
+export function deleteProject(board: BoardData, id: string, now: string): BoardData {
+  return mapProject(board, id, (p) => ({ ...p, deletedAt: now, updatedAt: now }));
+}

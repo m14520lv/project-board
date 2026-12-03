@@ -102,6 +102,11 @@
   --rail-w: 300px;
   --card-min: 300px;
   --card-max: 380px;
+  --card-single-max: 640px;
+  --card-pad: 14px 16px 10px;
+  --bar-h: 3px;
+  --status-row-h: 24px;
+  --indent-step: 24px;
   --board-gap: 16px;
   --page-pad: 24px;
   --mobile-tabs-h: 44px;

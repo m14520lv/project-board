@@ -14,4 +14,13 @@ for (const scheme of ['light', 'dark'] as const) {
       await expect(page).toHaveScreenshot(`board-${scheme}-${vp.name}.png`, { fullPage: true });
     });
   }
+
+  test(`card menu ${scheme} 1440 @visual`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' });
+    await openBoard(page);
+    await page.getByRole('button', { name: 'More for Spring launch' }).click();
+    // Motion drives the fade in JS, so wait for the end state rather than for CSS animations.
+    await expect(page.getByRole('menu', { name: 'Spring launch options' })).toHaveCSS('opacity', '1');
+    await expect(page).toHaveScreenshot(`card-menu-${scheme}-1440.png`);
+  });
 }

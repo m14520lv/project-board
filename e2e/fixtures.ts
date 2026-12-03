@@ -30,6 +30,16 @@ export async function openBoard(page: Page, query = '?demo=1'): Promise<void> {
   await page.evaluate(() => document.fonts.ready);
 }
 
+/**
+ * Moves "now" by whole days and lets the app recompute through its visibilitychange path (§4).
+ * Avoids page.clock.fastForward, which shifts performance.now() but not document.timeline, so WAAPI-backed exit animations stall.
+ */
+export async function advanceDays(page: Page, days: number): Promise<void> {
+  const now = await page.evaluate(() => Date.now());
+  await page.clock.setSystemTime(now + days * 86_400_000);
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+}
+
 /** Zero serious or critical axe violations (§14.3). */
 export async function expectNoSeriousA11yViolations(page: Page): Promise<void> {
   const results = await new AxeBuilder({ page }).analyze();

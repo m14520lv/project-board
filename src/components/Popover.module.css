@@ -1,0 +1,14 @@
+.popover {
+  position: fixed;
+  z-index: 50;
+  min-width: 200px;
+  max-width: calc(100vw - 2 * var(--space-2));
+  padding: var(--space-1);
+  border-radius: var(--r-popover);
+  background: var(--glass);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--shadow-popover), var(--glass-highlight);
+  color: var(--text);
+  font: var(--font-control);
+}

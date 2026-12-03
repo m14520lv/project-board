@@ -2,7 +2,7 @@ import { expect, expectNoSeriousA11yViolations, openBoard, test } from './fixtur
 
 test.describe('board shell (M0)', () => {
   test('renders header, empty board, and the Today rail', async ({ page }) => {
-    await openBoard(page);
+    await openBoard(page, '');
 
     const header = page.getByRole('banner');
     await expect(header.getByRole('heading', { name: 'Projects', level: 1 })).toBeVisible();

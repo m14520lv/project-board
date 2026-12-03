@@ -1,0 +1,198 @@
+.trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  margin: -2px -6px -2px 0;
+  border-radius: var(--r-button);
+  color: var(--text-3);
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out),
+    transform var(--dur-press) var(--ease-out);
+}
+
+.trigger:hover,
+.trigger[data-open] {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.trigger:active {
+  transform: scale(var(--scale-press));
+}
+
+.section {
+  padding: var(--space-2) var(--space-2) var(--space-1);
+}
+
+.sectionLabel {
+  display: block;
+  margin-bottom: var(--space-2);
+  color: var(--text-3);
+  font: var(--font-meta);
+}
+
+.swatches {
+  display: grid;
+  grid-template-columns: repeat(5, 24px);
+  gap: var(--space-2);
+}
+
+.swatch {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--r-round);
+  background: color-mix(in srgb, var(--swatch) calc(var(--pastel-opacity) * 100%), transparent);
+  box-shadow: inset 0 0 0 1px var(--ring);
+  color: var(--text);
+  transition: transform var(--dur-press) var(--ease-out);
+}
+
+.swatch:hover {
+  transform: scale(1.08);
+}
+
+.swatch:active {
+  transform: scale(var(--scale-press));
+}
+
+.swatch[aria-checked='true'] {
+  box-shadow:
+    inset 0 0 0 1px var(--ring),
+    0 0 0 2px var(--surface),
+    0 0 0 3.5px var(--text-3);
+}
+
+.none {
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1.5px var(--text-4);
+  color: var(--text-2);
+}
+
+.none[aria-checked='true'] {
+  box-shadow:
+    inset 0 0 0 1.5px var(--text-4),
+    0 0 0 2px var(--surface),
+    0 0 0 3.5px var(--text-3);
+}
+
+.separator {
+  height: 1px;
+  margin: var(--space-1) var(--space-2);
+  background: var(--ring);
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: var(--row-min);
+  padding: 0 var(--space-2);
+  border-radius: calc(var(--r-popover) - var(--space-1));
+  color: var(--text);
+  text-align: left;
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+
+.item svg {
+  color: var(--text-3);
+}
+
+.item:hover,
+.item:focus-visible {
+  background: var(--hover);
+}
+
+.item:focus-visible {
+  outline-offset: -2px;
+}
+
+.confirm {
+  width: 240px;
+  padding: var(--space-2);
+}
+
+.confirmTitle {
+  overflow: hidden;
+  color: var(--text);
+  font-weight: var(--fw-semibold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.confirmText {
+  margin-top: 2px;
+  color: var(--text-3);
+  font: var(--font-meta);
+}
+
+.confirmActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
+.cancel,
+.danger {
+  height: 28px;
+  padding: 0 var(--space-3);
+  border-radius: var(--r-button);
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    transform var(--dur-press) var(--ease-out);
+}
+
+.cancel {
+  color: var(--text-2);
+}
+
+.cancel:hover {
+  background: var(--hover);
+}
+
+.danger {
+  background: var(--alert-bg);
+  color: var(--alert-text);
+  font-weight: var(--fw-semibold);
+}
+
+.danger:hover {
+  background: color-mix(in srgb, var(--alert-bg), var(--alert-text) 10%);
+}
+
+.cancel:active,
+.danger:active {
+  transform: scale(var(--scale-press));
+}
+
+/* §10: touch targets ≥ 40 px. The visible ⋯ stays small; its hit area grows. */
+@media (max-width: 899px) {
+  .trigger {
+    width: var(--touch-min);
+    height: var(--touch-min);
+    margin: calc((var(--touch-min) - 24px) / -2) -14px calc((var(--touch-min) - 24px) / -2) -8px;
+  }
+
+  .swatches {
+    grid-template-columns: repeat(5, var(--touch-min));
+    gap: var(--space-1);
+  }
+
+  .swatch {
+    width: var(--touch-min);
+    height: var(--touch-min);
+  }
+
+  .item,
+  .cancel,
+  .danger {
+    min-height: var(--touch-min);
+  }
+}

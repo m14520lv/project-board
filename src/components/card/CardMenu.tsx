@@ -1,0 +1,109 @@
+import { Check, MoreHorizontal, Trash2 } from 'lucide-react';
+import { useRef, useState, type CSSProperties } from 'react';
+import { deleteProject, setProjectColor } from '../../logic/ops';
+import { PASTEL_KEYS, type PastelKey, type Project } from '../../logic/schema';
+import { useBoard } from '../../store/board';
+import { useToasts } from '../../store/toasts';
+import { Popover } from '../Popover';
+import { Tooltip } from '../Tooltip';
+import styles from './CardMenu.module.css';
+
+const label = (k: PastelKey) => k[0]!.toUpperCase() + k.slice(1);
+
+/** The card's ⋯ menu (§5.1). Collapse and Archive join in M7 (D-56). */
+export function CardMenu({ project }: { project: Project }) {
+  const trigger = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const name = project.title || 'Untitled';
+
+  const close = () => {
+    setOpen(false);
+    setConfirming(false);
+  };
+
+  const pick = (color: PastelKey | null) => {
+    useBoard.getState().commit((b, now) => setProjectColor(b, project.id, color, now));
+  };
+
+  const remove = () => {
+    close();
+    const { commit, revert } = useBoard.getState();
+    const step = commit((b, now) => deleteProject(b, project.id, now));
+    if (step) useToasts.getState().show(`Deleted “${name}”`, { label: 'Undo', run: () => revert(step) });
+  };
+
+  return (
+    <>
+      <Tooltip content="More">
+        <button
+          ref={trigger}
+          type="button"
+          className={styles.trigger}
+          aria-label={`More for ${name}`}
+          aria-haspopup="menu"
+          aria-expanded={open}
+          data-open={open ? '' : undefined}
+          data-reveal
+          onClick={() => (open ? close() : setOpen(true))}
+        >
+          <MoreHorizontal size={16} strokeWidth={1.75} aria-hidden="true" />
+        </button>
+      </Tooltip>
+
+      <Popover anchor={trigger.current} open={open && !confirming} onClose={close} label={`${name} options`} role="menu" align="end">
+        <div className={styles.section} role="group" aria-labelledby={`color-${project.id}`}>
+          <span id={`color-${project.id}`} className={styles.sectionLabel}>
+            Color
+          </span>
+          <div className={styles.swatches}>
+            {PASTEL_KEYS.map((k) => (
+              <button
+                key={k}
+                type="button"
+                role="menuitemradio"
+                aria-checked={project.color === k}
+                aria-label={label(k)}
+                className={styles.swatch}
+                style={{ '--swatch': `var(--pastel-${k})` } as CSSProperties}
+                onClick={() => pick(k)}
+              >
+                {project.color === k && <Check size={12} strokeWidth={2.5} aria-hidden="true" />}
+              </button>
+            ))}
+            <button
+              type="button"
+              role="menuitemradio"
+              aria-checked={project.color === null}
+              aria-label="No color"
+              className={`${styles.swatch} ${styles.none}`}
+              onClick={() => pick(null)}
+            >
+              {project.color === null && <Check size={12} strokeWidth={2.5} aria-hidden="true" />}
+            </button>
+          </div>
+        </div>
+        <div className={styles.separator} role="separator" />
+        <button type="button" role="menuitem" className={styles.item} onClick={() => setConfirming(true)}>
+          <Trash2 size={14} strokeWidth={1.75} aria-hidden="true" />
+          Delete project…
+        </button>
+      </Popover>
+
+      <Popover anchor={trigger.current} open={open && confirming} onClose={close} label="Delete project" role="dialog" align="end">
+        <div className={styles.confirm}>
+          <p className={styles.confirmTitle}>Delete “{name}”?</p>
+          <p className={styles.confirmText}>You can undo this right after.</p>
+          <div className={styles.confirmActions}>
+            <button type="button" className={styles.cancel} onClick={close}>
+              Cancel
+            </button>
+            <button type="button" className={styles.danger} onClick={remove} data-autofocus>
+              Delete
+            </button>
+          </div>
+        </div>
+      </Popover>
+    </>
+  );
+}

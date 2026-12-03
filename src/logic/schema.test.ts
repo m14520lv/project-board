@@ -1,0 +1,89 @@
+import { describe, expect, it } from 'vitest';
+import { makeBoard, makeItem, makeProject, makeStatus, T0 } from '../test/factories';
+import { CURRENT_SCHEMA_VERSION, defaultSettings, emptyBoard, migrate, parseBoard } from './schema';
+
+describe('parseBoard', () => {
+  it('treats nullish and {} as not initialized (D-41)', () => {
+    expect(parseBoard(null)).toEqual({ kind: 'empty' });
+    expect(parseBoard(undefined)).toEqual({ kind: 'empty' });
+    expect(parseBoard({})).toEqual({ kind: 'empty' });
+  });
+
+  it('accepts a valid board, round-tripped through JSON', () => {
+    const board = makeBoard([
+      makeProject({
+        color: 'sage',
+        status: { current: makeStatus(), history: [makeStatus({ id: 's0', archivedAt: T0 })] },
+        items: [makeItem(), makeItem({ id: 'i2', kind: 'bullet', indent: 2, due: '2026-12-04', priority: 1 })],
+      }),
+    ]);
+    const result = parseBoard(JSON.parse(JSON.stringify(board)));
+    expect(result).toEqual({ kind: 'ok', data: board });
+  });
+
+  it('fills settings defaults', () => {
+    expect(defaultSettings(T0)).toEqual({
+      workdays: [1, 2, 3, 4, 5],
+      holidays: [],
+      theme: 'auto',
+      showColorBars: true,
+      staleDays: { warn: 1, alert: 2 },
+      statusDays: { warn: 5, alert: 10 },
+      archiveDoneAfterDays: 7,
+      updatedAt: T0,
+    });
+    expect(emptyBoard(T0)).toMatchObject({ schemaVersion: CURRENT_SCHEMA_VERSION, projects: [] });
+  });
+
+  it('rejects non-objects without throwing', () => {
+    for (const raw of ['x', 3, true, []]) expect(parseBoard(raw)).toMatchObject({ kind: 'error', message: 'Data is not an object.' });
+  });
+
+  it('rejects missing, invalid and future schema versions', () => {
+    expect(parseBoard({ projects: [] })).toMatchObject({ kind: 'error', message: 'Missing or invalid schemaVersion.' });
+    expect(parseBoard({ schemaVersion: 0 })).toMatchObject({ kind: 'error' });
+    expect(parseBoard({ schemaVersion: 1.5 })).toMatchObject({ kind: 'error' });
+    expect(parseBoard({ schemaVersion: '1' })).toMatchObject({ kind: 'error' });
+    expect(parseBoard({ schemaVersion: 99 })).toMatchObject({ kind: 'error', message: expect.stringContaining('v99') });
+  });
+
+  it('reports where malformed data fails', () => {
+    const bad = makeBoard([makeProject({ color: 'neon' as never })]);
+    const r = parseBoard(JSON.parse(JSON.stringify(bad)));
+    expect(r.kind).toBe('error');
+    expect(r.kind === 'error' && r.message).toContain('color');
+
+    const noProjects = parseBoard({ schemaVersion: 1, settings: defaultSettings(T0) });
+    expect(noProjects.kind === 'error' && noProjects.message).toContain('projects');
+
+    const badItem = makeBoard([makeProject({ items: [makeItem({ indent: 3 as never })] })]);
+    expect(parseBoard(JSON.parse(JSON.stringify(badItem))).kind).toBe('error');
+  });
+
+  it('strips unknown keys', () => {
+    const r = parseBoard({ ...makeBoard(), extra: 1 });
+    expect(r.kind === 'ok' && 'extra' in r.data).toBe(false);
+  });
+});
+
+describe('migrate', () => {
+  it('runs each step in order and stamps the version', () => {
+    const steps = {
+      1: (x: Record<string, unknown>) => ({ ...x, a: 1 }),
+      2: (x: Record<string, unknown>) => ({ ...x, b: (x.a as number) + 1 }),
+    };
+    expect(migrate({ schemaVersion: 1 }, 1, 3, steps)).toEqual({ ok: true, data: { schemaVersion: 3, a: 1, b: 2 } });
+  });
+
+  it('is a no-op at the current version', () => {
+    expect(migrate({ schemaVersion: 1 }, 1, 1)).toEqual({ ok: true, data: { schemaVersion: 1 } });
+  });
+
+  it('fails when a step is missing', () => {
+    expect(migrate({ schemaVersion: 1 }, 1, 2, {})).toEqual({ ok: false, message: 'No migration from schema v1.' });
+  });
+
+  it('surfaces a missing migration step from parseBoard', () => {
+    expect(parseBoard({ schemaVersion: 1 }, 2, {})).toEqual({ kind: 'error', message: 'No migration from schema v1.' });
+  });
+});

@@ -1,0 +1,9 @@
+.masonry {
+  position: relative;
+}
+
+.slot {
+  position: absolute;
+  top: 0;
+  left: 0;
+}

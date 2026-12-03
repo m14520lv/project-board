@@ -4,6 +4,31 @@ Screenshot review loop (SPEC §14.4), run after every milestone with at least 2 
 
 ---
 
+## M1: cards, last edited, stale pills, demo seed
+
+### Pass 1
+States: board, card hover, ⋯ menu, delete confirm, toast, title editing, sync tooltip, and mobile Today, in light and dark at 1440 and 390. The demo seed has 8 projects of varied length, with these cases: stale 1d and 3d, one overdue status, one collapsed card, a 2-line title, truncating status text, and done plus archived items.
+
+| # | Checklist item | Finding | Fix |
+|---|---|---|---|
+| 1 | No layout jump | Entering title edit grew the title line from 19.5 px to 20 px, because `scrollHeight` rounds up. That nudged the rest of the card down by half a pixel. | The textarea's height snaps to whole multiples of the computed line height. Pixel diff after the fix: the content is identical once the 1 px hover lift is accounted for. |
+| 2 | Long titles truncate gracefully / native-macOS check | "Edited yesterday" plus the stale pill took about 45% of the title row, so the long title clamped after "onboardin…". Repeating "Edited" on every card is also busier than Notes, which shows bare dates. | Labels follow the §5.2 examples exactly: "Edited just now", then "3h ago", "Yesterday", "Mon", "Nov 28". The tooltip reads "Edited Wed, Dec 2, 2026 at 9:18 AM" (D-54). The long title now reaches "onboarding flow,…", and "Hiring: design systems lead" fits on one line. |
+| 3 | Touch targets ≥ 40 px (§10) | At 390 px, the ⋯ button was 24 px, the color swatches 24 px, and the menu rows 28 px. | Below 900 px the ⋯ hit area is 40 px (the dots stay small, with negative margins so the title row doesn't grow), swatches are 40 px, and menu rows and confirm buttons are at least 40 px tall. |
+
+- **Native-macOS check:** I can't run a live side-by-side with Reminders or Notes from the test browser, so I compared against their known metrics instead. Titles are semibold (600), like Reminders' list names, not bold. Meta is 12 / 400 in gray, like Notes' list dates. The −0.01em title tracking is close to SF Pro's own optical tracking at 15 px. The ⋯ menu matches a macOS context menu: compact glass, 28 px rows, and the color dots in one grid. Fix #2 above came out of this check.
+
+### Pass 2
+Re-shot every state after the fixes.
+- **Gray hierarchy:** only titles and item text are ink. Meta, the "Status" label, status text, "4 open", and "Archived · 2" step down the ramp.
+- **Warnings:** the 1d (clock icon, orange) and 3d (warning icon, red) pills and the Overdue pill (icon plus word, tint at 60% per D-03) are the only color on the cards apart from the 3 px bars. Nothing competes with the plan pills, which arrive in M4.
+- **Text:** no clipping or mid-word breaks. The long status truncates to one line, with the full text in the tooltip.
+- **Card hover:** the lift and shadow fade work, and the ⋯ fades in, with no layout jump.
+- **Popovers:** the ⋯ menu and delete confirm stay inside the viewport at 390 px and align to the ⋯ button's right edge.
+- **Dark mode:** no pure black or white. The pastel bars sit at 80%, and the pills stay legible.
+- No further issues.
+
+---
+
 ## Typography change: system font only (D-52)
 
 ### Pass 1

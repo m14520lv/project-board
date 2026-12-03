@@ -23,6 +23,36 @@ const states = {
     await page.waitForTimeout(250);
     return true;
   },
+  'card-hover': async (page, vp) => {
+    if (vp.width < 900) return false;
+    await page.getByRole('article', { name: 'Vendor contract renewal' }).hover();
+    await page.waitForTimeout(400);
+    return true;
+  },
+  'card-menu': async (page) => {
+    await page.getByRole('button', { name: 'More for Spring launch' }).click();
+    await page.waitForTimeout(400);
+    return true;
+  },
+  'delete-confirm': async (page, vp) => {
+    if (vp.width < 900) return false;
+    await page.getByRole('button', { name: 'More for Spring launch' }).click();
+    await page.getByRole('menuitem', { name: 'Delete project…' }).click();
+    await page.waitForTimeout(400);
+    return true;
+  },
+  toast: async (page) => {
+    await page.getByRole('button', { name: 'More for Reading list' }).click();
+    await page.getByRole('menuitem', { name: 'Delete project…' }).click();
+    await page.getByRole('button', { name: 'Delete', exact: true }).click();
+    await page.waitForTimeout(500);
+    return true;
+  },
+  'title-edit': async (page) => {
+    await page.getByRole('button', { name: 'Spring launch', exact: true }).click();
+    await page.waitForTimeout(200);
+    return true;
+  },
   'mobile-today': async (page, vp) => {
     if (vp.width >= 900) return false;
     await page.getByRole('tab', { name: 'Today' }).click();

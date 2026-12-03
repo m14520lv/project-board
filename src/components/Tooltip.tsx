@@ -22,6 +22,7 @@ interface TriggerProps {
   'aria-describedby'?: string;
   onPointerEnter?: (e: PointerEvent<HTMLElement>) => void;
   onPointerLeave?: (e: PointerEvent<HTMLElement>) => void;
+  onPointerDown?: (e: PointerEvent<HTMLElement>) => void;
   onFocus?: (e: FocusEvent<HTMLElement>) => void;
   onBlur?: (e: FocusEvent<HTMLElement>) => void;
 }
@@ -36,6 +37,8 @@ export function Tooltip({ content, children }: TooltipProps) {
   const id = useId();
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const timer = useRef<number | undefined>(undefined);
+  /** After a press, stay hidden until the pointer leaves, so a tooltip never covers the menu its trigger opened. */
+  const pressed = useRef(false);
 
   const show = useCallback((el: HTMLElement, delay: number) => {
     window.clearTimeout(timer.current);
@@ -66,10 +69,16 @@ export function Tooltip({ content, children }: TooltipProps) {
     'aria-describedby': [p['aria-describedby'], id].filter(Boolean).join(' '),
     onPointerEnter: (e) => {
       p.onPointerEnter?.(e);
-      if (e.pointerType === 'mouse') show(e.currentTarget, SHOW_DELAY_MS);
+      if (e.pointerType === 'mouse' && !pressed.current) show(e.currentTarget, SHOW_DELAY_MS);
     },
     onPointerLeave: (e) => {
       p.onPointerLeave?.(e);
+      pressed.current = false;
+      hide();
+    },
+    onPointerDown: (e) => {
+      p.onPointerDown?.(e);
+      pressed.current = true;
       hide();
     },
     onFocus: (e) => {
