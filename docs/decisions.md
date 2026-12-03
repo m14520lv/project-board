@@ -133,7 +133,7 @@ A restored older version has older timestamps, so another device's next merge wo
   - **Visual baselines:** intentionally regenerated for this change.
 
 ### M1: cards and local data
-- **D-53 · Read-only status and items in M1.** The demo seed has to show truncating status text, an overdue status, and items, so M1 renders them read-only. The status row shows the label, date, Overdue pill, and text (full text in a tooltip). Items show their marker, indent, done styling, and the "Archived · N" count. The status editor arrives in M2 and the items editor in M3. "No status yet" and "No items yet" use `--text-3`, because they're real text rather than `placeholder`s (D-04).
+- **D-53 · Read-only status and items in M1.** The demo seed has to show truncating status text, an overdue status, and items, so M1 renders them read-only. The status row shows the label, date, Overdue pill, and text (full text in a tooltip). Items show their marker, indent, done styling, and the "Archived · N" count. The status editor arrives in M2 and the items editor in M3. "No items yet" uses `--text-3`, because it's real text rather than a `placeholder` (D-04). *M2:* the status row is editable and "No status yet" became the "Add a status…" input (D-65).
 - **D-54 · Last-edited label.** It follows the §5.2 examples exactly: "Edited just now", then "12m ago", "3h ago", "Yesterday", a weekday within 6 days ("Mon"), then "Nov 28", adding the year when it differs. The tooltip carries the verb: "Edited Wed, Dec 2, 2026 at 9:18 AM". A future timestamp from clock skew reads "Edited just now". The first draft prefixed every label with "Edited", but the review loop showed it crowded long titles (see `ui-review-log.md`, M1 pass 1).
 - **D-55 · Unreadable local data.** If the saved board fails validation, the app keeps the raw value under `board-backup-<timestamp>` in the same IndexedDB store, starts with an empty board, and shows a toast. If IndexedDB itself is unavailable, the board runs in memory, and a toast says changes will be lost on reload. A failed save shows one toast until a save succeeds again. Nothing is ever silently discarded.
 - **D-56 · ⋯ menu contents in M1.** Color (9 swatches plus None, in a 5 × 2 grid of `menuitemradio`s) and "Delete project…", which asks for confirmation in the same popover and then shows an Undo toast. Collapse and Archive join the menu with M7, where their animations are spec'd. Color changes don't count as a touch (§5.2).
@@ -143,6 +143,27 @@ A restored older version has older timestamps, so another device's next merge wo
 - **D-60 · Title editing surface.** While editing, the title shows a `--surface-2` fill that extends 4 px around the text with a spread shadow (not padding), so the text doesn't move. The keyboard focus ring is suppressed on this field only, because the fill already shows that it's active.
 - **D-61 · Time travel in E2E.** Tests move "now" with `page.clock.setSystemTime` and then fire `visibilitychange`, the app's own recompute path (§4). `page.clock.fastForward` shifts `performance.now()` but not `document.timeline`, which stalls Motion's hardware-accelerated exit animations. That's a harness artifact, not app behavior. The toast auto-dismiss test waits the real 5 s.
 - **D-62 · Bundle size.** The M1 bundle is 513 kB minified (163 kB gzipped), so Vite warns about a chunk over 500 kB. The warning is left visible rather than raising the limit. *User, 2026-12-02:* deferred to M9. At M9, lazy-load chrono-node and everything only used in popovers or ⌘K (history, settings, search), plus the demo seed.
+### M2: status row
+- **D-64 · Status editing keys.** One-line fields with these rules:
+  - **Enter** saves.
+  - **Esc** cancels. When writing a new status, it restores the old one and refocuses the archive button. In "Add a status…", it clears the field.
+  - **Blur** saves whatever was typed, like the title editor (D-32). Typed text is never silently lost, and the save can be undone.
+  - **Empty input** (an empty Enter, or a blur with nothing typed) cancels. That covers both writing a new status (§5.3) and the quick fix, so clearing the field never deletes the current status.
+  - **Whitespace:** inner whitespace collapses and the ends are trimmed.
+  - **Focus:** after Enter, focus moves to the saved status text, so keyboard users can keep going.
+- **D-65 · Status row details.**
+  - **No status:** the row shows a real input with the "Add a status…" placeholder (D-04), so the first status is typed in place without an archive step.
+  - **History chevron:** always present. It opens a glass dialog labelled "Status history for …". The panel itself scrolls and takes focus, so arrow keys and Page Up/Down scroll it.
+  - **Archive icon:** on touch devices it sits at 60% instead of waiting for a hover.
+  - **Date flash:** only runs for an entry written in this session's row. A redo of that step flashes it again.
+  - **Status-text tooltip:** only shown when the text is truncated (end-of-session fix).
+  - **Undo:** a new status is one undo step. ⌘Z restores the old status, its date, its Overdue pill, and `lastTouchedAt`.
+- **D-66 · Reduced motion covers hover transforms, and popovers anchor to the resting box.** The pre-commit visual run caught the card-menu snapshot drifting by up to 0.75 px between runs. Two causes:
+  - **Reduced motion:** the card hover lift (−1 px), the swatch hover (×1.08), and the tooltip's 2 px rise still ran under reduced motion, against §12. They're now tokens (`--lift-hover`, `--scale-hover-swatch`, `--rise-tooltip`) that the reduced-motion block neutralizes, the same pattern as `--scale-press`.
+  - **Popover anchoring:** a popover measured its anchor once, so opening it mid-transform (the hover lift, or the ⋯ press spring-back with motion on) left it offset. It now re-measures when a `transform` transition ends on the anchor or one of its ancestors.
+  - Regression tests cover the 6 px gap to the trigger's resting edge with and without reduced motion, and a hovered card staying still under reduced motion. Both fail without the fix (27 of 30 runs).
+
+### Testing
 - **D-63 · E2E failure artifacts and the WebKit hover flake.** *User, 2026-12-02:* don't let it slide.
   - **Config:** Playwright keeps a trace and a video for every failure (`retain-on-failure`). Each run writes to its own `test-results/run-<ISO time>/`, so a later run never overwrites earlier evidence; the run id is put in the environment so all workers share one folder. CI retries are 0, so a flaky test fails the build instead of passing on a second try, and CI uploads `test-results` with the report on failure.
   - **Repro:** `--project=webkit -g "full timestamp" --repeat-each=50 --workers=4` failed 4 of 50 on the first run. A probe with the same hover failed 5 of 200, then 0 of 200, 0 of 200, and 0 of 200 in later runs, and the real test then passed 50 of 50. Failures came in bursts that hit all four workers within about a second.

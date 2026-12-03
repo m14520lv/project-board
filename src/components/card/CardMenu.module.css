@@ -15,7 +15,7 @@
 
 .trigger:hover,
 .trigger[data-open] {
-  background: var(--hover);
+  background-color: var(--hover);
   color: var(--text);
 }
 
@@ -54,7 +54,7 @@
 }
 
 .swatch:hover {
-  transform: scale(1.08);
+  transform: scale(var(--scale-hover-swatch));
 }
 
 .swatch:active {
@@ -172,12 +172,14 @@
   transform: scale(var(--scale-press));
 }
 
-/* §10: touch targets ≥ 40 px. The visible ⋯ stays small; its hit area grows. */
+/* §10: touch targets ≥ 40 px. The visible ⋯ and its hover fill stay small; only the hit area grows. */
 @media (max-width: 899px) {
   .trigger {
     width: var(--touch-min);
     height: var(--touch-min);
     margin: -12px -14px -12px -8px;
+    padding: 8px;
+    background-clip: content-box;
   }
 
   .swatches {

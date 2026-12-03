@@ -1,0 +1,257 @@
+/* §5.3 status row. Everything here is gray on purpose; only the Overdue pill carries color. */
+.row {
+  position: relative;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-height: var(--status-row-h);
+  margin-top: var(--space-1);
+  padding-top: 3px;
+  font: var(--font-meta);
+}
+
+/* Icon buttons have no text baseline, so they center on the row instead. */
+.chevron,
+.archive {
+  display: inline-flex;
+  flex: none;
+  align-self: center;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--r-pill);
+  color: var(--text-3);
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out),
+    opacity var(--dur-fast) var(--ease-out),
+    transform var(--dur-press) var(--ease-out);
+}
+
+.chevron {
+  width: 18px;
+  height: 18px;
+  margin: 0 -2px 0 -5px;
+}
+
+/* Small icon buttons: the ring hugs the button so it never touches the "Status" label or the card edge. */
+.chevron:focus-visible,
+.archive:focus-visible {
+  outline-offset: 0;
+}
+
+.chevron > svg {
+  transition: transform var(--dur-base) var(--ease-out);
+}
+
+.chevron[data-open] > svg {
+  transform: rotate(180deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chevron > svg {
+    transition: none;
+  }
+}
+
+.chevron:hover,
+.chevron[data-open] {
+  background-color: var(--hover);
+  color: var(--text);
+}
+
+.chevron:active,
+.archive:active {
+  transform: scale(var(--scale-press));
+}
+
+.label {
+  flex: none;
+  color: var(--text-2);
+  font-weight: var(--fw-medium);
+}
+
+.date {
+  position: relative;
+  isolation: isolate;
+  flex: none;
+  color: var(--text-3);
+}
+
+/* The date flashes once after a new status is saved (§5.3): a paint-only fade on a pseudo-element. */
+.date[data-flash]::before {
+  content: '';
+  position: absolute;
+  inset: -1px -4px;
+  z-index: -1;
+  border-radius: var(--r-pill);
+  background: var(--flash-bg);
+  opacity: 0;
+  animation: flash var(--dur-flash) linear;
+}
+
+/* Holds briefly so the eye catches it, then fades: a soft, single flash. */
+@keyframes flash {
+  0%,
+  25% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* The status text and its editors stack in one cell, so the archive flow can cross-fade in place. */
+.slot {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.layer {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+
+.text {
+  display: block;
+  width: 100%;
+  border-radius: var(--r-pill);
+  color: var(--text-2);
+  font: var(--font-status);
+  text-align: left;
+  cursor: text;
+}
+
+/* The ellipsis lives on a span: WebKit won't truncate a <button>'s own text. */
+.textInner {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Same surface as the title editor (D-60): the fill spreads around the text, so nothing moves. */
+.input {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: var(--text-2);
+  font: var(--font-status);
+}
+
+.input:focus {
+  background: var(--surface-2);
+  box-shadow: 0 0 0 3px var(--surface-2);
+  outline: none;
+}
+
+.input::placeholder {
+  color: var(--text-3);
+}
+
+/* "Add a status…" is a hint, not content (D-04): the faintest step. */
+.input[data-hint]::placeholder {
+  color: var(--text-4);
+}
+
+.archive {
+  width: 22px;
+  height: 22px;
+  margin: -2px -4px -2px 0;
+  opacity: 0;
+}
+
+@media (hover: hover) {
+  .row:hover .archive {
+    opacity: 0.6;
+    transition-delay: 0ms, 0ms, var(--dur-reveal-delay), 0ms;
+  }
+}
+
+.archive:hover,
+.archive:focus-visible {
+  background-color: var(--hover);
+  color: var(--text);
+  opacity: 1;
+}
+
+/* While writing, the icon steps aside; this beats the row-hover reveal above. */
+.row .archive[data-hidden] {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* History popover (§5.3): 320 px glass panel, scrolls past 280 px. */
+.history {
+  width: 320px;
+  max-height: 280px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.history:focus-visible {
+  outline: none;
+}
+
+.entries {
+  display: flex;
+  flex-direction: column;
+}
+
+.entry {
+  padding: 6px var(--space-2);
+}
+
+.entry + .entry {
+  border-top: 1px solid var(--ring);
+}
+
+.entryDate {
+  display: block;
+  color: var(--text-3);
+  font: var(--font-meta);
+}
+
+.entryText {
+  margin-top: 1px;
+  color: var(--text-2);
+  font: var(--font-control);
+  overflow-wrap: break-word;
+}
+
+.empty {
+  padding: 6px var(--space-2);
+  color: var(--text-3);
+  font: var(--font-control);
+}
+
+/* Touch: the archive icon is always reachable, and both icon buttons get 40 px hit areas (§10). */
+@media (hover: none) {
+  .archive {
+    opacity: 0.6;
+  }
+}
+
+/* The hit area grows to 40 px, but the hover fill stays the visible size (content-box). */
+@media (max-width: 899px) {
+  .chevron {
+    width: var(--touch-min);
+    height: var(--touch-min);
+    margin: -11px -13px -11px -16px;
+    padding: 11px;
+    background-clip: content-box;
+  }
+
+  .archive {
+    width: var(--touch-min);
+    height: var(--touch-min);
+    margin: -11px -13px -11px -9px;
+    padding: 9px;
+    background-clip: content-box;
+  }
+}

@@ -1,6 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { makeBoard, makeProject, T0 } from '../test/factories';
-import { createProject, deleteProject, findProject, liveProjects, renameProject, setProjectColor } from './ops';
+import { makeBoard, makeProject, makeStatus, T0 } from '../test/factories';
+import { diffBoards, applyChanges } from './history';
+import {
+  addStatus,
+  cleanStatusText,
+  createProject,
+  deleteProject,
+  editStatus,
+  findProject,
+  liveProjects,
+  renameProject,
+  setProjectColor,
+} from './ops';
 
 const T1 = '2026-12-02T18:00:00.000Z';
 
@@ -44,5 +55,63 @@ describe('board ops', () => {
   it('deletes as a tombstone', () => {
     const b = makeBoard([makeProject()]);
     expect(deleteProject(b, 'p1', T1).projects[0]).toMatchObject({ deletedAt: T1, updatedAt: T1 });
+  });
+});
+
+describe('status ops', () => {
+  const OLD = '2026-11-20T17:00:00.000Z';
+  const older = makeStatus({ id: 's0', text: 'Kickoff', createdAt: '2026-11-10T17:00:00.000Z', archivedAt: OLD, updatedAt: OLD });
+  const withStatus = () => makeBoard([makeProject({ status: { current: makeStatus({ createdAt: OLD, updatedAt: OLD }), history: [older] } })]);
+
+  it('cleans status text to one trimmed line', () => {
+    expect(cleanStatusText('  Waiting on\n legal   review ')).toBe('Waiting on legal review');
+  });
+
+  it('archives the current status into history and writes the new one as a touch', () => {
+    const next = addStatus(withStatus(), 'p1', 's2', '  Signed!  ', T1).projects[0]!;
+    expect(next.status.current).toEqual({ id: 's2', text: 'Signed!', createdAt: T1, updatedAt: T1 });
+    expect(next.status.history.map((e) => e.id)).toEqual(['s1', 's0']);
+    expect(next.status.history[0]).toMatchObject({ text: 'On track', createdAt: OLD, archivedAt: T1, updatedAt: T1 });
+    expect(next.status.history[1]).toBe(older);
+    expect(next).toMatchObject({ lastTouchedAt: T1, updatedAt: T0 });
+  });
+
+  it('adds a first status without archiving anything', () => {
+    const next = addStatus(makeBoard([makeProject()]), 'p1', 's1', 'Started', T1).projects[0]!;
+    expect(next.status).toEqual({ current: { id: 's1', text: 'Started', createdAt: T1, updatedAt: T1 }, history: [] });
+  });
+
+  it('ignores an empty new status or an unknown project', () => {
+    const b = withStatus();
+    expect(addStatus(b, 'p1', 's2', ' \n ', T1)).toBe(b);
+    expect(addStatus(b, 'missing', 's2', 'Hi', T1)).toBe(b);
+  });
+
+  it('quick-fixes the current text in place, keeping its date', () => {
+    const next = editStatus(withStatus(), 'p1', 'On track for the 14th', T1).projects[0]!;
+    expect(next.status.current).toMatchObject({ id: 's1', text: 'On track for the 14th', createdAt: OLD, updatedAt: T1 });
+    expect(next.status.history).toEqual([older]);
+    expect(next).toMatchObject({ lastTouchedAt: T1, updatedAt: T0 });
+  });
+
+  it('ignores a quick fix that is empty, unchanged, or has no current status', () => {
+    const b = withStatus();
+    expect(editStatus(b, 'p1', '  ', T1)).toBe(b);
+    expect(editStatus(b, 'p1', ' On track ', T1)).toBe(b);
+    const none = makeBoard([makeProject()]);
+    expect(editStatus(none, 'p1', 'Hi', T1)).toBe(none);
+  });
+
+  it('undoes a new status back to the archived one, touch included', () => {
+    const before = withStatus();
+    const after = addStatus(before, 'p1', 's2', 'Signed', T1);
+    const undone = applyChanges(after, diffBoards(before, after), 'undo', '2026-12-02T18:05:00.000Z').projects[0]!;
+    expect(undone.status.current).toMatchObject({ id: 's1', text: 'On track' });
+    expect(undone.status.current?.archivedAt).toBeUndefined();
+    expect(undone.status.history.map((e) => [e.id, Boolean(e.deletedAt)])).toEqual([
+      ['s2', true],
+      ['s0', false],
+    ]);
+    expect(undone.lastTouchedAt).toBe(T0);
   });
 });

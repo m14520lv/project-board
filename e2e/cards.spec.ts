@@ -161,8 +161,8 @@ test.describe('cards (M1, demo board)', () => {
     const titleHeight = (await title.boundingBox())!.height;
     expect(titleHeight).toBeGreaterThan(lineHeight * 1.5);
     expect(titleHeight, 'title clamps at 2 lines').toBeLessThanOrEqual(lineHeight * 2 + 1);
-    const status = site.getByText(/^Design is signed off/).filter({ visible: true });
-    expect(await status.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+    const status = site.getByRole('button', { name: /^Design is signed off/ });
+    expect(await status.locator('span').evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
     await expect(status).toHaveAccessibleDescription(/might push the docs search into next sprint\.$/);
   });
 
@@ -181,12 +181,15 @@ test.describe('cards (M1, demo board)', () => {
       const article = (name: string) => [...document.querySelectorAll('article')].find((a) => a.getAttribute('aria-label')?.startsWith(name))!;
       const site = article('Website refresh');
       const vendor = article('Vendor contract renewal');
-      const statusParts = [...vendor.querySelector('[class*="statusRow"]')!.children].filter((e) => !(e as HTMLElement).hidden);
+      // Label, date, Overdue pill, and the status text itself (the icon buttons have no text baseline).
+      const row = vendor.querySelector('[class*="_row_"]')!;
+      const statusParts = [...row.querySelectorAll<HTMLElement>(':scope > span, :scope > time, [class*="textInner"]')].filter((e) => !e.hidden);
       return {
         title: [site.querySelector('h2 span')!, site.querySelector('time')!, site.querySelector('[data-level] > span')!].map(baseline),
         status: statusParts.map(baseline),
       };
     });
+    expect(rows.status).toHaveLength(4);
     for (const ys of [rows.title, rows.status]) {
       expect(ys.length).toBeGreaterThanOrEqual(3);
       expect(Math.max(...ys) - Math.min(...ys), `baselines ${ys.join(', ')}`).toBeLessThanOrEqual(0.5);
@@ -239,6 +242,8 @@ test.describe('cards (M1, demo board)', () => {
     await page.keyboard.press('Enter');
     await expect(menu.getByRole('menuitemradio', { name: 'Peach' })).toHaveAttribute('aria-checked', 'true');
     await expect(c).toHaveAttribute('data-bar', '');
+    // Contrast is judged on the settled menu, not mid-way through its 180 ms fade-in.
+    await expect(menu).toHaveCSS('opacity', '1');
     await expectNoSeriousA11yViolations(page);
     await page.keyboard.press('Escape');
     await expect(menu).toBeHidden();
@@ -298,6 +303,32 @@ test.describe('cards (M1, demo board)', () => {
     await newProject(page, 'Demo only');
     const dbs = await page.evaluate(async () => (await indexedDB.databases()).map((d) => d.name));
     expect(dbs).not.toContain('project-board');
+  });
+
+  for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+    test(`card menu sits 6px under the trigger's resting box (${reducedMotion})`, async ({ page }) => {
+      await page.emulateMedia({ reducedMotion });
+      await openBoard(page);
+      const trigger = page.getByRole('button', { name: 'More for Spring launch' });
+      await trigger.click();
+      await expect(page.getByRole('menu', { name: 'Spring launch options' })).toHaveCSS('opacity', '1');
+      const gap = () =>
+        page.evaluate(() => {
+          const t = document.querySelector('[aria-label="More for Spring launch"]')!.getBoundingClientRect();
+          let m = document.querySelector<HTMLElement>('[role="menu"]')!;
+          while (!m.style.top && m.parentElement) m = m.parentElement;
+          return Math.round((parseFloat(m.style.top) - t.bottom) * 1000) / 1000;
+        });
+      await expect.poll(gap).toBe(6);
+    });
+  }
+
+  test('hovering a card under reduced motion does not move it (§12)', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await openBoard(page);
+    const c = card(page, 'Spring launch');
+    await c.hover();
+    await expect(c).toHaveCSS('transform', /^(none|matrix\(1, 0, 0, 1, 0, 0\))$/);
   });
 });
 

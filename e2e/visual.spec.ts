@@ -23,4 +23,12 @@ for (const scheme of ['light', 'dark'] as const) {
     await expect(page.getByRole('menu', { name: 'Spring launch options' })).toHaveCSS('opacity', '1');
     await expect(page).toHaveScreenshot(`card-menu-${scheme}-1440.png`);
   });
+
+  test(`status history ${scheme} 1440 @visual`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' });
+    await openBoard(page);
+    await page.getByRole('button', { name: 'Status history for Spring launch' }).click();
+    await expect(page.getByRole('dialog', { name: 'Status history for Spring launch' })).toHaveCSS('opacity', '1');
+    await expect(page).toHaveScreenshot(`status-history-${scheme}-1440.png`);
+  });
 }

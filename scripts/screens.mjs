@@ -53,6 +53,42 @@ const states = {
     await page.waitForTimeout(200);
     return true;
   },
+  'status-hover': async (page, vp) => {
+    if (vp.width < 900) return false;
+    await page.getByRole('article', { name: 'Vendor contract renewal' }).getByText('Status', { exact: true }).hover();
+    await page.waitForTimeout(400);
+    return true;
+  },
+  'status-history': async (page) => {
+    await page.getByRole('button', { name: 'Status history for Spring launch' }).click();
+    await page.waitForTimeout(400);
+    return true;
+  },
+  'status-compose': async (page) => {
+    await page.getByRole('button', { name: 'Archive status for Vendor contract renewal' }).click();
+    await page.waitForTimeout(400);
+    return true;
+  },
+  'status-saved': async (page) => {
+    await page.getByRole('button', { name: 'Archive status for Vendor contract renewal' }).click();
+    await page.keyboard.type('Legal signed off; countersigning Friday.');
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(120);
+    return true;
+  },  'status-focus': async (page, vp) => {
+    if (vp.width < 900) return false;
+    await page.keyboard.press('Shift');
+    await page.getByRole('button', { name: 'Archive status for Vendor contract renewal' }).focus();
+    await page.waitForTimeout(250);
+    await page.getByRole('button', { name: 'Status history for Hiring: design systems lead' }).focus();
+    await page.waitForTimeout(250);
+    return true;
+  },
+  'status-fix': async (page) => {
+    await page.getByRole('button', { name: 'Waiting on legal review before we can sign.' }).click();
+    await page.waitForTimeout(200);
+    return true;
+  },
   'mobile-today': async (page, vp) => {
     if (vp.width >= 900) return false;
     await page.getByRole('tab', { name: 'Today' }).click();

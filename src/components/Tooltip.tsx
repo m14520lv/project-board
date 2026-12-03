@@ -28,6 +28,7 @@ interface TriggerProps {
 }
 
 interface TooltipProps {
+  /** `null` renders the trigger as-is, with no tooltip or description. */
   content: ReactNode;
   children: ReactElement<TriggerProps>;
 }
@@ -64,6 +65,10 @@ export function Tooltip({ content, children }: TooltipProps) {
     };
   }, [anchor, hide]);
 
+  useEffect(() => {
+    if (content === null) hide();
+  }, [content, hide]);
+
   const p = children.props;
   const trigger = cloneElement(children, {
     'aria-describedby': [p['aria-describedby'], id].filter(Boolean).join(' '),
@@ -91,13 +96,16 @@ export function Tooltip({ content, children }: TooltipProps) {
     },
   });
 
+  // Same tree shape either way, so toggling `content` never remounts (or unfocuses) the trigger.
   return (
     <>
-      {trigger}
-      <span id={id} hidden>
-        {content}
-      </span>
-      {anchor && createPortal(<Bubble anchor={anchor}>{content}</Bubble>, document.body)}
+      {content === null ? children : trigger}
+      {content !== null && (
+        <span id={id} hidden>
+          {content}
+        </span>
+      )}
+      {anchor && content !== null && createPortal(<Bubble anchor={anchor}>{content}</Bubble>, document.body)}
     </>
   );
 }

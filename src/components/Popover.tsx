@@ -59,11 +59,17 @@ function Panel({ anchor, onClose, label, role = 'dialog', align = 'start', class
       const t = e.target as Node;
       if (!el.contains(t) && !anchor.contains(t)) onClose();
     };
+    // The anchor can open mid-transform (press scale, card hover lift); settle on its resting box.
+    const onTransitionEnd = (e: TransitionEvent) => {
+      if (e.propertyName === 'transform' && (e.target as Node).contains(anchor)) measure();
+    };
     document.addEventListener('pointerdown', onPointerDown, true);
+    document.addEventListener('transitionend', onTransitionEnd);
     window.addEventListener('resize', measure);
     window.addEventListener('scroll', measure, true);
     return () => {
       document.removeEventListener('pointerdown', onPointerDown, true);
+      document.removeEventListener('transitionend', onTransitionEnd);
       window.removeEventListener('resize', measure);
       window.removeEventListener('scroll', measure, true);
     };

@@ -30,7 +30,7 @@
 
 @media (hover: hover) {
   .card:hover {
-    transform: translateY(-1px);
+    transform: translateY(var(--lift-hover));
   }
 
   .card:hover::after {
@@ -168,46 +168,6 @@
 .overdue[data-level='warn'] {
   background: color-mix(in srgb, var(--warn-bg) 60%, transparent);
   color: var(--warn-text);
-}
-
-/* §5.3 status row (read-only in M1, D-53) */
-.statusRow {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-  min-height: var(--status-row-h);
-  margin-top: var(--space-1);
-  padding-top: 3px;
-  font: var(--font-meta);
-}
-
-.statusLabel {
-  flex: none;
-  color: var(--text-2);
-  font-weight: var(--fw-medium);
-}
-
-.statusDate {
-  flex: none;
-  color: var(--text-3);
-}
-
-.statusText,
-.statusEmpty {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  font: var(--font-status);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.statusText {
-  color: var(--text-2);
-}
-
-.statusEmpty {
-  color: var(--text-3);
 }
 
 /* §5.4 items (read-only in M1, D-53) */

@@ -4,6 +4,41 @@ Screenshot review loop (SPEC §14.4), run after every milestone with at least 2 
 
 ---
 
+## M2: status row, archive flow, history popover, overdue
+
+### Pass 1
+States: board, status-row hover, history popover, writing a new status, just saved, quick fix, plus the M1 states, in light and dark at 1440 and 390. The history popover was also checked in a GPU-backed browser tab, because headless WebKit doesn't composite `backdrop-filter`.
+
+| # | Checklist item | Finding | Fix |
+|---|---|---|---|
+| 1 | Hover and focus states / no stray controls | While writing a new status, the archive icon stayed visible at 60% next to the input, because the row-hover reveal outranked the hidden state in specificity. | `.row .archive[data-hidden]` comes after the hover rule with equal specificity, so the icon steps aside while writing. |
+| 2 | Animations read as intended | The date's "flashes softly once" (§5.3) was invisible: with `--ease-out` over 700 ms, the tint was almost gone within the first 100 ms. | The flash holds for the first 25% and then fades linearly. It's still a paint-only opacity fade on a pseudo-element (`--flash-bg`). |
+| 3 | Touch targets / intentional details | At 390 px, the open chevron painted its hover fill over the whole 40 px hit area, a large gray box that the card edge clipped. | The hit area keeps 40 px, but padding plus `background-clip: content-box` keeps the fill at the visible 18 px size. The ⋯ button and archive icon got the same treatment. |
+
+- **Native-macOS check:** the row reads like a Finder or Notes disclosure line. The 12 px chevron is lighter than the "Status" label, the date is 12 / 400 gray, and the status text is 13.5 px `--text-2`, so nothing competes with the title or with item text. The history panel matches a macOS popover: glass, 12 px radius, 12 px text inset, 12 px gray dates over 13 px text, and hairlines between entries.
+
+### Pass 2
+
+| # | Checklist item | Finding | Fix |
+|---|---|---|---|
+| 1 | No layout jump | After saving a new status on an overdue project, the outgoing Overdue pill kept its width during its 160 ms exit. The new text rendered squeezed to the right and then jumped left. | The pill's presence uses Motion's `popLayout`, so a leaving pill stops taking space at once and the new text lands in its final place. |
+| 2 | Touch targets | The fill from pass 1 #3 was still full-size, because the hover rules used the `background` shorthand, which resets `background-clip`. | The hover rules set `background-color` only. |
+
+### Pass 3
+Re-shot after the fixes. The saved state shows the new text in place with the date tint visible, the compose state has no icon beside the input, and the 390 px chevron fill is the 18 px chip. No further issues.
+
+### End of session (fresh shots, light and dark, 1440 and 390)
+
+| # | Weak detail | Fix |
+|---|---|---|
+| 1 | The keyboard focus ring on the 18 px chevron (2 px ring at a 2 px offset) overlapped the "S" of "Status". | Icon buttons in the row use `outline-offset: 0`, and the chevron's gap to the label grew from 2 px to 4 px. |
+| 2 | A status that fits on one line still popped a tooltip that repeated the same text, which is noise on hover and a duplicate description for screen readers. | The tooltip, and its `aria-describedby`, appear only when the text is actually truncated, measured with a ResizeObserver. `Tooltip` accepts `content={null}` without remounting the trigger. |
+| 3 | The ⋯ button's hover fill also covered its whole 40 px hit area on mobile. This was an M1 detail, found while fixing pass 1 #3. | The same content-box clip as the status icons. |
+
+- **Pre-commit run:** the WebKit dark card-menu snapshot failed on 4 of 5 runs. The menu sat up to 0.75 px off, because it was measured while the hovered card was still lifting, and that lift shouldn't run under reduced motion at all. Fixed at the root (D-66). The 8 popover baselines were regenerated, because the hovered card now stays put under reduced motion, and the visual suite passed 16 of 16 on three consecutive runs. Under full-suite load, the keyboard color-change test also ran axe about 195 ms after the menu opened, inside its 180 ms fade on a lagging frame clock. It now waits for the settled menu before scanning, like the other popover scans. The full suite then passed 96 of 96 twice.
+
+---
+
 ## M1: cards, last edited, stale pills, demo seed
 
 ### Pass 1

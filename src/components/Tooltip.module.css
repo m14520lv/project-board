@@ -14,7 +14,7 @@
   font: var(--font-meta);
   pointer-events: none;
   opacity: 0;
-  transform: translateY(2px);
+  transform: translateY(var(--rise-tooltip));
 }
 
 .bubble[data-ready] {
@@ -28,6 +28,6 @@
 @starting-style {
   .bubble[data-ready] {
     opacity: 0;
-    transform: translateY(2px);
+    transform: translateY(var(--rise-tooltip));
   }
 }

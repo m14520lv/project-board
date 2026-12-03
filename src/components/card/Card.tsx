@@ -1,14 +1,15 @@
 import { AlertTriangle, Clock } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import type { CSSProperties } from 'react';
-import { formatLastEdited, formatShortDate, formatTimestamp } from '../../logic/format';
+import { formatLastEdited, formatTimestamp } from '../../logic/format';
 import { projectSummary, sortItems } from '../../logic/items';
 import type { Item, Project, Settings } from '../../logic/schema';
-import { projectStale, statusOverdue, type Warning } from '../../logic/stale';
+import { projectStale, type Warning } from '../../logic/stale';
 import { dur, easeOut, springPop } from '../../styles/motion';
 import { Tooltip } from '../Tooltip';
 import { CardMenu } from './CardMenu';
 import { CardTitle } from './CardTitle';
+import { StatusRow } from './StatusRow';
 import styles from './Card.module.css';
 
 interface CardProps {
@@ -17,7 +18,7 @@ interface CardProps {
   now: Date;
 }
 
-/** A project card (§5). M1 renders the status line and items read-only (D-53); M2 and M3 make them editable. */
+/** A project card (§5). Items are read-only until M3 (D-53). */
 export function Card({ project, settings, now }: CardProps) {
   const stale = projectStale(project, now, settings);
   const bar = settings.showColorBars && project.color ? ({ '--bar': `var(--pastel-${project.color})` } as CSSProperties) : undefined;
@@ -37,7 +38,7 @@ export function Card({ project, settings, now }: CardProps) {
         </div>
       </div>
 
-      <StatusLine project={project} settings={settings} now={now} />
+      <StatusRow project={project} settings={settings} now={now} />
 
       {project.collapsed ? (
         <p className={styles.summary}>{projectSummary(project)}</p>
@@ -66,36 +67,6 @@ function StalePill({ warning }: { warning: Warning }) {
         <span className="sr-only">{warning.tooltip}</span>
       </motion.span>
     </Tooltip>
-  );
-}
-
-function StatusLine({ project, settings, now }: CardProps) {
-  const current = project.status.current;
-  const overdue = statusOverdue(project, now, settings);
-  return (
-    <div className={styles.statusRow}>
-      <span className={styles.statusLabel}>Status</span>
-      {current && (
-        <time className={`${styles.statusDate} tabular`} dateTime={current.createdAt}>
-          {formatShortDate(current.createdAt, now)}
-        </time>
-      )}
-      {overdue && (
-        <Tooltip content={overdue.tooltip}>
-          <span className={styles.overdue} data-level={overdue.level}>
-            <AlertTriangle size={11} strokeWidth={2.25} aria-hidden="true" />
-            {overdue.label}
-          </span>
-        </Tooltip>
-      )}
-      {current ? (
-        <Tooltip content={current.text}>
-          <span className={styles.statusText}>{current.text}</span>
-        </Tooltip>
-      ) : (
-        <span className={styles.statusEmpty}>No status yet</span>
-      )}
-    </div>
   );
 }
 

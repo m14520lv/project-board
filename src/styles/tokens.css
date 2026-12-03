@@ -131,6 +131,9 @@
   --dur-tooltip-delay: 400ms;
   --scale-press: 0.97;
   --scale-press-check: 0.9;
+  --scale-hover-swatch: 1.08;
+  --lift-hover: -1px;
+  --rise-tooltip: 2px;
 }
 
 @media (max-width: 1279px) {
@@ -228,5 +231,8 @@
     --dur-flash: 120ms;
     --scale-press: 1;
     --scale-press-check: 1;
+    --scale-hover-swatch: 1;
+    --lift-hover: 0px;
+    --rise-tooltip: 0px;
   }
 }

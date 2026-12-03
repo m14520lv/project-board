@@ -1,5 +1,6 @@
 import { orderBefore } from './order';
-import type { BoardData, PastelKey, Project } from './schema';
+import type { BoardData, PastelKey, Project, StatusEntry } from './schema';
+import { normalizeStatus } from './status';
 
 /** Pure board operations. Each returns a new board and keeps untouched entities by reference (history.ts relies on it). */
 
@@ -48,6 +49,33 @@ export function renameProject(board: BoardData, id: string, title: string, now: 
 /** Color is not a content edit, so lastTouchedAt stays (§5.2). */
 export function setProjectColor(board: BoardData, id: string, color: PastelKey | null, now: string): BoardData {
   return mapProject(board, id, (p) => (p.color === color ? p : { ...p, color, updatedAt: now }));
+}
+
+/** Status text is one line: inner whitespace collapses and the ends are trimmed. */
+export const cleanStatusText = (text: string) => text.trim().replace(/\s+/g, ' ');
+
+/**
+ * Writes a new status, archiving the current one into history (§5.3). This is the weekly update, so it resets the overdue
+ * clock. It counts as a touch, but the project's own updatedAt stays (D-08). Empty text changes nothing.
+ */
+export function addStatus(board: BoardData, id: string, entryId: string, text: string, now: string): BoardData {
+  const value = cleanStatusText(text);
+  if (!value) return board;
+  return mapProject(board, id, (p) => {
+    const entry: StatusEntry = { id: entryId, text: value, createdAt: now, updatedAt: now };
+    const archived = p.status.current ? [{ ...p.status.current, archivedAt: now, updatedAt: now }] : [];
+    return { ...p, lastTouchedAt: now, status: normalizeStatus([entry, ...archived, ...p.status.history]) };
+  });
+}
+
+/** Quick fix in place (D-17): edits the current entry's text and counts as a touch, but keeps its date. */
+export function editStatus(board: BoardData, id: string, text: string, now: string): BoardData {
+  const value = cleanStatusText(text);
+  return mapProject(board, id, (p) => {
+    const current = p.status.current;
+    if (!current || !value || current.text === value) return p;
+    return { ...p, lastTouchedAt: now, status: { ...p.status, current: { ...current, text: value, updatedAt: now } } };
+  });
 }
 
 /** Deletion is a tombstone, so another device can never bring it back (§2.2). */
