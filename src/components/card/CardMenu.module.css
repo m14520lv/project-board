@@ -4,7 +4,7 @@
   justify-content: center;
   width: 24px;
   height: 24px;
-  margin: -2px -6px -2px 0;
+  margin: -4px -6px -4px 0;
   border-radius: var(--r-button);
   color: var(--text-3);
   transition:
@@ -177,7 +177,7 @@
   .trigger {
     width: var(--touch-min);
     height: var(--touch-min);
-    margin: calc((var(--touch-min) - 24px) / -2) -14px calc((var(--touch-min) - 24px) / -2) -8px;
+    margin: -12px -14px -12px -8px;
   }
 
   .swatches {

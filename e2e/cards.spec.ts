@@ -166,6 +166,33 @@ test.describe('cards (M1, demo board)', () => {
     await expect(status).toHaveAccessibleDescription(/might push the docs search into next sprint\.$/);
   });
 
+  test('title-row and status-row text share one baseline (§14.4)', async ({ page }) => {
+    await openBoard(page);
+    const rows = await page.evaluate(() => {
+      // A zero-size inline-block's bottom edge sits exactly on the baseline of the line it's placed in.
+      const baseline = (el: Element) => {
+        const probe = document.createElement('span');
+        probe.style.cssText = 'display:inline-block;width:0;height:0;vertical-align:baseline';
+        el.prepend(probe);
+        const y = probe.getBoundingClientRect().bottom;
+        probe.remove();
+        return y;
+      };
+      const article = (name: string) => [...document.querySelectorAll('article')].find((a) => a.getAttribute('aria-label')?.startsWith(name))!;
+      const site = article('Website refresh');
+      const vendor = article('Vendor contract renewal');
+      const statusParts = [...vendor.querySelector('[class*="statusRow"]')!.children].filter((e) => !(e as HTMLElement).hidden);
+      return {
+        title: [site.querySelector('h2 span')!, site.querySelector('time')!, site.querySelector('[data-level] > span')!].map(baseline),
+        status: statusParts.map(baseline),
+      };
+    });
+    for (const ys of [rows.title, rows.status]) {
+      expect(ys.length).toBeGreaterThanOrEqual(3);
+      expect(Math.max(...ys) - Math.min(...ys), `baselines ${ys.join(', ')}`).toBeLessThanOrEqual(0.5);
+    }
+  });
+
   test('shows the full timestamp in a tooltip on the last-edited label', async ({ page }) => {
     await openBoard(page);
     await card(page, 'Spring launch').getByText(/^1[12]m ago$/).hover();

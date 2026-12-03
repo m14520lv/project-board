@@ -27,6 +27,15 @@ Re-shot every state after the fixes.
 - **Dark mode:** no pure black or white. The pastel bars sit at 80%, and the pills stay legible.
 - No further issues.
 
+### End of session: 3 weakest details
+Fresh shots of `?demo=1`, light and dark, at 1440 and 390.
+
+| # | Weak detail | Fix |
+|---|---|---|
+| 1 | In the title row, "11m ago" (12 px) and the stale pill (11 px) were vertically centered on the 15 px title instead of sharing its baseline. The meta sat about 1 px high, and the pill text about 1.5 px high. | The title row and meta use `align-items: baseline`. The ⋯ button (no text) centers on its own. Pills take their baseline from their label rather than their icon. |
+| 2 | In the status row, "Status · Nov 24" (12 px), the Overdue pill, and the 13.5 px status text were centered, so the baselines were off by up to 0.5 px. | Baseline-aligned the same way. A new E2E test measures the baselines in both rows (within 0.5 px, Chromium and WebKit). |
+| 3 | The collapsed card's "4 open" sat under a hairline divider, which made it look like an empty body section. | No divider. The summary sits 2 px under the status row as a subtitle of the header (§5.6). |
+
 ---
 
 ## Typography change: system font only (D-52)
