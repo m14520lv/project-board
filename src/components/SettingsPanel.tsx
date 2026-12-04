@@ -1,0 +1,173 @@
+import { Download, Upload, X } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
+import { useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent } from 'react';
+import { createPortal } from 'react-dom';
+import { toISODate } from '../logic/format';
+import { describeImport, exportJSON, readImport, replaceBoard, type ImportSummary } from '../logic/transfer';
+import type { BoardData } from '../logic/schema';
+import { useBoard } from '../store/board';
+import { useToasts } from '../store/toasts';
+import { useUi } from '../store/ui';
+import { dur, easeIos, easeOut } from '../styles/motion';
+import styles from './SettingsPanel.module.css';
+
+const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]):not([type="file"]), [tabindex]:not([tabindex="-1"])';
+
+/** Settings (D-37): a glass slide-over on the right. M5 brings Export and Import JSON forward from M6. */
+export function SettingsPanel() {
+  const open = useUi((s) => s.settingsOpen);
+  return createPortal(<AnimatePresence>{open && <Panel />}</AnimatePresence>, document.body);
+}
+
+type Pending = { kind: 'confirm'; data: BoardData; summary: ImportSummary; name: string } | { kind: 'error'; message: string } | null;
+
+function Panel() {
+  const ref = useRef<HTMLElement>(null);
+  const file = useRef<HTMLInputElement>(null);
+  const importButton = useRef<HTMLButtonElement>(null);
+  const [pending, setPending] = useState<Pending>(null);
+  const close = () => useUi.getState().setSettingsOpen(false);
+
+  useEffect(() => {
+    // Safari doesn't focus a clicked button, so fall back to the header's Settings button.
+    const active = document.activeElement;
+    const opener = active instanceof HTMLElement && active !== document.body ? active : document.querySelector<HTMLElement>('[data-settings-trigger]');
+    ref.current?.querySelector<HTMLElement>(FOCUSABLE)?.focus({ preventScroll: true });
+    return () => opener?.focus({ preventScroll: true });
+  }, []);
+
+  useEffect(() => {
+    if (pending?.kind === 'confirm') ref.current?.querySelector<HTMLElement>('[data-autofocus]')?.focus();
+  }, [pending]);
+
+  // Esc works wherever focus is, even after the confirm box it was in goes away.
+  useEffect(() => {
+    const onEscape = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      e.preventDefault();
+      if (pending?.kind === 'confirm') cancelImport();
+      else close();
+    };
+    document.addEventListener('keydown', onEscape);
+    return () => document.removeEventListener('keydown', onEscape);
+  });
+
+  const cancelImport = () => {
+    setPending(null);
+    importButton.current?.focus();
+  };
+
+  /** Tab cycles inside the panel. Handled by hand, since Safari skips buttons in its own tab order. */
+  const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
+    if (e.key !== 'Tab' || !ref.current) return;
+    const nodes = [...ref.current.querySelectorAll<HTMLElement>(FOCUSABLE)];
+    if (nodes.length === 0) return;
+    e.preventDefault();
+    const i = nodes.indexOf(document.activeElement as HTMLElement);
+    const next = i === -1 ? 0 : (i + (e.shiftKey ? -1 : 1) + nodes.length) % nodes.length;
+    nodes[next]?.focus();
+  };
+
+  const exportBoard = () => {
+    const board = useBoard.getState().board;
+    if (!board) return;
+    const url = URL.createObjectURL(new Blob([exportJSON(board)], { type: 'application/json' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `project-board-${toISODate(new Date())}.json`;
+    a.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 0);
+  };
+
+  const onFile = async (e: ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0];
+    e.target.value = '';
+    if (!f) return;
+    const result = readImport(await f.text());
+    setPending(result.kind === 'ok' ? { kind: 'confirm', data: result.data, summary: result.summary, name: f.name } : result);
+  };
+
+  const confirmImport = () => {
+    if (pending?.kind !== 'confirm') return;
+    const { commit, breakGroup, revert } = useBoard.getState();
+    breakGroup();
+    const step = commit((b, t) => replaceBoard(b, pending.data, t));
+    setPending(null);
+    close();
+    if (step) useToasts.getState().show('Board imported', { label: 'Undo', run: () => revert(step) });
+  };
+
+  return (
+    <>
+      <motion.div
+        className={styles.backdrop}
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1, transition: { duration: dur.base, ease: easeOut } }}
+        exit={{ opacity: 0, transition: { duration: dur.fast, ease: easeOut } }}
+        onClick={close}
+      />
+      <motion.aside
+        ref={ref}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="settings-title"
+        className={styles.panel}
+        initial={{ opacity: 0, x: 24 }}
+        animate={{ opacity: 1, x: 0, transition: { duration: dur.slow, ease: easeIos } }}
+        exit={{ opacity: 0, x: 24, transition: { duration: dur.base, ease: easeOut } }}
+        onKeyDown={onKeyDown}
+      >
+        <div className={styles.head}>
+          <h2 id="settings-title" className={styles.title}>
+            Settings
+          </h2>
+          <button type="button" className={styles.close} aria-label="Close settings" onClick={close}>
+            <X size={16} strokeWidth={1.75} aria-hidden="true" />
+          </button>
+        </div>
+
+        <section className={styles.section} aria-labelledby="settings-data">
+          <h3 id="settings-data" className={styles.heading}>
+            Data
+          </h3>
+          <p className={styles.hint}>Save a copy of the whole board, or replace it with one you saved before.</p>
+          <div className={styles.buttons}>
+            <button type="button" className={styles.button} onClick={exportBoard}>
+              <Download size={14} strokeWidth={1.75} aria-hidden="true" />
+              Export JSON
+            </button>
+            <button ref={importButton} type="button" className={styles.button} onClick={() => file.current?.click()}>
+              <Upload size={14} strokeWidth={1.75} aria-hidden="true" />
+              Import JSON…
+            </button>
+            <input ref={file} type="file" accept="application/json,.json" className="sr-only" tabIndex={-1} aria-hidden="true" onChange={onFile} />
+          </div>
+
+          {pending?.kind === 'error' && (
+            <p className={styles.error} role="alert">
+              Couldn’t import that file. {pending.message}
+            </p>
+          )}
+          {pending?.kind === 'confirm' && (
+            <div className={styles.confirm} role="group" aria-labelledby="import-title">
+              <p id="import-title" className={styles.confirmTitle}>
+                Replace your board with “{pending.name}”?
+              </p>
+              <p className={styles.confirmText}>
+                It has {describeImport(pending.summary)} Everything on the board now is replaced. You can undo this right after.
+              </p>
+              <div className={styles.confirmActions}>
+                <button type="button" className={styles.cancel} onClick={cancelImport}>
+                  Cancel
+                </button>
+                <button type="button" className={styles.danger} data-autofocus onClick={confirmImport}>
+                  Replace board
+                </button>
+              </div>
+            </div>
+          )}
+        </section>
+      </motion.aside>
+    </>
+  );
+}

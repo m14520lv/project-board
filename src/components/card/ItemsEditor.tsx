@@ -1,4 +1,3 @@
-import { addDays, format, parseISO } from 'date-fns';
 import { ChevronRight, Plus } from 'lucide-react';
 import { AnimatePresence } from 'motion/react';
 import {
@@ -29,32 +28,40 @@ import {
   newItem,
   pastedLines,
   pasteLines,
-  planPillLabel,
   rangeIds,
   rowsAsText,
-  setDone,
   setKind,
   splitItem,
   toggleCheckBullet,
-  togglePlan,
   typingGroup,
 } from '../../logic/editor';
-import { toISODate } from '../../logic/format';
 import type { Change } from '../../logic/history';
 import { sortItems } from '../../logic/items';
+import { dueChip, effectivePlan, isPrioritized, laterLabel, pillLabel } from '../../logic/plan';
+import { applyTokenEffects, clearPlan, planFor, setDue, setPriority, togglePlan } from '../../logic/schedule';
 import type { BoardData, Item, ItemKind, Project, Settings } from '../../logic/schema';
-import { nextWorkday } from '../../logic/workdays';
+import { combineEffects, findTokens, isOpenEnded, stripTokens, type Token } from '../../logic/tokens';
+import { boardRanks, usePlanContext } from '../../hooks/usePlan';
 import { caretPoint, offsetAtX, onFirstLine, onLastLine } from '../../lib/caret';
 import { isMac } from '../../lib/platform';
+import { revealAndFlash } from '../../lib/reveal';
 import { useBoard, type Caret, type CommitOptions } from '../../store/board';
 import { getLastKind, setLastKind } from '../../store/prefs';
 import { dur } from '../../styles/motion';
-import { useToasts } from '../../store/toasts';
-import { ItemRow, type PlanPill, type RowApi, type RowElements } from './ItemRow';
+import { completeItems } from '../../store/complete';
+import { useUi } from '../../store/ui';
+import { DatePicker } from '../DatePicker';
+import { PriorityMenu, RowMenu, type RowAction } from '../PriorityMenu';
+import type { ShownPlan } from '../plan/Plan';
+import { ItemRow, type PlanView, type RowApi, type RowElements } from './ItemRow';
 import { SlashMenu, slashOptions, type SlashOption } from './SlashMenu';
 import styles from './Items.module.css';
 
 const SINK_HOLD_MS = dur.sinkHold * 1000;
+/** Hover actions come back this long after the last keystroke in a row (M4). */
+const TYPING_IDLE_MS = 600;
+/** Jump-to requests already shown, so a card that mounts later (expanded, or archive opened) doesn't flash twice. */
+let jumpedSeq = 0;
 
 interface Props {
   project: Project;
@@ -65,19 +72,29 @@ interface Props {
 type Selection = { anchor: string; focus: string };
 type Slash = { itemId: string; query: string; active: number };
 type FocusTarget = { id: string; offset: number | 'end' };
-
-/** One "Completed · Undo" toast collects quick checks across the board (§5.4). */
-let completed: { toastId: number; steps: Change[][] } | null = null;
+type Overlay =
+  | { type: 'due'; itemId: string }
+  | { type: 'priority'; itemId: string; anchor: HTMLElement }
+  | { type: 'menu'; itemId: string; point: { x: number; y: number } };
+const NO_KEPT: ReadonlySet<string> = new Set();
 
 const uid = () => crypto.randomUUID();
 const isMove = (e: KeyboardEvent) => (isMac ? e.ctrlKey && e.metaKey && !e.altKey : e.ctrlKey && e.shiftKey && !e.metaKey && !e.altKey);
 const isMod = (e: KeyboardEvent) => (isMac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey);
 const isKindToggle = (e: KeyboardEvent) =>
   e.code === 'KeyL' && ((isMod(e) && e.shiftKey && !e.altKey) || (e.altKey && !e.metaKey && !e.ctrlKey && !e.shiftKey));
+const onlyAlt = (e: KeyboardEvent) => e.altKey && !e.metaKey && !e.ctrlKey && !e.shiftKey;
 const planKey = (e: KeyboardEvent): 'today' | 'tomorrow' | null => {
-  if (!e.altKey || e.metaKey || e.ctrlKey || e.shiftKey) return null;
+  if (!onlyAlt(e)) return null;
   return e.code === 'KeyT' ? 'today' : e.code === 'KeyM' ? 'tomorrow' : null;
 };
+/** ⌥1–⌥9 set a priority and ⌥0 clears it (§5.4), matched by `event.code`. */
+const priorityKey = (e: KeyboardEvent): number | null | undefined => {
+  const m = onlyAlt(e) ? /^Digit(\d)$/.exec(e.code) : null;
+  if (!m) return undefined;
+  return m[1] === '0' ? null : Number(m[1]);
+};
+const isDueKey = (e: KeyboardEvent) => onlyAlt(e) && e.code === 'KeyD';
 
 /**
  * The items list as one continuous document (§5.4, D-70): rows are separate textareas, but the caret, selection, undo,
@@ -95,15 +112,35 @@ export function ItemsEditor({ project, settings, now }: Props) {
   const [slash, setSlash] = useState<Slash | null>(null);
   const [showArchived, setShowArchived] = useState(false);
 
-  const today = toISODate(now);
-  const tomorrow = nextWorkday(now, settings);
-  const tomorrowName = tomorrow === toISODate(addDays(now, 1)) ? null : format(parseISO(tomorrow), 'EEE');
+  const ctx = usePlanContext();
   // One object per pill kind, so memoized rows with a pill skip re-rendering while another row is typed in.
-  const pills = useMemo<Record<PlanPill['plan'], PlanPill>>(
-    () => ({ today: { plan: 'today', label: 'Do today' }, tomorrow: { plan: 'tomorrow', label: tomorrowName ? `Do ${tomorrowName}` : 'Do tomorrow' } }),
-    [tomorrowName],
+  const pills = useMemo<Record<ShownPlan, PlanView>>(
+    () => ({
+      today: { plan: 'today', label: pillLabel('today', ctx) },
+      tomorrow: { plan: 'tomorrow', label: pillLabel('tomorrow', ctx) },
+      address: { plan: 'address', label: pillLabel('address', ctx) },
+    }),
+    [ctx],
   );
-  const pill = (p: PlanPill | null) => p && pills[p.plan];
+  const pillFor = useCallback(
+    (item: Item): PlanView | null => {
+      const p = effectivePlan(item, ctx).plan;
+      return p === 'none' ? null : pills[p];
+    },
+    [ctx, pills],
+  );
+  // Ranks are board-wide (§7); this card only re-renders when its own rows' numbers change.
+  const rankKey = useBoard((s) => {
+    if (!s.board) return '';
+    const all = boardRanks(s.board, ctx);
+    return project.items
+      .filter((i) => all.has(i.id))
+      .map((i) => `${i.id}:${all.get(i.id)}`)
+      .join();
+  });
+  const rankOf = useMemo(() => new Map(rankKey ? rankKey.split(',').map((kv) => [kv.split(':')[0]!, Number(kv.split(':')[1])]) : []), [rankKey]);
+  const [overlay, setOverlay] = useState<Overlay | null>(null);
+  const [kept, setKept] = useState<ReadonlyMap<string, ReadonlySet<string>>>(new Map());
 
   const listRef = useRef<HTMLUListElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -114,13 +151,17 @@ export function ItemsEditor({ project, settings, now }: Props) {
   const words = useRef(new Map<string, number>());
   const holdTimer = useRef<number | undefined>(undefined);
   /** Plan pills of rows checked during the hold: they fade in place, so the row keeps its height until it sinks. */
-  const heldPlans = useRef(new Map<string, PlanPill>());
+  const heldPlans = useRef(new Map<string, PlanView>());
+  /** The last inline-token conversion, so ⌘Z right after it can keep those tokens as typed words (M4). */
+  const lastConversion = useRef<{ step: Change[]; itemId: string; tokens: string[] } | null>(null);
+  const typingRow = useRef<HTMLElement | null>(null);
+  const typingTimer = useRef<number | undefined>(undefined);
   const verticalAt = useRef(-Infinity);
   /** Rows created here and still empty, with their creation step: leaving the editor drops them (D-71). */
   const fresh = useRef(new Map<string, Change[]>());
 
-  const latest = useRef({ project, shown, selection, slash, today, tomorrow, tomorrowName });
-  latest.current = { project, shown, selection, slash, today, tomorrow, tomorrowName };
+  const latest = useRef({ project, shown, selection, slash, ctx, kept, rankOf, pillFor });
+  latest.current = { project, shown, selection, slash, ctx, kept, rankOf, pillFor };
 
   const caret = useCallback((itemId: string, offset: number): Caret => ({ projectId: latest.current.project.id, itemId, offset }), []);
 
@@ -174,7 +215,27 @@ export function ItemsEditor({ project, settings, now }: Props) {
     focusRow(restore.caret.itemId, restore.caret.offset);
   }, [restore, project.id, focusRow]);
 
-  useEffect(() => () => window.clearTimeout(holdTimer.current), []);
+  // Jump-to from the rail (§8): open Archived if the item is there, then scroll to the row and flash it.
+  const jump = useUi((s) => s.jump);
+  useEffect(() => {
+    if (!jump || jump.projectId !== project.id || jump.seq <= jumpedSeq) return;
+    if (!showArchived && archived.some((i) => i.id === jump.itemId)) {
+      setShowArchived(true);
+      return;
+    }
+    const row = wrapRef.current?.querySelector<HTMLElement>(`[data-item-id="${CSS.escape(jump.itemId)}"]`);
+    if (!row) return;
+    jumpedSeq = jump.seq;
+    revealAndFlash(row);
+  }, [jump, project.id, archived, showArchived]);
+
+  useEffect(
+    () => () => {
+      window.clearTimeout(holdTimer.current);
+      window.clearTimeout(typingTimer.current);
+    },
+    [],
+  );
 
   const selectRows = useCallback((anchor: string, focus: string) => {
     setSlash(null);
@@ -183,10 +244,10 @@ export function ItemsEditor({ project, settings, now }: Props) {
   }, []);
 
   const startHold = useCallback((ids: string[]) => {
-    const { shown: list, today: d0, tomorrow: d1 } = latest.current;
+    const { shown: list, pillFor: pillOf } = latest.current;
     for (const id of ids) {
       const item = list.find((r) => r.id === id);
-      const plan = item && planPillLabel(item, d0, d1, latest.current.tomorrowName);
+      const plan = item && pillOf(item);
       if (plan) heldPlans.current.set(id, plan);
     }
     setHeld((h) => h ?? list.map((r) => r.id));
@@ -199,25 +260,10 @@ export function ItemsEditor({ project, settings, now }: Props) {
 
   const toggleDone = useCallback(
     (ids: string[], done: boolean) => {
-      const pid = latest.current.project.id;
       if (done) startHold(ids);
-      const step = run((b, t) => setDone(b, pid, ids, done, t));
-      if (!step || !done) return;
-      const toasts = useToasts.getState();
-      const steps = completed && toasts.toasts.some((t) => t.id === completed?.toastId) ? [...completed.steps, step] : [step];
-      const undo = {
-        label: 'Undo',
-        run: () => {
-          const { revert } = useBoard.getState();
-          for (const s of [...steps].reverse()) revert(s);
-          completed = null;
-        },
-      };
-      const message = steps.length === 1 ? 'Completed' : `${steps.length} completed`;
-      if (completed && steps.length > 1 && toasts.update(completed.toastId, message, undo)) completed.steps = steps;
-      else completed = { toastId: toasts.show(message, undo), steps };
+      completeItems(latest.current.project.id, ids, done);
     },
-    [run, startHold],
+    [startHold],
   );
 
   /** New row after `afterId` (or at the end), focused, remembered as fresh until it gets text. */
@@ -254,26 +300,85 @@ export function ItemsEditor({ project, settings, now }: Props) {
 
   const chooseSlash = useCallback(
     (item: Item, option: SlashOption) => {
-      const { project: p, today: d0, tomorrow: d1 } = latest.current;
+      const { project: p, ctx: c } = latest.current;
       setSlash(null);
       run(
         (b, t) => {
           const cleared = editText(b, p.id, item.id, '', t);
           if (option.kind) return setKind(cleared, p.id, [item.id], option.kind, t);
-          return togglePlan(cleared, p.id, [item.id], option.plan === 'today' ? d0 : d1, t);
+          if (option.plan) return planFor(cleared, p.id, [item.id], option.plan, c, t);
+          return cleared;
         },
         { caretBefore: caret(item.id, 1), caretAfter: caret(item.id, 0) },
       );
       if (option.kind) setLastKind(option.kind);
       focusRow(item.id, 0);
+      if (option.due) setOverlay({ type: 'due', itemId: item.id });
     },
     [run, caret, focusRow],
+  );
+
+  /** Tokens the user kept as plain words in a row (clicked, or ⌘Z right after they converted). */
+  const keep = useCallback((itemId: string, tokens: string[]) => {
+    setKept((m) => new Map(m).set(itemId, new Set([...(m.get(itemId) ?? []), ...tokens])));
+  }, []);
+
+  /**
+   * Inline tokens become chips (§5.4): the row loses the token text and gains the plan, priority, or due date, as its
+   * own undo step after the typing. Returns where the caret at `at` ends up.
+   */
+  const convertTokens = useCallback(
+    (itemId: string, value: string, tokens: Token[], at: number): number => {
+      const { project: p, ctx: c } = latest.current;
+      const { text, caret: to } = stripTokens(value, tokens, at);
+      const step = run((b, t) => applyTokenEffects(b, p.id, itemId, text, combineEffects(tokens), c, t), {
+        caretBefore: caret(itemId, at),
+        caretAfter: caret(itemId, to),
+      });
+      if (step) lastConversion.current = { step, itemId, tokens: tokens.map((t) => t.text.toLowerCase()) };
+      return to;
+    },
+    [run, caret],
+  );
+
+  /** Hides the row's hover actions while its text is being typed (M4). */
+  const markTyping = useCallback((itemId: string) => {
+    const row = els.current.get(itemId)?.row;
+    if (!row) return;
+    if (typingRow.current && typingRow.current !== row) delete typingRow.current.dataset.typing;
+    typingRow.current = row;
+    row.dataset.typing = '';
+    window.clearTimeout(typingTimer.current);
+    typingTimer.current = window.setTimeout(() => delete row.dataset.typing, TYPING_IDLE_MS);
+  }, []);
+
+  const stopTyping = useCallback(() => {
+    if (!typingRow.current) return;
+    delete typingRow.current.dataset.typing;
+    typingRow.current = null;
+    window.clearTimeout(typingTimer.current);
+  }, []);
+
+  const planRows = useCallback(
+    (ids: string[], plan: 'today' | 'tomorrow', at?: Caret) => {
+      const { project: p, ctx: c } = latest.current;
+      run((b, t) => togglePlan(b, p.id, ids, plan, c, t), at && { caretBefore: at, caretAfter: at });
+    },
+    [run],
+  );
+
+  const prioritize = useCallback(
+    (itemId: string, n: number | null, at?: Caret) => {
+      const { project: p, ctx: c } = latest.current;
+      run((b, t) => setPriority(b, { projectId: p.id, itemId }, n, c, t), at && { caretBefore: at, caretAfter: at });
+    },
+    [run],
   );
 
   // Selection-mode actions run on every selected row (D-70).
   const onListKey = useCallback(
     (e: KeyboardEvent<HTMLUListElement>) => {
-      const { selection: sel, shown: list, project: p, today: d0, tomorrow: d1 } = latest.current;
+      const { selection: sel, shown: list, project: p } = latest.current;
       if (e.target !== listRef.current || !sel || e.nativeEvent.isComposing) return;
       const ids = rangeIds(list, sel.anchor, sel.focus);
       const focusIdx = list.findIndex((r) => r.id === sel.focus);
@@ -307,7 +412,7 @@ export function ItemsEditor({ project, settings, now }: Props) {
         removeSelected(ids);
       } else if (plan) {
         e.preventDefault();
-        run((b, t) => togglePlan(b, p.id, ids, plan === 'today' ? d0 : d1, t), at && { caretBefore: at, caretAfter: at });
+        planRows(ids, plan, at);
       } else if (isMod(e) && e.code === 'KeyA') {
         e.preventDefault();
         const first = list[0];
@@ -315,7 +420,7 @@ export function ItemsEditor({ project, settings, now }: Props) {
         if (first && last) setSelection({ anchor: first.id, focus: last.id });
       }
     },
-    [run, caret, focusRow, kindChanged],
+    [run, caret, focusRow, kindChanged, planRows],
   );
 
   /** Deletes rows (one undo step) and puts the caret at the end of the row before them, or the start of the one after. */
@@ -380,6 +485,37 @@ export function ItemsEditor({ project, settings, now }: Props) {
 
       onToggle: (item) => toggleDone([item.id], !item.done),
 
+      onPlan: (item, plan) => planRows([item.id], plan),
+
+      onPill: (item) => {
+        const { project: p, ctx: c } = latest.current;
+        run((b, t) => clearPlan(b, p.id, [item.id], c, t));
+      },
+
+      onDue: (item) => {
+        setSlash(null);
+        setOverlay({ type: 'due', itemId: item.id });
+      },
+
+      onBadge: (item, anchor) => setOverlay({ type: 'priority', itemId: item.id, anchor }),
+
+      onContextMenu: (e, item) => {
+        if (item.done) return;
+        e.preventDefault();
+        setSlash(null);
+        setOverlay({ type: 'menu', itemId: item.id, point: { x: e.clientX, y: e.clientY } });
+      },
+
+      // §5.4: clicking a highlighted token before it converts keeps it as plain words.
+      onTextClick: (e, item) => {
+        const ta = e.currentTarget;
+        if (ta.selectionStart !== ta.selectionEnd || !/[!@]/.test(item.text)) return;
+        const { ctx: c, kept: k } = latest.current;
+        const at = ta.selectionStart;
+        const hit = findTokens(item.text, c, k.get(item.id)).find((t) => at > t.start && at < t.end);
+        if (hit) keep(item.id, [hit.text.toLowerCase()]);
+      },
+
       onKind: (item, kind) => kindChanged([item.id], (b, pid, t) => setKind(b, pid, [item.id], kind, t)),
 
       onPaste: (e, item) => {
@@ -407,6 +543,7 @@ export function ItemsEditor({ project, settings, now }: Props) {
         const after = ta.selectionStart;
         goalX.current = null;
         if (value !== '') fresh.current.delete(item.id);
+        markTyping(item.id);
 
         if (!native.isComposing) {
           const md = native.data === ' ' ? markdownKind(value) : null;
@@ -437,12 +574,19 @@ export function ItemsEditor({ project, settings, now }: Props) {
           caretBefore: caret(item.id, before),
           caretAfter: caret(item.id, after),
         });
+
+        // A space right after a complete token turns it into a chip (§5.4). "@may" waits, since "@may 12" may follow.
+        if (!native.isComposing && native.data === ' ' && /[!@]/.test(value)) {
+          const { ctx: c, kept: k } = latest.current;
+          const token = findTokens(value, c, k.get(item.id)).find((t) => t.end === after - 1 && !isOpenEnded(t));
+          if (token) focusRow(item.id, convertTokens(item.id, value, [token], after));
+        }
       },
 
       onKeyDown: (e, item) => {
         if (e.nativeEvent.isComposing || e.keyCode === 229) return;
         const ta = e.currentTarget;
-        const { shown: list, project: p, slash: menu, today: d0, tomorrow: d1 } = latest.current;
+        const { shown: list, project: p, slash: menu, ctx: c, kept: k } = latest.current;
         const start = ta.selectionStart;
         const end = ta.selectionEnd;
         const collapsed = start === end;
@@ -480,8 +624,14 @@ export function ItemsEditor({ project, settings, now }: Props) {
 
         if (isMod(e) && !e.altKey && e.code === 'KeyZ') {
           e.preventDefault();
-          const { undo, redo, breakGroup } = useBoard.getState();
+          const { undo, redo, breakGroup, past } = useBoard.getState();
           breakGroup();
+          // ⌘Z right after tokens converted turns the chips back into the typed words, which then stay plain.
+          const conv = lastConversion.current;
+          if (!e.shiftKey && conv && past.at(-1) === conv.step) {
+            keep(conv.itemId, conv.tokens);
+            lastConversion.current = null;
+          }
           if (e.shiftKey) redo();
           else undo();
           return;
@@ -489,13 +639,27 @@ export function ItemsEditor({ project, settings, now }: Props) {
 
         if (e.key === 'Enter' && plain) {
           e.preventDefault();
-          if (enterAction(item) === 'exit-list') {
+          // Committing the row turns its remaining tokens into chips first (§5.4).
+          const tokens = /[!@]/.test(ta.value) ? findTokens(ta.value, c, k.get(item.id)) : [];
+          let from = start;
+          let to = end;
+          let row: Pick<Item, 'kind' | 'text'> = item;
+          if (tokens.length > 0) {
+            to = stripTokens(ta.value, tokens, end).caret;
+            from = convertTokens(item.id, ta.value, tokens, start);
+            row = { kind: item.kind, text: stripTokens(ta.value, tokens, 0).text };
+            if (row.text === '') {
+              focusRow(item.id, 0);
+              return;
+            }
+          }
+          if (enterAction(row) === 'exit-list') {
             run((b, t) => setKind(b, p.id, [item.id], 'text', t), { caretBefore: here, caretAfter: here });
             return;
           }
           const id = uid();
-          const step = run((b, t) => splitItem(b, p.id, item.id, start, end, id, t), { caretBefore: here, caretAfter: caret(id, 0) });
-          if (step && item.text.slice(end) === '') fresh.current.set(id, step);
+          const step = run((b, t) => splitItem(b, p.id, item.id, from, to, id, t), { caretBefore: caret(item.id, from), caretAfter: caret(id, 0) });
+          if (step && row.text.slice(to) === '') fresh.current.set(id, step);
           focusRow(id, 0);
           return;
         }
@@ -548,7 +712,21 @@ export function ItemsEditor({ project, settings, now }: Props) {
         const plan = planKey(e);
         if (plan) {
           e.preventDefault();
-          run((b, t) => togglePlan(b, p.id, [item.id], plan === 'today' ? d0 : d1, t), { caretBefore: here, caretAfter: here });
+          planRows([item.id], plan, here);
+          return;
+        }
+
+        if (isDueKey(e)) {
+          e.preventDefault();
+          setSlash(null);
+          setOverlay({ type: 'due', itemId: item.id });
+          return;
+        }
+
+        const n = priorityKey(e);
+        if (n !== undefined) {
+          e.preventDefault();
+          prioritize(item.id, n, here);
           return;
         }
 
@@ -630,11 +808,41 @@ export function ItemsEditor({ project, settings, now }: Props) {
     appendRow();
   };
 
+  const overlayItem = overlay ? shown.find((r) => r.id === overlay.itemId) : undefined;
+  const closeOverlay = useCallback(() => {
+    setOverlay((o) => {
+      if (o) queueMicrotask(() => focusRow(o.itemId, lastCaret.current.get(o.itemId) ?? 'end'));
+      return null;
+    });
+  }, [focusRow]);
+  const pickDue = (due: string | null) => {
+    if (!overlay) return;
+    const { itemId } = overlay;
+    run((b, t) => setDue(b, project.id, [itemId], due, ctx, t));
+    closeOverlay();
+  };
+  const pickPriority = (n: number | null) => {
+    if (overlay) prioritize(overlay.itemId, n);
+    closeOverlay();
+  };
+  const menuAction = (action: RowAction) => {
+    if (!overlay || !overlayItem) return;
+    if (action === 'due') return setOverlay({ type: 'due', itemId: overlay.itemId });
+    if (action === 'delete') {
+      setOverlay(null);
+      removeSelected([overlay.itemId]);
+      return;
+    }
+    planRows([overlay.itemId], action);
+    closeOverlay();
+  };
+  const menuPlan = overlayItem ? effectivePlan(overlayItem, ctx).plan : 'none';
+
   const slashItem = slash ? shown.find((r) => r.id === slash.itemId) : undefined;
   const slashAnchor = slash ? els.current.get(slash.itemId)?.textarea : undefined;
 
   return (
-    <div ref={wrapRef} className={styles.editor} onMouseDown={onWrapMouseDown} onBlurCapture={onBlurCapture}>
+    <div ref={wrapRef} className={styles.editor} onMouseDown={onWrapMouseDown} onMouseMove={stopTyping} onBlurCapture={onBlurCapture}>
       <ul
         ref={listRef}
         className={styles.rows}
@@ -645,16 +853,28 @@ export function ItemsEditor({ project, settings, now }: Props) {
         onCut={(e) => onCopy(e, true)}
       >
         <AnimatePresence initial={false} mode="popLayout">
-          {shown.map((item) => (
-            <ItemRow
-              key={item.id}
-              item={item}
-              api={api}
-              selected={selected.has(item.id)}
-              plan={pill(planPillLabel(item, today, tomorrow, tomorrowName)) ?? (held && heldPlans.current.get(item.id)) ?? null}
-              layoutKey={layoutKey}
-            />
-          ))}
+          {shown.map((item) => {
+            const info = effectivePlan(item, ctx);
+            const due = item.due === null ? null : dueChip(item.due, ctx);
+            return (
+              <ItemRow
+                key={item.id}
+                item={item}
+                api={api}
+                selected={selected.has(item.id)}
+                plan={(info.plan === 'none' ? null : pills[info.plan]) ?? (held && heldPlans.current.get(item.id)) ?? null}
+                later={info.later && laterLabel(info.later, ctx)}
+                dueTone={due?.tone ?? null}
+                dueLabel={due?.label ?? null}
+                rank={rankOf.get(item.id) ?? null}
+                prioritized={isPrioritized(info.plan)}
+                tomorrowLabel={pills.tomorrow.label}
+                ctx={ctx}
+                kept={kept.get(item.id) ?? NO_KEPT}
+                layoutKey={layoutKey}
+              />
+            );
+          })}
         </AnimatePresence>
       </ul>
       <span className="sr-only" aria-live="polite">
@@ -700,6 +920,31 @@ export function ItemsEditor({ project, settings, now }: Props) {
           )}
         </div>
       )}
+      <DatePicker
+        anchor={overlay?.type === 'due' ? (els.current.get(overlay.itemId)?.row ?? null) : null}
+        open={overlay?.type === 'due' && !!overlayItem}
+        value={overlayItem?.due ?? null}
+        ctx={ctx}
+        onPick={pickDue}
+        onClose={closeOverlay}
+      />
+      <PriorityMenu
+        anchor={overlay?.type === 'priority' ? overlay.anchor : null}
+        open={overlay?.type === 'priority' && !!overlayItem}
+        rank={overlayItem ? (rankOf.get(overlayItem.id) ?? null) : null}
+        onPick={pickPriority}
+        onClose={closeOverlay}
+      />
+      <RowMenu
+        anchor={overlay?.type === 'menu' ? (els.current.get(overlay.itemId)?.textarea ?? null) : null}
+        point={overlay?.type === 'menu' ? overlay.point : null}
+        open={overlay?.type === 'menu' && !!overlayItem}
+        plan={menuPlan === 'today' || menuPlan === 'tomorrow' ? menuPlan : 'other'}
+        rank={overlayItem ? (rankOf.get(overlayItem.id) ?? null) : null}
+        onAction={menuAction}
+        onPriority={pickPriority}
+        onClose={closeOverlay}
+      />
       {slash && slashItem && slashAnchor && (
         <SlashMenu
           anchor={slashAnchor}

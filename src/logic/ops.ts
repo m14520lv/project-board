@@ -51,6 +51,11 @@ export function setProjectColor(board: BoardData, id: string, color: PastelKey |
   return mapProject(board, id, (p) => (p.color === color ? p : { ...p, color, updatedAt: now }));
 }
 
+/** Collapsing is a view change, not a content edit, so lastTouchedAt stays (§5.2, §5.6). */
+export function setCollapsed(board: BoardData, id: string, collapsed: boolean, now: string): BoardData {
+  return mapProject(board, id, (p) => (p.collapsed === collapsed ? p : { ...p, collapsed, updatedAt: now }));
+}
+
 /** Status text is one line: inner whitespace collapses and the ends are trimmed. */
 export const cleanStatusText = (text: string) => text.trim().replace(/\s+/g, ' ');
 

@@ -164,8 +164,11 @@ test.describe('items editor (M3)', () => {
     await expect.poll(() => values(c)).toEqual(['Upload the conference receipts', '']);
     expect(await active(page)).toMatchObject({ value: '' });
 
+    // The hover actions own the row's far right edge (§5.4); the faded strip just before them still puts the caret at the end.
+    await rows(c).nth(0).hover();
     const row = (await rows(c).nth(0).boundingBox())!;
-    await page.mouse.click(row.x + row.width - 4, row.y + row.height / 2);
+    const actions = (await rows(c).nth(0).locator('[data-action]').first().boundingBox())!;
+    await page.mouse.click(actions.x - 6, row.y + row.height / 2);
     expect(await active(page)).toMatchObject({ value: 'Upload the conference receipts', start: 30 });
     // The empty row was never typed in, so leaving the editor drops it, and undo doesn't bring it back (D-71).
     await page.getByRole('heading', { name: 'Projects' }).click();
@@ -197,10 +200,10 @@ test.describe('items editor (M3)', () => {
     await expect.poll(() => kinds(c)).toEqual(['check', 'check', 'check', 'bullet', 'bullet', 'bullet', 'check', 'check']);
 
     await page.keyboard.press('Alt+KeyT');
-    await expect(rows(c).nth(3).getByText('Do today')).toBeVisible();
-    await expect(rows(c).nth(4).getByText('Do today')).toBeVisible();
+    await expect(rows(c).nth(3).getByText('Do today', { exact: true })).toBeVisible();
+    await expect(rows(c).nth(4).getByText('Do today', { exact: true })).toBeVisible();
     await page.keyboard.press('Alt+KeyM');
-    await expect(rows(c).nth(4).getByText('Do tomorrow')).toBeVisible();
+    await expect(rows(c).nth(4).getByText('Do tomorrow', { exact: true })).toBeVisible();
 
     await page.keyboard.press(MOVE_UP);
     await expect.poll(() => values(c)).toEqual([
@@ -464,7 +467,8 @@ test.describe('items editor (M3)', () => {
     await page.keyboard.press('Enter');
     await page.keyboard.type('/');
     const menu = page.getByRole('listbox');
-    await expect(menu.getByRole('option')).toHaveCount(5);
+    await expect(menu.getByRole('option')).toHaveCount(6);
+    await expect(menu.getByRole('option', { name: /Due date/ })).toBeVisible();
     await expect(field(c, 1)).toBeFocused();
     await expectNoSeriousA11yViolations(page);
     await page.keyboard.type('bu');
@@ -478,7 +482,7 @@ test.describe('items editor (M3)', () => {
     await page.keyboard.press('Enter');
     await page.keyboard.type('/today');
     await page.keyboard.press('Enter');
-    await expect(rows(c).nth(2).getByText('Do today')).toBeVisible();
+    await expect(rows(c).nth(2).getByText('Do today', { exact: true })).toBeVisible();
     await expect(field(c, 2)).toHaveAccessibleName('Checklist item');
 
     await page.keyboard.type('/');

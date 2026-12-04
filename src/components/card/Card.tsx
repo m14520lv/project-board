@@ -1,10 +1,14 @@
 import { AlertTriangle, Clock } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
-import { memo, type CSSProperties } from 'react';
+import { memo, useEffect, type CSSProperties } from 'react';
+import { usePlanContext } from '../../hooks/usePlan';
 import { formatLastEdited, formatTimestamp } from '../../logic/format';
 import { projectSummary } from '../../logic/items';
+import { setCollapsed } from '../../logic/ops';
 import type { Project, Settings } from '../../logic/schema';
 import { projectStale, type Warning } from '../../logic/stale';
+import { useBoard } from '../../store/board';
+import { useUi } from '../../store/ui';
 import { dur, easeOut, springPop } from '../../styles/motion';
 import { Tooltip } from '../Tooltip';
 import { CardMenu } from './CardMenu';
@@ -22,6 +26,16 @@ interface CardProps {
 /** A project card (§5). Memoized: typing in one card never re-renders the others. */
 export const Card = memo(function Card({ project, settings, now }: CardProps) {
   const stale = projectStale(project, now, settings);
+  const ctx = usePlanContext();
+
+  // Jump-to into a collapsed card expands it first (§8). That's a view change, so it stays out of undo.
+  const jumpHere = useUi((s) => s.jump?.projectId === project.id && s.jump.seq);
+  useEffect(() => {
+    if (!jumpHere || !project.collapsed) return;
+    const { commit, forgetStep } = useBoard.getState();
+    const step = commit((b, t) => setCollapsed(b, project.id, false, t));
+    if (step) forgetStep(step);
+  }, [jumpHere, project.collapsed, project.id]);
   const bar = settings.showColorBars && project.color ? ({ '--bar': `var(--pastel-${project.color})` } as CSSProperties) : undefined;
 
   return (
@@ -42,7 +56,7 @@ export const Card = memo(function Card({ project, settings, now }: CardProps) {
       <StatusRow project={project} settings={settings} now={now} />
 
       {project.collapsed ? (
-        <p className={styles.summary}>{projectSummary(project)}</p>
+        <p className={styles.summary}>{projectSummary(project, ctx)}</p>
       ) : (
         <ItemsEditor project={project} settings={settings} now={now} />
       )}

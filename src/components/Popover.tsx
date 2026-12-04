@@ -16,6 +16,8 @@ interface PopoverProps {
   label: string;
   role?: 'menu' | 'dialog';
   align?: 'start' | 'end';
+  /** Opens at a pointer position (context menus) instead of under the anchor. The anchor still gets focus back. */
+  point?: { x: number; y: number } | null;
   className?: string;
   children: ReactNode;
 }
@@ -27,25 +29,27 @@ export function Popover(props: PopoverProps) {
 
 type Placement = { left: number; top: number; origin: string };
 
-function Panel({ anchor, onClose, label, role = 'dialog', align = 'start', className, children }: PopoverProps & { anchor: HTMLElement }) {
+function Panel({ anchor, onClose, label, role = 'dialog', align = 'start', point, className, children }: PopoverProps & { anchor: HTMLElement }) {
   const ref = useRef<HTMLDivElement>(null);
   const [place, setPlace] = useState<Placement | null>(null);
 
   const measure = useCallback(() => {
     const el = ref.current;
     if (!el) return;
-    const a = anchor.getBoundingClientRect();
+    const a = point ? new DOMRect(point.x, point.y, 0, 0) : anchor.getBoundingClientRect();
     const w = el.offsetWidth;
     const h = el.offsetHeight;
     const vw = document.documentElement.clientWidth;
     const vh = document.documentElement.clientHeight;
     const below = a.bottom + OFFSET_PX;
-    const flip = below + h > vh - EDGE_PX && a.top - OFFSET_PX - h >= EDGE_PX;
+    const roomBelow = vh - EDGE_PX - below;
+    const roomAbove = a.top - OFFSET_PX - EDGE_PX;
+    const flip = h > roomBelow && (h <= roomAbove || roomAbove > roomBelow);
     const top = flip ? a.top - OFFSET_PX - h : below;
     const wanted = align === 'end' ? a.right - w : a.left;
     const left = Math.min(Math.max(wanted, EDGE_PX), vw - EDGE_PX - w);
     setPlace({ left, top, origin: `${align === 'end' ? 'right' : 'left'} ${flip ? 'bottom' : 'top'}` });
-  }, [anchor, align]);
+  }, [anchor, align, point]);
 
   useLayoutEffect(measure, [measure]);
 

@@ -57,7 +57,7 @@ function editItems(
 }
 
 /** Maps the listed live items; returning the same object leaves an item untouched. */
-function mapSome(board: BoardData, projectId: string, ids: readonly string[], now: string, touch: boolean, fn: (it: Item) => Item) {
+export function mapSome(board: BoardData, projectId: string, ids: readonly string[], now: string, touch: boolean, fn: (it: Item) => Item) {
   const wanted = new Set(ids);
   return editItems(board, projectId, now, touch, (items) =>
     items.map((it) => {
@@ -118,7 +118,7 @@ export function findItem(board: BoardData, projectId: string, id: string): Item 
 }
 
 /** Only check rows can be done, planned, due, or prioritized (§3), so leaving `check` clears those fields. */
-function withKind(it: Item, kind: ItemKind): Item {
+export function withKind(it: Item, kind: ItemKind): Item {
   if (it.kind === kind) return it;
   if (kind === 'check') return { ...it, kind };
   return { ...it, kind, done: false, doneAt: null, due: null, plannedFor: null, priority: null };
@@ -188,20 +188,6 @@ export function setDone(board: BoardData, projectId: string, ids: readonly strin
   });
 }
 
-/**
- * ⌥T / ⌥M: plans open rows for `date`, or clears the plan when every one of them already has it. Planning a bullet or a
- * text row turns it into a check (§3).
- */
-export function togglePlan(board: BoardData, projectId: string, ids: readonly string[], date: string, now: string): BoardData {
-  const rows = ids.map((id) => findItem(board, projectId, id)).filter((i): i is Item => i !== undefined && !i.done);
-  if (rows.length === 0) return board;
-  const clear = rows.every((r) => r.plannedFor === date);
-  const open = rows.map((r) => r.id);
-  return mapSome(board, projectId, open, now, true, (it) =>
-    clear ? { ...it, plannedFor: null } : it.plannedFor === date && it.kind === 'check' ? it : { ...withKind(it, 'check'), plannedFor: date },
-  );
-}
-
 /** Pasted text as lines. One trailing line break, as most copies end with, doesn't make an extra row. */
 export function pastedLines(text: string): string[] {
   return text.replace(/\r\n?/g, '\n').replace(/\n$/, '').split('\n');
@@ -267,22 +253,6 @@ export function holdOrder<T extends { id: string }>(rows: readonly T[], held: re
     placed.add(r.id);
   });
   return out;
-}
-
-/**
- * Manual plan pill text (§6, D-14). M4 replaces this with `effectivePlan` (due dates and ADDRESS); until then a plan
- * that isn't today or the next workday shows nothing.
- */
-export function planPillLabel(
-  item: Pick<Item, 'plannedFor' | 'done'>,
-  today: string,
-  nextWorkday: string,
-  nextWorkdayName: string | null,
-): { plan: 'today' | 'tomorrow'; label: string } | null {
-  if (item.done || item.plannedFor === null) return null;
-  if (item.plannedFor === today) return { plan: 'today', label: 'Do today' };
-  if (item.plannedFor === nextWorkday) return { plan: 'tomorrow', label: nextWorkdayName ? `Do ${nextWorkdayName}` : 'Do tomorrow' };
-  return null;
 }
 
 /** Contiguous ids between two rows of `rows`, inclusive, in reading order. */

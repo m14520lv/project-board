@@ -16,14 +16,12 @@ import {
   newItem,
   pasteLines,
   pastedLines,
-  planPillLabel,
   rangeIds,
   rowsAsText,
   setDone,
   setKind,
   splitItem,
   toggleCheckBullet,
-  togglePlan,
   typingGroup,
 } from './editor';
 import type { BoardData, Item } from './schema';
@@ -188,36 +186,6 @@ describe('done and plan', () => {
     expect(get(done, 't')).toBe(get(b, 't'));
     expect(get(setDone(done, 'p1', ['a'], false, T1), 'a')).toMatchObject({ done: false, doneAt: null, order: 4 });
     expect(setDone(b, 'p1', ['a'], false, T1)).toBe(b);
-  });
-
-  it('plans rows, converting non-checks, and clears when all already have the plan', () => {
-    const day = '2026-12-02';
-    const b = board([makeItem({ id: 'a' }), makeItem({ id: 'b', kind: 'bullet' }), makeItem({ id: 'd', done: true, doneAt: T0 })]);
-    const planned = togglePlan(b, 'p1', ['a', 'b', 'd', 'nope'], day, T1);
-    expect(items(planned).map((i) => [i.kind, i.plannedFor])).toEqual([
-      ['check', day],
-      ['check', day],
-      ['check', null],
-    ]);
-    expect(items(togglePlan(planned, 'p1', ['a', 'b'], day, T1)).map((i) => i.plannedFor)).toEqual([null, null, null]);
-    const mixed = togglePlan(planned, 'p1', ['a'], '2026-12-03', T1);
-    expect(get(mixed, 'a').plannedFor).toBe('2026-12-03');
-    const half = board([makeItem({ id: 'a', plannedFor: day }), makeItem({ id: 'b' })]);
-    const both = togglePlan(half, 'p1', ['a', 'b'], day, T1);
-    expect(get(both, 'a')).toBe(get(half, 'a'));
-    expect(get(both, 'b').plannedFor).toBe(day);
-    expect(togglePlan(b, 'p1', ['d'], day, T1)).toBe(b);
-  });
-
-  it('labels the manual plan pill', () => {
-    const today = '2026-12-02';
-    const next = '2026-12-03';
-    expect(planPillLabel({ plannedFor: today, done: false }, today, next, null)).toEqual({ plan: 'today', label: 'Do today' });
-    expect(planPillLabel({ plannedFor: next, done: false }, today, next, null)).toEqual({ plan: 'tomorrow', label: 'Do tomorrow' });
-    expect(planPillLabel({ plannedFor: next, done: false }, today, next, 'Mon')).toEqual({ plan: 'tomorrow', label: 'Do Mon' });
-    expect(planPillLabel({ plannedFor: '2026-12-10', done: false }, today, next, null)).toBeNull();
-    expect(planPillLabel({ plannedFor: today, done: true }, today, next, null)).toBeNull();
-    expect(planPillLabel({ plannedFor: null, done: false }, today, next, null)).toBeNull();
   });
 });
 

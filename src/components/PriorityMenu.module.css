@@ -1,0 +1,58 @@
+.numbers {
+  display: grid;
+  grid-template-columns: repeat(9, 22px);
+  gap: 2px;
+  margin-bottom: var(--space-1);
+}
+
+.number {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-round);
+  background-color: transparent;
+  color: var(--text-2);
+  font: var(--font-meta);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+
+.number:hover,
+.number:focus-visible {
+  background-color: var(--hover);
+  color: var(--text);
+}
+
+.number:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: -1px;
+}
+
+.number[aria-checked='true'] {
+  background-color: var(--badge-hi-bg);
+  color: var(--badge-hi-text);
+  font-weight: var(--fw-semibold);
+}
+
+.hint {
+  margin-left: auto;
+  color: var(--text-3);
+  font: var(--font-meta);
+}
+
+@media (max-width: 899px) {
+  .numbers {
+    grid-template-columns: repeat(5, var(--touch-min));
+  }
+
+  .number {
+    width: var(--touch-min);
+    height: var(--touch-min);
+  }
+}

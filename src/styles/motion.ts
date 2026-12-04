@@ -10,6 +10,8 @@ export const dur = {
   slow: 0.36,
   popoverIn: 0.18,
   pillOut: 0.16,
+  /** §7: priority numbers crossfade as they change. */
+  badge: 0.15,
   toast: 0.24,
   cardOut: 0.24,
   collapse: 0.26,

@@ -49,7 +49,7 @@ function HeaderView({ onNewProject, onOpenSearch, onOpenSettings }: HeaderProps)
         </Tooltip>
         <SyncDot onOpenSettings={onOpenSettings} />
         <Tooltip content="Settings">
-          <button type="button" className={styles.iconButton} onClick={onOpenSettings} aria-label="Settings">
+          <button type="button" className={styles.iconButton} onClick={onOpenSettings} aria-label="Settings" data-settings-trigger="">
             <Settings size={16} strokeWidth={1.75} aria-hidden="true" />
           </button>
         </Tooltip>

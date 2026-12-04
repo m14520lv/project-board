@@ -97,3 +97,247 @@
     display: none;
   }
 }
+
+/* §8 sections. Rows are separate from the glass header, which stays put while they scroll. */
+.sections {
+  padding: 0 var(--space-3) var(--space-8);
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.label {
+  padding: var(--space-3) var(--space-2) var(--space-1);
+  color: var(--text-3);
+  font: var(--font-pill);
+  letter-spacing: var(--tracking-pill);
+  text-transform: uppercase;
+}
+
+/* §8: the Address label is red, 11 px uppercase (the same red as the pill, as text). */
+.label[data-tone='address'] {
+  color: var(--due-overdue-text);
+}
+
+/* §8: Tomorrow is quieter, with a smaller 12 px label. */
+.label[data-tone='tomorrow'] {
+  padding-top: var(--space-4);
+  font: var(--font-meta);
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* The hairline between numbered and unnumbered Today items. It stays a clear line in a long, scrolling list. */
+.divider {
+  height: 9px;
+  margin: 0 var(--space-2);
+  background: linear-gradient(var(--check-ring), var(--check-ring)) center / 100% 1px no-repeat;
+  opacity: 0.5;
+}
+
+.label[data-hidden],
+.divider[data-hidden] {
+  height: 0;
+  padding: 0;
+  overflow: hidden;
+  opacity: 0;
+}
+
+/* While dragging, an empty zone keeps a target to drop into. */
+.sections[data-dragging] .label[data-tone='tomorrow'] {
+  min-height: 36px;
+}
+
+.item {
+  position: relative;
+}
+
+/* Each row's li has its own stacking context (Motion layout transforms), so the lift has to raise the li. */
+.item:has(> [data-dragging]) {
+  z-index: 2;
+}
+
+.row {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: 6px var(--space-2);
+  border-radius: var(--r-button);
+  cursor: pointer;
+  touch-action: manipulation;
+  outline: none;
+  --address-bar-inset: 0px;
+}
+
+.row::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-radius: inherit;
+  background-color: var(--surface);
+  box-shadow: var(--shadow-popover);
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+
+/* Hover lifts the row to the card surface rather than darkening it, which keeps the 11 px project tag readable. */
+@media (hover: hover) {
+  .row:hover {
+    background-color: var(--surface);
+  }
+}
+
+.row:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: -2px;
+}
+
+/* §8: a dragged row lifts (scale 1.02 inline, plus a shadow that fades in on its own layer). */
+.row[data-dragging] {
+  z-index: 2;
+  background-color: transparent;
+  cursor: grabbing;
+}
+
+.row[data-dragging]::before {
+  opacity: 1;
+}
+
+.row[data-plan='tomorrow'] .text {
+  color: var(--text-2);
+}
+
+.badgeSlot {
+  display: flex;
+  flex: none;
+  justify-content: center;
+  width: 16px;
+}
+
+.body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+/* §8: 13.5 px text, wrapping to at most 2 lines. */
+.text {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--text);
+  font: var(--font-status);
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.tag {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--text-3);
+  font: 400 11px/1.35 var(--font-family);
+}
+
+/* §8 project dot: 6 px in the project color; a ring when the project has none (D-23). */
+.dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: var(--r-round);
+  box-shadow: inset 0 0 0 1px var(--text-4);
+}
+
+.tag[data-color] .dot {
+  background-color: color-mix(in srgb, var(--dot) calc(var(--pastel-opacity) * 100%), transparent);
+  box-shadow: none;
+}
+
+.project {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* §8 "Done today · N": collapsed by default and muted. */
+.done {
+  margin-top: var(--space-3);
+  padding: 0 var(--space-2);
+}
+
+.doneToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1) 0;
+  border: 0;
+  background: none;
+  color: var(--text-3);
+  font: var(--font-meta);
+  cursor: pointer;
+}
+
+.doneToggle > svg {
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+
+.doneToggle[aria-expanded='true'] > svg {
+  transform: rotate(90deg);
+}
+
+.doneList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: var(--space-1) 0 0;
+  padding: 0 0 0 var(--space-6);
+  list-style: none;
+}
+
+.doneRow {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: 2px 0;
+}
+
+.doneText {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-button);
+  background: none;
+  text-align: left;
+  cursor: pointer;
+  color: var(--text-3);
+  font: var(--font-status);
+  overflow-wrap: anywhere;
+  text-decoration: line-through var(--text-4);
+}
+
+.doneText:hover {
+  color: var(--text-2);
+}
+
+.doneText:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .doneToggle > svg {
+    transition: none;
+  }
+}

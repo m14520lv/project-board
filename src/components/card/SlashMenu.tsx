@@ -11,15 +11,17 @@ export interface SlashOption {
   hint: string;
   kind?: ItemKind;
   plan?: 'today' | 'tomorrow';
+  due?: true;
 }
 
-/** §5.4 slash menu. "Due date…" joins with the date picker in M4 (D-70). */
+/** §5.4 slash menu. */
 const OPTIONS: SlashOption[] = [
   { id: 'check', label: 'Checklist', hint: '[ ]', kind: 'check' },
   { id: 'bullet', label: 'Bullet', hint: '-', kind: 'bullet' },
   { id: 'text', label: 'Text', hint: '', kind: 'text' },
   { id: 'today', label: 'Do today', hint: '⌥T', plan: 'today' },
   { id: 'tomorrow', label: 'Do tomorrow', hint: '⌥M', plan: 'tomorrow' },
+  { id: 'due', label: 'Due date…', hint: '⌥D', due: true },
 ];
 
 /** Options whose label has a word starting with the query, e.g. "to" finds "Do today" and "Do tomorrow". */

@@ -75,7 +75,8 @@ const states = {
     await page.keyboard.press('Enter');
     await page.waitForTimeout(120);
     return true;
-  },  'status-focus': async (page, vp) => {
+  },
+  'status-focus': async (page, vp) => {
     if (vp.width < 900) return false;
     await page.keyboard.press('Shift');
     await page.getByRole('button', { name: 'Archive status for Vendor contract renewal' }).focus();
@@ -87,6 +88,52 @@ const states = {
   'status-fix': async (page) => {
     await page.getByRole('button', { name: 'Waiting on legal review before we can sign.' }).click();
     await page.waitForTimeout(200);
+    return true;
+  },
+  'row-hover': async (page, vp) => {
+    if (vp.width < 900) return false;
+    await page.locator('li[data-item-id]').filter({ hasText: 'Compare the two renewal quotes' }).hover();
+    await page.waitForTimeout(400);
+    return true;
+  },
+  'date-picker': async (page) => {
+    await page.locator('li[data-item-id]').filter({ hasText: 'Draft the launch-day checklist' }).locator('textarea').focus();
+    await page.keyboard.press('Alt+KeyD');
+    await page.keyboard.type('fri next');
+    await page.waitForTimeout(400);
+    return true;
+  },
+  'priority-menu': async (page) => {
+    await page.locator('li[data-item-id]').filter({ hasText: 'Finalize pricing page copy' }).getByRole('button', { name: 'Priority 1' }).click();
+    await page.waitForTimeout(400);
+    return true;
+  },
+  tokens: async (page) => {
+    const ta = page.locator('li[data-item-id]').filter({ hasText: 'Upload the conference receipts' }).locator('textarea');
+    await ta.focus();
+    await ta.evaluate((el) => el.setSelectionRange(el.value.length, el.value.length));
+    await page.keyboard.type(' by @friday !2');
+    await page.waitForTimeout(200);
+    return true;
+  },
+  'rail-drag': async (page, vp) => {
+    if (vp.width < 900) return false;
+    await page.locator('aside [data-item-id]').filter({ hasText: 'Fix the crash on cold start' }).focus();
+    await page.keyboard.press('Space');
+    await page.waitForTimeout(100);
+    await page.keyboard.press('ArrowUp');
+    await page.waitForTimeout(400);
+    return true;
+  },
+  'rail-done': async (page, vp) => {
+    if (vp.width < 900) return false;
+    await page.getByRole('button', { name: /Done today/ }).click();
+    await page.waitForTimeout(300);
+    return true;
+  },
+  settings: async (page) => {
+    await page.getByRole('banner').getByRole('button', { name: 'Settings', exact: true }).click();
+    await page.waitForTimeout(500);
     return true;
   },
   'mobile-today': async (page, vp) => {

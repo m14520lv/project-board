@@ -61,6 +61,30 @@
   border-bottom-right-radius: 0;
 }
 
+/* §8 jump-to: the row flashes a soft butter background that fades out over 700 ms (paint-only, D-02). */
+.row::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: calc(var(--row-gap) / -2) calc(-1 * var(--space-2));
+  border-radius: var(--r-button);
+  pointer-events: none;
+}
+
+.row[data-flash]::after {
+  animation: flash var(--dur-flash) var(--ease-out);
+}
+
+@keyframes flash {
+  from {
+    background-color: var(--flash-bg);
+  }
+
+  to {
+    background-color: transparent;
+  }
+}
+
 /* Text: a textarea over a hidden mirror with identical metrics. The mirror sizes the row and measures the caret (D-27). */
 .field {
   display: grid;
@@ -80,8 +104,9 @@
 }
 
 .mirror {
-  visibility: hidden;
+  color: transparent;
   pointer-events: none;
+  user-select: none;
 }
 
 .input {
@@ -270,31 +295,182 @@
   font: var(--font-meta);
 }
 
-/* Manual plan pill (§6): 18 px tall with the spec's 1px 6px padding, centered on the 20 px first line. M4 adds due-driven plans and ADDRESS. */
-.plan {
+/* §6 plan pill slot: centered on the 20 px first line. The pill itself lives in plan/Plan.module.css. */
+.pillSlot {
+  display: inline-flex;
   flex: none;
-  margin-top: 1px;
-  padding: 1px 6px;
-  border-radius: var(--r-pill);
-  font: var(--font-pill);
-  letter-spacing: var(--tracking-pill);
-  text-transform: uppercase;
-  white-space: nowrap;
   transition: opacity var(--dur-base) var(--ease-out);
 }
 
-.row[data-done] .plan {
+.row[data-done] .pillSlot {
   opacity: 0;
 }
 
-.plan[data-plan='today'] {
-  background: var(--pill-today-bg);
+/* §5.5 due chip: color on the chip text and icon only, never the row. Every tone pairs color with a word or icon. */
+.due {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+  height: 20px;
+  padding: 0 2px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background-color: transparent;
+  color: var(--text-3);
+  font: var(--font-meta);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+
+.due:hover {
+  background-color: var(--hover);
+}
+
+.due[data-tone='soon'] {
+  color: var(--due-soon-text);
+}
+
+.due[data-tone='today'] {
+  color: var(--due-today-text);
+  font-weight: var(--fw-medium);
+}
+
+.due[data-tone='overdue'] {
+  color: var(--due-overdue-text);
+  font-weight: var(--fw-medium);
+}
+
+.dueDot {
+  width: 5px;
+  height: 5px;
+  border-radius: var(--r-round);
+  background-color: currentColor;
+}
+
+/* §6 "Planned Mon": a quiet manual plan past the next workday. */
+.later {
+  flex: none;
+  height: 20px;
+  color: var(--text-3);
+  font: var(--font-meta);
+  line-height: 20px;
+  white-space: nowrap;
+}
+
+/* The row's right end: "Planned Mon", the due chip, and the hover actions, which open to the left of the chip so it stays clickable. */
+.trail {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 20px;
+}
+
+/* Without a chip the trail is only the actions' anchor at the row's right edge, and takes no room. */
+.trail:not(:has(> .due, > .later)) {
+  margin-left: calc(-1 * var(--space-2));
+}
+
+/* §5.4 hover actions: at the row's right end on a solid fade, opacity only, 80 ms delay over 120 ms. */
+.actions {
+  position: absolute;
+  top: -2px;
+  right: 100%;
+  display: flex;
+  gap: 2px;
+  padding-left: var(--space-4);
+  background: linear-gradient(to right, transparent, var(--surface) var(--space-4));
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+
+@media (hover: hover) {
+  .row:hover .actions {
+    opacity: 1;
+    pointer-events: auto;
+    transition-delay: var(--dur-reveal-delay);
+  }
+}
+
+/* Touch has no hover: the actions show on the row being edited (§14.2 item 13). */
+@media (hover: none) {
+  .row:focus-within .actions {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+/* Typing in a row hides its actions until 600 ms of quiet or the pointer moves (M4). */
+.row[data-typing] .actions {
+  opacity: 0;
+  pointer-events: none;
+  transition-delay: 0ms;
+}
+
+.action {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-button);
+  background-color: transparent;
+  color: var(--text-3);
+  cursor: pointer;
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out),
+    transform var(--dur-press) var(--ease-out);
+}
+
+.action:hover {
+  background-color: var(--hover);
+  color: var(--text);
+}
+
+.action:active {
+  transform: scale(var(--scale-press));
+}
+
+/* The matching icon shows that the row already has this plan or a due date, in its pill's colors. */
+.action[data-action='today'][aria-pressed='true'] {
+  background-color: var(--pill-today-bg);
   color: var(--pill-today-text);
 }
 
-.plan[data-plan='tomorrow'] {
-  background: var(--pill-tomorrow-bg);
+.action[data-action='tomorrow'][aria-pressed='true'] {
+  background-color: var(--pill-tomorrow-bg);
   color: var(--pill-tomorrow-text);
+}
+
+.action[data-action='due'][aria-pressed='true'] {
+  background-color: var(--hover);
+  color: var(--text);
+}
+
+/* §7: the empty "#" shows on hover of a Today or Address row. */
+@media (hover: hover) {
+  .row:hover [data-ghost] {
+    opacity: 1;
+  }
+}
+
+.row[data-typing] [data-ghost] {
+  opacity: 0;
+}
+
+/* §5.4 inline tokens, highlighted while typing (Todoist style) on the mirror layer behind the text. */
+.token {
+  border-radius: 3px;
+  background-color: var(--token-bg);
+  color: transparent;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
 }
 
 /* §5.4 "+ Add item": 13 px, --text-3, the plus sits in the marker column. */

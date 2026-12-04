@@ -3,6 +3,8 @@ import { liveProjects } from '../logic/ops';
 import { BoardDataSchema } from '../logic/schema';
 import { projectStale, statusOverdue } from '../logic/stale';
 import { sortItems } from '../logic/items';
+import { dueChip, planContext } from '../logic/plan';
+import { railModel } from '../logic/rail';
 import { d } from '../test/factories';
 import { demoBoard } from './seed';
 
@@ -47,6 +49,18 @@ describe('demo seed (D-42)', () => {
         const sorted = projects.map((p) => sortItems(p.items, now, board.settings.archiveDoneAfterDays));
         expect(sorted.some((s) => s.done.length > 0)).toBe(true);
         expect(sorted.some((s) => s.archived.length > 0)).toBe(true);
+      });
+
+      it('shows every plan state in the rail, and every due tone on the board (M4–M5)', () => {
+        const ctx = planContext(now, board.settings);
+        const rail = railModel(board, ctx);
+        expect(rail.address.length).toBeGreaterThanOrEqual(2);
+        expect(rail.address.some((r) => r.rank !== null)).toBe(true);
+        expect(rail.numbered.length).toBeGreaterThanOrEqual(2);
+        expect(rail.unnumbered.length).toBeGreaterThanOrEqual(2);
+        expect(rail.tomorrow.length).toBeGreaterThanOrEqual(1);
+        const tones = new Set(projects.flatMap((p) => p.items.filter((i) => i.due && !i.done).map((i) => dueChip(i.due!, ctx).tone)));
+        expect([...tones].sort()).toEqual(['later', 'overdue', 'soon', 'today']);
       });
 
       it('never has timestamps in the future', () => {

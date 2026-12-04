@@ -24,8 +24,8 @@ export const test = base.extend<Fixtures>({
 
 export { expect };
 
-export async function openBoard(page: Page, query = '?demo=1'): Promise<void> {
-  await page.clock.install({ time: FIXED_NOW });
+export async function openBoard(page: Page, query = '?demo=1', now: Date = FIXED_NOW): Promise<void> {
+  await page.clock.install({ time: now });
   await page.goto(`./${query}`);
   await page.evaluate(() => document.fonts.ready);
   await expect(page.getByRole('main', { name: 'Board' }).locator('article, h2').first()).toBeVisible();
@@ -39,6 +39,14 @@ export async function advanceDays(page: Page, days: number): Promise<void> {
   const now = await page.evaluate(() => Date.now());
   await page.clock.setSystemTime(now + days * 86_400_000);
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+}
+
+/**
+ * Lets animations finish. The installed clock flows with real time, so a real wait keeps `performance.now()` and
+ * `document.timeline` together; `runFor` would push the first ahead and freeze WAAPI-backed animations (D-61).
+ */
+export async function settle(page: Page, steps = 30): Promise<void> {
+  await page.waitForTimeout(steps * 16);
 }
 
 /** Zero serious or critical axe violations (§14.3). */

@@ -10,6 +10,7 @@ import {
   findProject,
   liveProjects,
   renameProject,
+  setCollapsed,
   setProjectColor,
 } from './ops';
 
@@ -50,6 +51,13 @@ describe('board ops', () => {
     const colored = setProjectColor(b, 'p1', 'sky', T1);
     expect(colored.projects[0]).toMatchObject({ color: 'sky', updatedAt: T1, lastTouchedAt: T0 });
     expect(setProjectColor(colored, 'p1', 'sky', T1)).toBe(colored);
+  });
+
+  it('collapses and expands without touching', () => {
+    const b = makeBoard([makeProject()]);
+    const closed = setCollapsed(b, 'p1', true, T1);
+    expect(closed.projects[0]).toMatchObject({ collapsed: true, updatedAt: T1, lastTouchedAt: T0 });
+    expect(setCollapsed(closed, 'p1', true, T1)).toBe(closed);
   });
 
   it('deletes as a tombstone', () => {

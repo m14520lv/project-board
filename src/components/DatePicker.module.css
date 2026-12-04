@@ -1,0 +1,183 @@
+/* §5.5 due-date picker: glass popover with quick options, a natural-language field, and a month calendar. */
+.popover {
+  width: 260px;
+  padding: var(--space-2);
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+}
+
+.field {
+  display: block;
+}
+
+.input {
+  width: 100%;
+  height: 30px;
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--r-button);
+  background-color: var(--hover);
+  box-shadow: inset 0 0 0 1px var(--ring);
+  color: var(--text);
+  font: var(--font-control);
+  outline: none;
+}
+
+.input:focus-visible {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent);
+}
+
+.input::placeholder {
+  color: var(--text-3);
+}
+
+.preview {
+  min-height: 16px;
+  margin: var(--space-1) var(--space-2) var(--space-2);
+  color: var(--text-3);
+  font: var(--font-meta);
+}
+
+.preview[data-error] {
+  color: var(--alert-text);
+}
+
+.quick {
+  display: flex;
+  flex-direction: column;
+  padding-bottom: var(--space-1);
+  border-bottom: 1px solid var(--ring);
+}
+
+.option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: var(--row-min);
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: calc(var(--r-popover) - var(--space-1));
+  background-color: transparent;
+  color: var(--text);
+  font: var(--font-control);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+
+.option:hover,
+.option:focus-visible {
+  background-color: var(--hover);
+}
+
+.option:focus-visible,
+.day:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: -2px;
+}
+
+.hint {
+  color: var(--text-3);
+  font: var(--font-meta);
+}
+
+.calendar {
+  padding-top: var(--space-2);
+}
+
+.monthRow {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 var(--space-1) var(--space-1) var(--space-2);
+}
+
+.month {
+  flex: 1;
+  color: var(--text);
+  font-weight: var(--fw-semibold);
+}
+
+.nav {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: var(--r-button);
+  background-color: transparent;
+  color: var(--text-3);
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+
+.nav:hover {
+  background-color: var(--hover);
+  color: var(--text);
+}
+
+.grid {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.week {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px;
+}
+
+.weekday {
+  display: grid;
+  place-items: center;
+  height: 20px;
+  color: var(--text-3);
+  font: var(--font-meta);
+}
+
+.day {
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-button);
+  background-color: transparent;
+  color: var(--text);
+  font: var(--font-control);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+
+.day:hover {
+  background-color: var(--hover);
+}
+
+/* Weekends and holidays are dimmed (§5.5). Days of other months are left blank. */
+.day[data-off] {
+  color: var(--text-3);
+}
+
+.blank {
+  height: 30px;
+}
+
+.day[data-today] {
+  font-weight: var(--fw-semibold);
+  box-shadow: inset 0 0 0 1px var(--check-ring);
+}
+
+.day[data-active] {
+  background-color: var(--hover);
+}
+
+.day[aria-selected='true'] {
+  background-color: var(--row-selected);
+  color: var(--text);
+  font-weight: var(--fw-semibold);
+}

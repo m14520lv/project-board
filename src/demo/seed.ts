@@ -6,6 +6,7 @@ import { nextWorkday, workdayNAgo } from '../logic/workdays';
 /**
  * Fake demo board (D-42), built relative to `now` so it always shows the hard cases:
  * varied lengths, stale 1d and 3d, an overdue status, a collapsed card, a wrapping title, and truncating status text.
+ * M4–M5 add an ADDRESS item with a number, an overdue due date, a due-today item, and numbered plus unnumbered Today items.
  */
 export function demoBoard(now: Date): BoardData {
   const settings = defaultSettings(now.toISOString());
@@ -24,6 +25,7 @@ export function demoBoard(now: Date): BoardData {
     return day.toISOString();
   };
   const daysAgo = (n: number) => addDays(now, -n).toISOString();
+  const lastWorkday = toISODate(workdayNAgo(1, now, settings));
 
   let seq = 0;
   const item = (text: string, over: Partial<Item> = {}): Item => {
@@ -123,7 +125,7 @@ export function demoBoard(now: Date): BoardData {
       minutesAgo(140),
       [
         item('Chase legal for the redlines', { plannedFor: today }),
-        item('Compare the two renewal quotes'),
+        item('Compare the two renewal quotes', { due: today }),
         item('Book a call with the account manager', { due: toISODate(addDays(now, 1)) }),
       ],
       status('demo-s3', 'Waiting on legal review before we can sign.', workdaysAgo(6)),
@@ -172,7 +174,9 @@ export function demoBoard(now: Date): BoardData {
       'sage',
       minutesAgo(320),
       [
+        item('Send the 2.4 build to the beta testers', { plannedFor: lastWorkday, priority: 3 }),
         item('Fix the crash on cold start (Android 15)', { plannedFor: today }),
+        item('Answer the App Store review notes', { due: toISODate(workdayNAgo(2, now, settings)) }),
         item('Offline mode', { kind: 'bullet' }),
         item('Queue edits while offline', { indent: 1 }),
         item('Retry with backoff when the connection returns', { indent: 1 }),

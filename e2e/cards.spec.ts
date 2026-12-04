@@ -359,15 +359,27 @@ test.describe('cards (M1, demo board)', () => {
       );
     const before = await columns();
     const c = card(page, 'Website refresh: new pricing, onboarding flow, and the long-awaited docs search');
-    const below = card(page, 'Team offsite');
-    const belowTop = (await below.boundingBox())!.y;
+    // Whichever card sits directly below it in the same column.
+    const belowId = await c.evaluate((el) => {
+      const host = el.closest<HTMLElement>('[data-project-id]') ?? el;
+      const box = host.getBoundingClientRect();
+      const under = [...document.querySelectorAll<HTMLElement>('[data-project-id]')]
+        .map((o) => ({ id: o.dataset.projectId!, r: o.getBoundingClientRect() }))
+        .filter((o) => Math.abs(o.r.left - box.left) < 2 && o.r.top > box.bottom - 1)
+        .sort((a, b) => a.r.top - b.r.top);
+      return under[0]?.id ?? null;
+    });
+    expect(belowId).not.toBeNull();
+    const below = page.locator(`[data-project-id="${belowId}"]`);
+    const gap = async () => (await below.boundingBox())!.y - (await c.boundingBox())!.y;
+    const belowTop = await gap();
     await c.getByRole('button', { name: /^Website refresh/ }).click();
     const input = page.getByRole('textbox', { name: 'Project title' });
     await expect(input).toBeFocused();
     await input.press('End');
     await input.pressSequentially(' plus a longer tail so it wraps again');
     // The card below in the same column moves down; nothing changes column.
-    await expect.poll(async () => (await below.boundingBox())!.y).toBeGreaterThan(belowTop + 10);
+    await expect.poll(gap).toBeGreaterThan(belowTop + 10);
     expect(await columns()).toEqual(before);
     await page.getByRole('heading', { name: 'Projects' }).click();
     await expect(input).toBeHidden();

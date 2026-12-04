@@ -1,4 +1,5 @@
 import { differenceInCalendarDays } from 'date-fns';
+import { dueChip, effectivePlan, isPrioritized, type PlanContext } from './plan';
 import type { Item, Project } from './schema';
 
 /** Done items move to "Archived" when more than `days` calendar days separate doneAt's local date and today (§5.4, D-16). */
@@ -29,8 +30,11 @@ export function sortItems(items: readonly Item[], now: Date, archiveAfterDays: n
   return { open: open.sort(byOrder), done: done.sort(byDoneAtDesc), archived: archived.sort(byDoneAtDesc) };
 }
 
-/** Collapsed-card summary line (§5.6). Plan counts join this in M4. */
-export function projectSummary(project: Project): string {
-  const open = project.items.filter((i) => !i.deletedAt && !i.done && i.kind === 'check').length;
-  return open === 0 ? 'Nothing open' : `${open} open`;
+/** Collapsed-card summary line (§5.6), e.g. "5 open · 2 today · 1 due soon". Address items count as today. */
+export function projectSummary(project: Project, ctx: PlanContext): string {
+  const open = project.items.filter((i) => !i.deletedAt && !i.done && i.kind === 'check');
+  if (open.length === 0) return 'Nothing open';
+  const today = open.filter((i) => isPrioritized(effectivePlan(i, ctx).plan)).length;
+  const soon = open.filter((i) => i.due !== null && ['soon', 'today'].includes(dueChip(i.due, ctx).tone)).length;
+  return [`${open.length} open`, today && `${today} today`, soon && `${soon} due soon`].filter(Boolean).join(' · ');
 }

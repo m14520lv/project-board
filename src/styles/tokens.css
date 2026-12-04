@@ -37,6 +37,11 @@
   --badge-hi-bg: #fde9d6;
   --badge-hi-text: #8a4a0f;
   --flash-bg: #fdf4d2;
+  /* §5.4 inline token highlight while typing, §5.5 due chip tones (soon amber, today orange, overdue red) */
+  --token-bg: rgba(217, 119, 87, 0.16);
+  --due-soon-text: var(--pill-tomorrow-text);
+  --due-today-text: var(--warn-text);
+  --due-overdue-text: var(--alert-text);
 
   /* §11.3 project pastels */
   --pastel-clay: #e8a58c;
@@ -126,6 +131,7 @@
   --dur-tick: 180ms;
   --dur-tick-delay: 60ms;
   --dur-pill-out: 160ms;
+  --dur-badge: 150ms;
   --dur-popover-in: 180ms;
   --dur-toast: 240ms;
   --dur-card-out: 240ms;
@@ -182,6 +188,7 @@
     --badge-hi-bg: rgba(217, 119, 87, 0.2);
     --badge-hi-text: #f4b896;
     --flash-bg: rgba(235, 213, 138, 0.14);
+    --token-bg: rgba(224, 138, 109, 0.24);
     --pastel-opacity: 0.8;
     --shadow-card: 0 0 0 1px var(--ring), 0 1px 2px rgba(0, 0, 0, 0.2);
     --shadow-card-hover: 0 8px 24px -8px rgba(0, 0, 0, 0.5);
@@ -218,6 +225,7 @@
   --badge-hi-bg: rgba(217, 119, 87, 0.2);
   --badge-hi-text: #f4b896;
   --flash-bg: rgba(235, 213, 138, 0.14);
+  --token-bg: rgba(224, 138, 109, 0.24);
   --pastel-opacity: 0.8;
   --shadow-card: 0 0 0 1px var(--ring), 0 1px 2px rgba(0, 0, 0, 0.2);
   --shadow-card-hover: 0 8px 24px -8px rgba(0, 0, 0, 0.5);

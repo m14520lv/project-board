@@ -4,6 +4,32 @@ Screenshot review loop (SPEC §14.4), run after every milestone with at least 2 
 
 ---
 
+## M4–M5: plans, due dates, picker, tokens, hover actions, priorities, Today rail, Settings
+
+### Pass 1
+States: board, row hover, date picker, priority menu, tokens while typing, rail drag, Done today, Settings, and mobile Today, in light and dark at 1440 and 390.
+
+| # | Checklist item | Finding | Fix |
+|---|---|---|---|
+| 1 | Floating layers legible | A row lifted in a rail drag had no background: the next row's text showed through it. Every rail `li` is its own stacking context, so the inner row's `z-index` didn't help. | The lifted row raises its `li` (D-82). |
+| 2 | Warnings read calmly | The date picker said "Couldn’t read that date" in red while "fri next…" was still being typed. | The error waits for a 400 ms pause (D-79). |
+| 3 | Controls reachable | The hover actions covered the due chip, so a chip couldn't be clicked with a mouse (an E2E test caught it). | The actions open to the left of the chip (D-81). |
+| 4 | Contrast | The rail's 11 px project tag fell under 4.5:1 on Tomorrow rows (85% opacity) and on hovered rows. The Settings confirm text was checked mid-fade. | Tomorrow text steps down to `--text-2` without opacity; hover lifts to `--surface` (D-85). |
+
+- **Native-macOS check:** the rail reads like Reminders' Today list: one ink line per item and a quiet gray project tag. ADDRESS is one look everywhere: a solid red pill and the 2 px bar, with no motion. Pills remain the loudest thing on the board.
+
+### Pass 2
+- The lifted row is solid with its shadow in both modes, the picker previews quietly, and the chip shows next to the hover actions.
+- The `tokens` state in `scripts/screens.mjs` now puts the caret at the end before typing (`End` on macOS doesn't).
+- No further issues.
+
+### End of session: 3 weakest details
+1. The rail lift painted under the next row. Fixed (pass 1, #1).
+2. The picker error flashed while typing. Fixed (pass 1, #2).
+3. The due chip was hidden under the hover actions. Fixed (pass 1, #3).
+
+---
+
 ## M3: items editor
 
 ### Pass 1

@@ -1,0 +1,92 @@
+/* §6 plan pills and §7 priority badges. The card and the rail share these, so there is one ADDRESS look (M4). */
+.pill {
+  flex: none;
+  margin-top: 1px;
+  padding: 1px 6px;
+  border: 0;
+  border-radius: var(--r-pill);
+  font: var(--font-pill);
+  letter-spacing: var(--tracking-pill);
+  text-transform: uppercase;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.pill[data-plan='today'] {
+  background-color: var(--pill-today-bg);
+  color: var(--pill-today-text);
+}
+
+.pill[data-plan='tomorrow'] {
+  background-color: var(--pill-tomorrow-bg);
+  color: var(--pill-tomorrow-text);
+}
+
+/* The only solid fill in the app (§6): important, never alarming. No pulse, no shake. */
+.pill[data-plan='address'] {
+  background-color: var(--pill-address-bg);
+  color: var(--pill-address-text);
+}
+
+.pill:focus-visible,
+.badge:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+/* §6: Address rows carry a 2 px bar on their left edge, in the card and in the rail. */
+.addressBar {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: calc(-1 * var(--address-bar-inset, 10px));
+  width: 2px;
+  border-radius: 1px;
+  background-color: var(--address-bar);
+  pointer-events: none;
+}
+
+/* §7: a 16 px circle with a 10 px tabular number. 1–3 are filled, 4+ are a hairline outline. */
+.badge {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-round);
+  background-color: transparent;
+  box-shadow: inset 0 0 0 1px var(--check-ring);
+  color: var(--text-2);
+  font: var(--font-badge);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+
+.badge[data-hi] {
+  background-color: var(--badge-hi-bg);
+  box-shadow: none;
+  color: var(--badge-hi-text);
+}
+
+.badge > span {
+  grid-area: 1 / 1;
+}
+
+/* The empty "#" on a Today row: only on hover or keyboard focus (§7). */
+.badge[data-ghost] {
+  box-shadow: inset 0 0 0 1px var(--ring);
+  color: var(--text-3);
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+
+.badge[data-ghost]:focus-visible {
+  opacity: 1;
+}
