@@ -16,8 +16,12 @@ const fieldOf = (row: Locator) => row.locator('textarea');
 /** The row shows this pill. Matched by name, so a pill still fading out under the fake clock doesn't count. */
 const expectPill = (row: Locator, label: string) => expect(row.getByRole('button', { name: `${label}. Remove plan` })).toBeVisible();
 
-/** Local time on a given day of Dec 2026 (Wed Dec 2 is FIXED_NOW's day). */
-const at = (day: number, hour: number, minute = 0) => new Date(2026, 11, day, hour, minute);
+/**
+ * The browser's local time (Los Angeles, PST in December) on a day of Dec 2026; Wed Dec 2 is FIXED_NOW's day. Built with
+ * an explicit offset, since the test runner's own zone differs (CI runs in UTC).
+ */
+const pad = (n: number) => String(n).padStart(2, '0');
+const at = (day: number, hour: number, minute = 0) => new Date(`2026-12-${pad(day)}T${pad(hour)}:${pad(minute)}:00-08:00`);
 
 async function typeInNewRow(page: Page, cardTitle: string, text: string) {
   const c = card(page, cardTitle);

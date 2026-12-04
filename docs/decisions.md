@@ -236,6 +236,7 @@ A restored older version has older timestamps, so another device's next merge wo
 - **D-87 · Time in E2E after M4.** Waiting for animations is a real wait: the installed clock flows with real time, so `performance.now()` and `document.timeline` stay together. `clock.runFor` is only used to fire the app's 60 s tick (midnight while open). It pushes `performance.now()` ahead and freezes WAAPI-backed animations mid-flight (D-61), so that test checks pills by name and checks the pop-in only for its start; the weekend test checks that a pop-in finishes.
   - **Slow CI runners (first M4–M5 run):** five tests passed locally but read a passing frame on CI. The fixes wait for the real end state or record the moment itself, and no check got looser:
     - A pop-in's start is read by a MutationObserver as the pill mounts.
+    - Fake "now" values carry an explicit offset (`-08:00`, the browser's Los Angeles zone). The midnight test built 23:59 in the runner's zone, which is UTC on CI, so the page opened at 3:59 pm and never crossed midnight. The suite is also run with `TZ=UTC` locally.
     - Card and rail sync is polled until the numbers are also dense, since a row animating out still shows its old number.
     - Paint fades are polled.
     - A test that times a 600 ms idle pauses the fake clock, so real time can't run it out between steps.
