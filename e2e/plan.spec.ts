@@ -40,13 +40,25 @@ test.describe('time edge cases (M4, D-12, D-14)', () => {
     await expectPill(beta, 'Do tomorrow');
     await expect(sam.getByRole('button', { name: 'Priority 2' })).toBeVisible();
 
+    // The new pills pop in (scale .8 → 1) while the old ones fade out. Each new pill's scale is read the moment it
+    // mounts, since a slow machine can finish the pop before the test gets to look.
+    await page.evaluate(() => {
+      const w = window as unknown as { mountScales: number[] };
+      w.mountScales = [];
+      new MutationObserver((records) => {
+        for (const r of records)
+          for (const n of r.addedNodes)
+            if (n instanceof HTMLElement)
+              for (const b of [n, ...n.querySelectorAll('button')])
+                if (b.getAttribute('aria-label') === 'Address. Remove plan')
+                  w.mountScales.push(new DOMMatrix(getComputedStyle(b.parentElement!).transform).a);
+      }).observe(document.body, { childList: true, subtree: true });
+    });
     // No reload and no visibilitychange: the app's own minute tick crosses midnight.
     await page.clock.runFor(60_500);
-    // The new pills pop in (scale .8 → 1) while the old ones fade out.
-    const entering = board(page).getByRole('button', { name: 'Address. Remove plan' }).first();
-    await expect(entering).toBeAttached();
-    const scale = () => entering.evaluate((el) => new DOMMatrix(getComputedStyle(el.parentElement!).transform).a);
-    expect(await scale()).toBeLessThan(1);
+    const mountScales = () => page.evaluate(() => (window as unknown as { mountScales: number[] }).mountScales);
+    await expect.poll(async () => (await mountScales()).length).toBeGreaterThan(0);
+    for (const s of await mountScales()) expect(s).toBeLessThan(1);
     // Moving the fake clock a minute ahead of the document timeline freezes WAAPI mid-flight (D-61), so the end of the
     // pop is checked on the plain date change in the weekend test below.
     await expectPill(sam, 'Address');
@@ -333,6 +345,8 @@ test.describe('hover actions (M4, §5.4)', () => {
     await expect(actions).toHaveCSS('opacity', '1');
 
     await fieldOf(row).focus();
+    // Only the test moves time from here, so a slow machine can't run out the 600 ms between two steps.
+    await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
     await page.keyboard.type(' now');
     await expect(row).toHaveAttribute('data-typing', '');
     await expect(actions).toHaveCSS('opacity', '0');
@@ -370,9 +384,9 @@ test.describe('hover actions (M4, §5.4)', () => {
     await expectPill(plain, 'Do today');
     expect(await pressed(plain)).toEqual({ today: 'true', tomorrow: 'false', due: 'false' });
     const sun = plain.locator('[data-action="today"]');
-    const color = await sun.evaluate((el) => getComputedStyle(el).color);
     const idle = await plain.locator('[data-action="tomorrow"]').evaluate((el) => getComputedStyle(el).color);
-    expect(color).not.toBe(idle);
+    // The active color fades in (a paint-only transition), so wait for it.
+    await expect.poll(() => sun.evaluate((el) => getComputedStyle(el).color)).not.toBe(idle);
     // Clicking the active sun again clears the plan.
     await sun.click();
     await expect(pill(plain)).toHaveCount(0);

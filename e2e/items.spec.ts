@@ -399,12 +399,14 @@ test.describe('items editor (M3)', () => {
 
     // No row moves (nor reflows) until 400 ms after the last check; then the two checked rows start sinking in the same frame.
     const startY = recorded[0]!.ys;
-    const moved = (i: number) => recorded.findIndex((f) => Math.abs(f.ys[i]! - startY[i]!) > 0.5);
+    // A spring's first frame moves a row by a fraction of a pixel (0.2 px for a short trip), so "moved" is any change.
+    const moved = (i: number) => recorded.findIndex((f) => Math.abs(f.ys[i]! - startY[i]!) > 0.05);
     const firstMove = Math.min(...startY.map((_, i) => moved(i)).filter((m) => m !== -1));
     const m0 = moved(0);
     const m1 = moved(1);
     expect(firstMove).toBe(Math.min(m0, m1));
-    expect(Math.abs(m0 - m1)).toBeLessThanOrEqual(1);
+    const around = recorded.slice(Math.max(0, Math.min(m0, m1) - 2), Math.max(m0, m1) + 2).map((f) => [Math.round(f.t), f.ys.slice(0, 3)]);
+    expect(Math.abs(m0 - m1), `frames ${m0}, ${m1}: ${JSON.stringify(around)}`).toBeLessThanOrEqual(1);
     expect(recorded[m0]!.t - lastClick).toBeGreaterThan(380);
     expect(recorded[m0]!.t - lastClick).toBeLessThan(400 + 250);
     // The slide is continuous: no frame jumps more than a third of the distance.

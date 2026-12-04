@@ -234,6 +234,12 @@ A restored older version has older timestamps, so another device's next merge wo
 
 ### Testing
 - **D-87 · Time in E2E after M4.** Waiting for animations is a real wait: the installed clock flows with real time, so `performance.now()` and `document.timeline` stay together. `clock.runFor` is only used to fire the app's 60 s tick (midnight while open). It pushes `performance.now()` ahead and freezes WAAPI-backed animations mid-flight (D-61), so that test checks pills by name and checks the pop-in only for its start; the weekend test checks that a pop-in finishes.
+  - **Slow CI runners (first M4–M5 run):** five tests passed locally but read a passing frame on CI. The fixes wait for the real end state or record the moment itself, and no check got looser:
+    - A pop-in's start is read by a MutationObserver as the pill mounts.
+    - Card and rail sync is polled until the numbers are also dense, since a row animating out still shows its old number.
+    - Paint fades are polled.
+    - A test that times a 600 ms idle pauses the fake clock, so real time can't run it out between steps.
+    - The sink test counts any movement over 0.05 px: a spring's first frame moves a short-trip row only 0.2 px, which the old 0.5 px threshold missed.
 - **D-63 · E2E failure artifacts and the WebKit hover flake.** *User, 2026-12-02:* don't let it slide.
   - **Config:** Playwright keeps a trace for every failure (`retain-on-failure`). Videos are off since D-76. Each run writes to its own `test-results/run-<ISO time>/`, so a later run never overwrites earlier evidence; the run id is put in the environment so all workers share one folder. CI retries are 0, so a flaky test fails the build instead of passing on a second try, and CI uploads `test-results` with the report on failure.
   - **Repro:** `--project=webkit -g "full timestamp" --repeat-each=50 --workers=4` failed 4 of 50 on the first run. A probe with the same hover failed 5 of 200, then 0 of 200, 0 of 200, and 0 of 200 in later runs, and the real test then passed 50 of 50. Failures came in bursts that hit all four workers within about a second.

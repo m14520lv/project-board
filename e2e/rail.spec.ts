@@ -41,16 +41,19 @@ async function planState(page: Page) {
   return { cards, rail: inRail };
 }
 
-/** Cards and rail agree, and numbers are dense (1..n) across Today and Address (D-11). */
+/**
+ * Cards and rail agree, and numbers are dense (1..n) across Today and Address (D-11). Polled, because a deleted or
+ * checked row still shows its old number while it animates out.
+ */
 async function expectInSync(page: Page) {
   await expect
     .poll(async () => {
       const s = await planState(page);
-      return s.cards.join('\n') === s.rail.join('\n') ? 'same' : JSON.stringify(s);
+      const ranks = s.rail.map((r) => r.split(':')[2]).filter((r) => r !== '-').map(Number).sort((a, b) => a - b);
+      const dense = ranks.every((r, i) => r === i + 1);
+      return s.cards.join('\n') === s.rail.join('\n') && dense ? 'same' : JSON.stringify(s);
     })
     .toBe('same');
-  const ranks = (await planState(page)).rail.map((r) => r.split(':')[2]).filter((r) => r !== '-').map(Number).sort((a, b) => a - b);
-  expect(ranks).toEqual(ranks.map((_, i) => i + 1));
 }
 
 /** Ranks in the rail's visual order, e.g. ["Finalize pricing page copy:1", …]. */
