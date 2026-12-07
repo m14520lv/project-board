@@ -55,6 +55,12 @@ export async function settle(page: Page, steps = 30): Promise<void> {
 
 /** Zero serious or critical axe violations (§14.3). */
 export async function expectNoSeriousA11yViolations(page: Page): Promise<void> {
+  // Scan settled toasts: mid-fade, a toast is deliberately low-contrast, which axe reads as a violation.
+  await expect
+    .poll(() =>
+      page.getByRole('status').locator('> *').evaluateAll((els) => els.every((e) => getComputedStyle(e).opacity === '1')),
+    )
+    .toBe(true);
   const results = await new AxeBuilder({ page }).analyze();
   const serious = results.violations
     .filter((v) => v.impact === 'serious' || v.impact === 'critical')
