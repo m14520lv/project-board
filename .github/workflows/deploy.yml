@@ -44,8 +44,13 @@ jobs:
 
   # E2E is split 6 ways per browser, so 12 jobs run at once. Each builds the production bundle (with CSP) and runs
   # its share against `vite preview`. Visual snapshots run locally: their baselines are macOS renders.
+  # The Playwright image has the browsers and their system packages preinstalled: no apt or browser download per job.
   e2e:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.2-noble
+      options: --user 1001
     strategy:
       fail-fast: false
       matrix:
