@@ -3,6 +3,11 @@ import { makeBoard, makeProject, makeStatus, T0 } from '../test/factories';
 import { diffBoards, applyChanges } from './history';
 import {
   addStatus,
+  archivedProjects,
+  archiveProject,
+  moveProject,
+  restoreProject,
+  setTheme,
   cleanStatusText,
   createProject,
   deleteProject,
@@ -121,5 +126,55 @@ describe('status ops', () => {
       ['s0', false],
     ]);
     expect(undone.lastTouchedAt).toBe(T0);
+  });
+});
+
+describe('M7 board ops', () => {
+  const board = makeBoard([
+    makeProject({ id: 'a', order: 0 }),
+    makeProject({ id: 'b', order: 1 }),
+    makeProject({ id: 'c', order: 2 }),
+    makeProject({ id: 'z', order: 3, archivedAt: T0 }),
+    makeProject({ id: 'y', order: 4, archivedAt: T1 }),
+    makeProject({ id: 'x', order: 5, archivedAt: T1, deletedAt: T1 }),
+  ]);
+  const ids = (b: typeof board) => liveProjects(b).map((p) => p.id);
+
+  it('lists archived projects, newest archive first, without deleted ones', () => {
+    expect(archivedProjects(board).map((p) => p.id)).toEqual(['y', 'z']);
+    const tie = makeBoard([makeProject({ id: 'n', archivedAt: T0 }), makeProject({ id: 'm', archivedAt: T0 })]);
+    expect(archivedProjects(tie).map((p) => p.id)).toEqual(['m', 'n']);
+  });
+
+  it('archives and restores without touching, keeping the board position', () => {
+    const archived = archiveProject(board, 'b', T1);
+    expect(ids(archived)).toEqual(['a', 'c']);
+    const b = findProject(archived, 'b')!;
+    expect(b).toMatchObject({ archivedAt: T1, updatedAt: T1, lastTouchedAt: T0 });
+    expect(archiveProject(archived, 'b', T1)).toBe(archived);
+    const restored = restoreProject(archived, 'b', T1);
+    expect(ids(restored)).toEqual(['a', 'b', 'c']);
+    expect(findProject(restored, 'b')).toMatchObject({ archivedAt: null, lastTouchedAt: T0 });
+    expect(restoreProject(board, 'a', T1)).toBe(board);
+  });
+
+  it('moves a project to an index by changing only its own order', () => {
+    expect(ids(moveProject(board, 'a', 2, T1))).toEqual(['b', 'c', 'a']);
+    expect(ids(moveProject(board, 'c', 0, T1))).toEqual(['c', 'a', 'b']);
+    expect(ids(moveProject(board, 'a', 1, T1))).toEqual(['b', 'a', 'c']);
+    expect(ids(moveProject(board, 'c', 99, T1))).toEqual(['a', 'b', 'c']);
+    const moved = moveProject(board, 'a', 1, T1);
+    expect(diffBoards(board, moved)).toHaveLength(1);
+    expect(findProject(moved, 'a')).toMatchObject({ order: 1.5, updatedAt: T1, lastTouchedAt: T0 });
+    expect(moveProject(board, 'b', 1, T1)).toBe(board);
+    expect(moveProject(board, 'z', 0, T1)).toBe(board);
+    expect(moveProject(board, 'a', -3, T1)).toBe(board);
+  });
+
+  it('sets the theme as a settings change', () => {
+    const dark = setTheme(board, 'dark', T1);
+    expect(dark.settings).toMatchObject({ theme: 'dark', updatedAt: T1 });
+    expect(setTheme(dark, 'dark', T1)).toBe(dark);
+    expect(applyChanges(dark, diffBoards(board, dark), 'undo', T1).settings.theme).toBe('auto');
   });
 });

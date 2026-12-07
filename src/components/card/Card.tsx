@@ -1,7 +1,8 @@
-import { AlertTriangle, Clock } from 'lucide-react';
+import { AlertTriangle, Clock, GripHorizontal } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
-import { memo, useEffect, type CSSProperties } from 'react';
+import { memo, useContext, useEffect, useRef, type CSSProperties } from 'react';
 import { usePlanContext } from '../../hooks/usePlan';
+import { revealAndFlash } from '../../lib/reveal';
 import { formatLastEdited, formatTimestamp } from '../../logic/format';
 import { projectSummary } from '../../logic/items';
 import { setCollapsed } from '../../logic/ops';
@@ -10,6 +11,7 @@ import { projectStale, type Warning } from '../../logic/stale';
 import { useBoard } from '../../store/board';
 import { useUi } from '../../store/ui';
 import { dur, easeOut, springPop } from '../../styles/motion';
+import { CardDragContext } from '../cardDrag';
 import { Tooltip } from '../Tooltip';
 import { CardMenu } from './CardMenu';
 import { CardTitle } from './CardTitle';
@@ -23,32 +25,53 @@ interface CardProps {
   now: Date;
 }
 
+let revealedSeq = 0;
+
 /** A project card (§5). Memoized: typing in one card never re-renders the others. */
 export const Card = memo(function Card({ project, settings, now }: CardProps) {
   const stale = projectStale(project, now, settings);
   const ctx = usePlanContext();
 
-  // Jump-to into a collapsed card expands it first (§8). That's a view change, so it stays out of undo.
-  const jumpHere = useUi((s) => s.jump?.projectId === project.id && s.jump.seq);
+  // Jump-to an item in a collapsed card expands it first (§8). That's a view change, so it stays out of undo.
+  // A jump to the card itself (⌘K on a title or status) reveals that row here; item rows are the editor's job.
+  const article = useRef<HTMLElement>(null);
+  const jump = useUi((s) => (s.jump?.projectId === project.id ? s.jump : null));
   useEffect(() => {
-    if (!jumpHere || !project.collapsed) return;
+    if (!jump) return;
+    if ('part' in jump) {
+      if (jump.seq <= revealedSeq) return;
+      revealedSeq = jump.seq;
+      const row = article.current?.querySelector<HTMLElement>(`[data-jump="${jump.part}"]`);
+      if (row) revealAndFlash(row);
+      return;
+    }
+    if (!project.collapsed) return;
     const { commit, forgetStep } = useBoard.getState();
     const step = commit((b, t) => setCollapsed(b, project.id, false, t));
     if (step) forgetStep(step);
-  }, [jumpHere, project.collapsed, project.id]);
+  }, [jump, project.collapsed, project.id]);
+  // Only a toggle fades the body in; cards never fade on load.
+  const shownCollapsed = useRef(project.collapsed);
+  const fadeIn = shownCollapsed.current !== project.collapsed ? { opacity: 0 } : false;
+  useEffect(() => {
+    shownCollapsed.current = project.collapsed;
+  }, [project.collapsed]);
   const bar = settings.showColorBars && project.color ? ({ '--bar': `var(--pastel-${project.color})` } as CSSProperties) : undefined;
 
   return (
-    <article className={styles.card} style={bar} data-bar={bar ? '' : undefined} aria-label={project.title || 'Untitled'}>
-      <div className={styles.titleRow}>
+    <article ref={article} className={styles.card} style={bar} data-bar={bar ? '' : undefined} aria-label={project.title || 'Untitled'}>
+      <Grip id={project.id} name={project.title || 'Untitled'} />
+      <div className={styles.titleRow} data-jump="title">
         <CardTitle project={project} />
         <div className={styles.meta}>
-          <Tooltip content={`Edited ${formatTimestamp(project.lastTouchedAt)}`}>
-            <time className={`${styles.edited} tabular`} dateTime={project.lastTouchedAt}>
-              {formatLastEdited(project.lastTouchedAt, now)}
-            </time>
-          </Tooltip>
-          <AnimatePresence initial={false}>{stale && <StalePill key="stale" warning={stale} />}</AnimatePresence>
+          <span className={styles.metaText} data-meta-text="">
+            <Tooltip content={`Edited ${formatTimestamp(project.lastTouchedAt)}`}>
+              <time className={`${styles.edited} tabular`} dateTime={project.lastTouchedAt}>
+                {formatLastEdited(project.lastTouchedAt, now)}
+              </time>
+            </Tooltip>
+            <AnimatePresence initial={false}>{stale && <StalePill key="stale" warning={stale} />}</AnimatePresence>
+          </span>
           <CardMenu project={project} />
         </div>
       </div>
@@ -56,13 +79,47 @@ export const Card = memo(function Card({ project, settings, now }: CardProps) {
       <StatusRow project={project} settings={settings} now={now} />
 
       {project.collapsed ? (
-        <p className={styles.summary}>{projectSummary(project, ctx)}</p>
+        <motion.button
+          key="summary"
+          type="button"
+          className={styles.summary}
+          aria-label={`Expand ${project.title || 'Untitled'}: ${projectSummary(project, ctx)}`}
+          initial={fadeIn}
+          animate={{ opacity: 1, transition: { duration: dur.fast, ease: easeOut } }}
+          onClick={() => useBoard.getState().commit((b, t) => setCollapsed(b, project.id, false, t))}
+        >
+          {projectSummary(project, ctx)}
+        </motion.button>
       ) : (
-        <ItemsEditor project={project} settings={settings} now={now} />
+        <motion.div key="items" initial={fadeIn} animate={{ opacity: 1, transition: { duration: dur.fast, ease: easeOut } }}>
+          <ItemsEditor project={project} settings={settings} now={now} />
+        </motion.div>
       )}
     </article>
   );
 });
+
+/** §9: the ⋮⋮ grip at the top center of the card. Drag it, or focus it and use Space, arrows, Space. */
+function Grip({ id, name }: { id: string; name: string }) {
+  const drag = useContext(CardDragContext);
+  if (!drag) return null;
+  return (
+    <button
+      type="button"
+      className={styles.grip}
+      data-grip=""
+      data-reveal
+      aria-label={`Reorder ${name}`}
+      aria-roledescription="draggable card"
+      aria-describedby="card-grip-help"
+      onPointerDown={(e) => drag.pointerDown(id, e)}
+      onKeyDown={(e) => drag.keyDown(id, e)}
+      onBlur={drag.cancel}
+    >
+      <GripHorizontal size={14} strokeWidth={2} aria-hidden="true" />
+    </button>
+  );
+}
 
 function StalePill({ warning }: { warning: Warning }) {
   const Icon = warning.level === 'alert' ? AlertTriangle : Clock;

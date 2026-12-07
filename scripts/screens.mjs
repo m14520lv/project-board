@@ -136,6 +136,46 @@ const states = {
     await page.waitForTimeout(500);
     return true;
   },
+  palette: async (page) => {
+    await page.getByRole('banner').getByRole('button', { name: /^Search/ }).click();
+    await page.waitForTimeout(400);
+    return true;
+  },
+  'palette-query': async (page) => {
+    await page.getByRole('banner').getByRole('button', { name: /^Search/ }).click();
+    await page.getByRole('combobox').waitFor();
+    await page.keyboard.type('launch');
+    await page.waitForTimeout(400);
+    return true;
+  },
+  archived: async (page) => {
+    const toggle = page.getByRole('button', { name: /^Archived projects/ });
+    if (!(await toggle.count())) return false;
+    await toggle.click();
+    await page.waitForTimeout(500);
+    await page.locator('#archived-projects').scrollIntoViewIfNeeded();
+    return true;
+  },
+  collapsed: async (page) => {
+    await page.getByRole('button', { name: 'More for Spring launch' }).click();
+    await page.getByRole('menuitem', { name: 'Collapse' }).click();
+    await page.waitForTimeout(500);
+    return true;
+  },
+  'card-lifted': async (page, vp) => {
+    if (vp.width < 900) return false;
+    await page.getByRole('button', { name: 'Reorder Spring launch' }).focus();
+    await page.keyboard.press('Space');
+    await page.keyboard.press('ArrowRight');
+    await page.waitForTimeout(500);
+    return true;
+  },
+  'mobile-row-actions': async (page, vp) => {
+    if (vp.width >= 900) return false;
+    await page.locator('li[data-item-id]').filter({ hasText: 'Draft the launch-day checklist' }).locator('textarea').tap();
+    await page.waitForTimeout(300);
+    return true;
+  },
   'mobile-today': async (page, vp) => {
     if (vp.width >= 900) return false;
     await page.getByRole('tab', { name: 'Today' }).click();
@@ -163,7 +203,8 @@ for (const scheme of ['light', 'dark']) {
       await page.evaluate(() => document.fonts.ready);
       if (await run(page, vp)) {
         const file = fileURLToPath(new URL(`${state}-${scheme}-${vp.name}.png`, outDir));
-        await page.screenshot({ path: file, fullPage: true });
+        // Phones get the viewport, as seen: a full-page capture paints the fixed tab bar mid-page.
+        await page.screenshot({ path: file, fullPage: vp.width >= 900 });
         console.log('saved', file);
       }
       await context.close();

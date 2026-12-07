@@ -90,3 +90,21 @@
 .badge[data-ghost]:focus-visible {
   opacity: 1;
 }
+
+/* §10 touch: pills and badges get a 40 px hit area from a centered pseudo-element, so nothing moves. */
+@media (max-width: 899px) {
+  .pill {
+    position: relative;
+  }
+
+  .pill::after,
+  .badge::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: max(100%, var(--touch-min));
+    height: var(--touch-min);
+    transform: translate(-50%, -50%);
+  }
+}

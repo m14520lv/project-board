@@ -128,6 +128,30 @@
   align-self: center;
 }
 
+/*
+ * D-89: at rest, "Edited …" and the stale pill sit flush right, over the space the hidden ⋯ keeps. When the ⋯ fades in
+ * they slide left by its width (18 px of layout plus the 6 px gap), by transform only. The meta box never changes
+ * size, so the title's truncation width stays put.
+ */
+.metaText {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .metaText {
+    transform: translateX(24px);
+    transition: transform var(--dur-base) var(--ease-out) var(--dur-reveal-delay);
+  }
+
+  .card:hover .metaText,
+  .card:focus-within .metaText,
+  .card:has([data-reveal][data-open]) .metaText {
+    transform: none;
+  }
+}
+
 .edited {
   color: var(--text-3);
   font: var(--font-meta);
@@ -172,7 +196,83 @@
 
 /* A collapsed card's summary reads as a subtitle of the header, so it has no divider (§5.6). */
 .summary {
+  display: block;
   margin-top: 2px;
+  padding: 0;
+  border: 0;
+  background: none;
   color: var(--text-3);
   font: var(--font-meta);
+  text-align: left;
+  cursor: pointer;
+  transition: color var(--dur-fast) var(--ease-out);
+}
+
+.summary:hover {
+  color: var(--text-2);
+}
+
+.summary:focus-visible {
+  border-radius: 4px;
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+}
+
+/* §9 reorder grip: centered in the card's top padding, so it never overlaps the title. */
+.grip {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  left: 50%;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 14px;
+  margin-left: -20px;
+  padding: 0;
+  border: 0;
+  border-radius: 0 0 6px 6px;
+  background: none;
+  color: var(--text-4);
+  cursor: grab;
+  touch-action: none;
+}
+
+.grip:hover {
+  color: var(--text-3);
+}
+
+.grip:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: -2px;
+}
+
+:global(html[data-card-drag]),
+:global(html[data-card-drag] *) {
+  cursor: grabbing !important;
+  user-select: none;
+}
+
+:global([data-lifted]) .card,
+:global([data-lifted]) .card::after {
+  transition: none;
+}
+
+:global([data-lifted]) .card::after {
+  opacity: 1;
+}
+
+:global([data-lifted]) [data-reveal] {
+  opacity: 1;
+}
+
+/* §10 touch: the grip's hit area reaches 40 px wide and 24 px tall without moving the title. */
+@media (max-width: 899px) {
+  .grip {
+    height: 24px;
+  }
+
+  .summary {
+    min-height: var(--touch-min);
+  }
 }

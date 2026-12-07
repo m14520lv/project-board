@@ -2,18 +2,22 @@ import { Download, Upload, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { toISODate } from '../logic/format';
-import { describeImport, exportJSON, readImport, replaceBoard, type ImportSummary } from '../logic/transfer';
+import { describeImport, readImport, replaceBoard, type ImportSummary } from '../logic/transfer';
+import { exportBoard } from '../store/actions';
 import type { BoardData } from '../logic/schema';
 import { useBoard } from '../store/board';
 import { useToasts } from '../store/toasts';
 import { useUi } from '../store/ui';
 import { dur, easeIos, easeOut } from '../styles/motion';
+import { HistorySettings } from './settings/HistorySettings';
+import { SyncSettings } from './settings/SyncSettings';
 import styles from './SettingsPanel.module.css';
 
-const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]):not([type="file"]), [tabindex]:not([tabindex="-1"])';
+const FOCUSABLE =
+  'button:not([disabled]), [href], input:not([disabled]):not([type="file"]), [tabindex]:not([tabindex="-1"])';
+const focusable = (root: HTMLElement) => [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => !el.closest('[inert]'));
 
-/** Settings (D-37): a glass slide-over on the right. M5 brings Export and Import JSON forward from M6. */
+/** Settings (D-37): a glass slide-over on the right with Sync, History, and Data (§2.2). */
 export function SettingsPanel() {
   const open = useUi((s) => s.settingsOpen);
   return createPortal(<AnimatePresence>{open && <Panel />}</AnimatePresence>, document.body);
@@ -32,7 +36,14 @@ function Panel() {
     // Safari doesn't focus a clicked button, so fall back to the header's Settings button.
     const active = document.activeElement;
     const opener = active instanceof HTMLElement && active !== document.body ? active : document.querySelector<HTMLElement>('[data-settings-trigger]');
-    ref.current?.querySelector<HTMLElement>(FOCUSABLE)?.focus({ preventScroll: true });
+    const section = useUi.getState().settingsSection;
+    const target = section && ref.current?.querySelector<HTMLElement>(`[data-settings-section="${section}"]`);
+    if (target) {
+      target.scrollIntoView({ block: 'start' });
+      (focusable(target)[0] ?? ref.current?.querySelector<HTMLElement>(FOCUSABLE))?.focus({ preventScroll: true });
+    } else {
+      ref.current?.querySelector<HTMLElement>(FOCUSABLE)?.focus({ preventScroll: true });
+    }
     return () => opener?.focus({ preventScroll: true });
   }, []);
 
@@ -60,23 +71,12 @@ function Panel() {
   /** Tab cycles inside the panel. Handled by hand, since Safari skips buttons in its own tab order. */
   const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
     if (e.key !== 'Tab' || !ref.current) return;
-    const nodes = [...ref.current.querySelectorAll<HTMLElement>(FOCUSABLE)];
+    const nodes = focusable(ref.current);
     if (nodes.length === 0) return;
     e.preventDefault();
     const i = nodes.indexOf(document.activeElement as HTMLElement);
     const next = i === -1 ? 0 : (i + (e.shiftKey ? -1 : 1) + nodes.length) % nodes.length;
     nodes[next]?.focus();
-  };
-
-  const exportBoard = () => {
-    const board = useBoard.getState().board;
-    if (!board) return;
-    const url = URL.createObjectURL(new Blob([exportJSON(board)], { type: 'application/json' }));
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `project-board-${toISODate(new Date())}.json`;
-    a.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 0);
   };
 
   const onFile = async (e: ChangeEvent<HTMLInputElement>) => {
@@ -126,7 +126,10 @@ function Panel() {
           </button>
         </div>
 
-        <section className={styles.section} aria-labelledby="settings-data">
+        <SyncSettings />
+        <HistorySettings />
+
+        <section className={styles.section} aria-labelledby="settings-data" data-settings-section="data">
           <h3 id="settings-data" className={styles.heading}>
             Data
           </h3>

@@ -1,7 +1,7 @@
-import { Check, MoreHorizontal, Trash2 } from 'lucide-react';
+import { Archive, Check, ChevronsDownUp, ChevronsUpDown, MoreHorizontal, Trash2 } from 'lucide-react';
 import { memo, useRef, useState, type CSSProperties } from 'react';
 import { sameFields } from '../../lib/memo';
-import { deleteProject, setProjectColor } from '../../logic/ops';
+import { archiveProject, deleteProject, setCollapsed, setProjectColor } from '../../logic/ops';
 import { PASTEL_KEYS, type PastelKey, type Project } from '../../logic/schema';
 import { useBoard } from '../../store/board';
 import { useToasts } from '../../store/toasts';
@@ -11,9 +11,8 @@ import styles from './CardMenu.module.css';
 
 const label = (k: PastelKey) => k[0]!.toUpperCase() + k.slice(1);
 
-/** The card's ⋯ menu (§5.1). Collapse and Archive join in M7 (D-56). */
-/** Re-renders only for the fields it shows, not for item or status edits. */
-export const CardMenu = memo(CardMenuView, (a, b) => sameFields(a.project, b.project, ['id', 'title', 'color']));
+/** The card's ⋯ menu (§5.1): Color, Collapse, Archive project, Delete. Re-renders only for the fields it shows. */
+export const CardMenu = memo(CardMenuView, (a, b) => sameFields(a.project, b.project, ['id', 'title', 'color', 'collapsed']));
 
 function CardMenuView({ project }: { project: Project }) {
   const trigger = useRef<HTMLButtonElement>(null);
@@ -28,6 +27,18 @@ function CardMenuView({ project }: { project: Project }) {
 
   const pick = (color: PastelKey | null) => {
     useBoard.getState().commit((b, now) => setProjectColor(b, project.id, color, now));
+  };
+
+  const toggleCollapsed = () => {
+    close();
+    useBoard.getState().commit((b, now) => setCollapsed(b, project.id, !project.collapsed, now));
+  };
+
+  const archive = () => {
+    close();
+    const { commit, revert } = useBoard.getState();
+    const step = commit((b, now) => archiveProject(b, project.id, now));
+    if (step) useToasts.getState().show(`Archived “${name}”`, { label: 'Undo', run: () => revert(step) });
   };
 
   const remove = () => {
@@ -87,6 +98,19 @@ function CardMenuView({ project }: { project: Project }) {
             </button>
           </div>
         </div>
+        <div className={styles.separator} role="separator" />
+        <button type="button" role="menuitem" className={styles.item} onClick={toggleCollapsed}>
+          {project.collapsed ? (
+            <ChevronsUpDown size={14} strokeWidth={1.75} aria-hidden="true" />
+          ) : (
+            <ChevronsDownUp size={14} strokeWidth={1.75} aria-hidden="true" />
+          )}
+          {project.collapsed ? 'Expand' : 'Collapse'}
+        </button>
+        <button type="button" role="menuitem" className={styles.item} onClick={archive}>
+          <Archive size={14} strokeWidth={1.75} aria-hidden="true" />
+          Archive project
+        </button>
         <div className={styles.separator} role="separator" />
         <button type="button" role="menuitem" className={styles.item} onClick={() => setConfirming(true)}>
           <Trash2 size={14} strokeWidth={1.75} aria-hidden="true" />

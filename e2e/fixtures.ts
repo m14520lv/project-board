@@ -12,7 +12,11 @@ export const test = base.extend<Fixtures>({
     async ({ page }, use) => {
       const problems: string[] = [];
       page.on('console', (msg) => {
-        if (msg.type() === 'error' || msg.type() === 'warning') problems.push(`[${msg.type()}] ${msg.text()}`);
+        if (msg.type() !== 'error' && msg.type() !== 'warning') return;
+        // The browser's own network log for an HTTP error from the (mocked) GitHub API is expected in sync tests;
+        // the app itself never logs, so anything else still fails.
+        if (/^Failed to load resource/.test(msg.text()) && msg.location().url.startsWith('https://api.github.com/')) return;
+        problems.push(`[${msg.type()}] ${msg.text()}`);
       });
       page.on('pageerror', (err) => problems.push(`[pageerror] ${err.message}`));
       await use();

@@ -11,6 +11,7 @@ import {
   type FocusEvent,
   type KeyboardEvent,
   type MouseEvent,
+  type PointerEvent,
 } from 'react';
 import {
   backspaceAction,
@@ -50,11 +51,12 @@ import { getLastKind, setLastKind } from '../../store/prefs';
 import { dur } from '../../styles/motion';
 import { completeItems } from '../../store/complete';
 import { useUi } from '../../store/ui';
-import { DatePicker } from '../DatePicker';
-import { PriorityMenu, RowMenu, type RowAction } from '../PriorityMenu';
+import type { RowAction } from '../PriorityMenu';
+import { DatePicker, Deferred, PriorityMenu, RowMenu } from '../../lazy';
 import type { ShownPlan } from '../plan/Plan';
 import { ItemRow, type PlanView, type RowApi, type RowElements } from './ItemRow';
 import { SlashMenu, slashOptions, type SlashOption } from './SlashMenu';
+import { cssMs } from '../../lib/tokens';
 import styles from './Items.module.css';
 
 const SINK_HOLD_MS = dur.sinkHold * 1000;
@@ -62,6 +64,40 @@ const SINK_HOLD_MS = dur.sinkHold * 1000;
 const TYPING_IDLE_MS = 600;
 /** Jump-to requests already shown, so a card that mounts later (expanded, or archive opened) doesn't flash twice. */
 let jumpedSeq = 0;
+
+/** A finger moving more than this cancels a long-press; it's a scroll or a drag. */
+const LONG_PRESS_SLOP = 8;
+
+/**
+ * §10 long-press: hold still on a row to open its menu. iOS doesn't send contextmenu for a press on text, so it's
+ * timed here; the click that follows the release is swallowed so the row doesn't also start editing.
+ */
+function longPress(e: PointerEvent<HTMLElement>, open: (point: { x: number; y: number }) => void) {
+  const start = { x: e.clientX, y: e.clientY };
+  const id = e.pointerId;
+  const stop = () => {
+    window.clearTimeout(timer);
+    window.removeEventListener('pointermove', move);
+    window.removeEventListener('pointerup', stop);
+    window.removeEventListener('pointercancel', stop);
+  };
+  const move = (ev: globalThis.PointerEvent) => {
+    if (ev.pointerId === id && Math.hypot(ev.clientX - start.x, ev.clientY - start.y) > LONG_PRESS_SLOP) stop();
+  };
+  const timer = window.setTimeout(() => {
+    stop();
+    const swallow = (ev: Event) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+    };
+    window.addEventListener('click', swallow, { capture: true, once: true });
+    window.setTimeout(() => window.removeEventListener('click', swallow, { capture: true }), 800);
+    open(start);
+  }, cssMs('--dur-long-press', 500));
+  window.addEventListener('pointermove', move);
+  window.addEventListener('pointerup', stop);
+  window.addEventListener('pointercancel', stop);
+}
 
 interface Props {
   project: Project;
@@ -215,15 +251,16 @@ export function ItemsEditor({ project, settings, now }: Props) {
     focusRow(restore.caret.itemId, restore.caret.offset);
   }, [restore, project.id, focusRow]);
 
-  // Jump-to from the rail (§8): open Archived if the item is there, then scroll to the row and flash it.
+  // Jump-to from the rail or ⌘K (§8, §9): open Archived if the item is there, then scroll to the row and flash it.
   const jump = useUi((s) => s.jump);
   useEffect(() => {
-    if (!jump || jump.projectId !== project.id || jump.seq <= jumpedSeq) return;
-    if (!showArchived && archived.some((i) => i.id === jump.itemId)) {
+    if (!jump || !('itemId' in jump) || jump.projectId !== project.id || jump.seq <= jumpedSeq) return;
+    const { itemId } = jump;
+    if (!showArchived && archived.some((i) => i.id === itemId)) {
       setShowArchived(true);
       return;
     }
-    const row = wrapRef.current?.querySelector<HTMLElement>(`[data-item-id="${CSS.escape(jump.itemId)}"]`);
+    const row = wrapRef.current?.querySelector<HTMLElement>(`[data-item-id="${CSS.escape(itemId)}"]`);
     if (!row) return;
     jumpedSeq = jump.seq;
     revealAndFlash(row);
@@ -504,6 +541,14 @@ export function ItemsEditor({ project, settings, now }: Props) {
         e.preventDefault();
         setSlash(null);
         setOverlay({ type: 'menu', itemId: item.id, point: { x: e.clientX, y: e.clientY } });
+      },
+
+      onRowPointerDown: (e, item) => {
+        if (e.pointerType !== 'touch' || item.done || !e.isPrimary) return;
+        longPress(e, (point) => {
+          setSlash(null);
+          setOverlay({ type: 'menu', itemId: item.id, point });
+        });
       },
 
       // §5.4: clicking a highlighted token before it converts keeps it as plain words.
@@ -920,31 +965,37 @@ export function ItemsEditor({ project, settings, now }: Props) {
           )}
         </div>
       )}
-      <DatePicker
-        anchor={overlay?.type === 'due' ? (els.current.get(overlay.itemId)?.row ?? null) : null}
-        open={overlay?.type === 'due' && !!overlayItem}
-        value={overlayItem?.due ?? null}
-        ctx={ctx}
-        onPick={pickDue}
-        onClose={closeOverlay}
-      />
-      <PriorityMenu
-        anchor={overlay?.type === 'priority' ? overlay.anchor : null}
-        open={overlay?.type === 'priority' && !!overlayItem}
-        rank={overlayItem ? (rankOf.get(overlayItem.id) ?? null) : null}
-        onPick={pickPriority}
-        onClose={closeOverlay}
-      />
-      <RowMenu
-        anchor={overlay?.type === 'menu' ? (els.current.get(overlay.itemId)?.textarea ?? null) : null}
-        point={overlay?.type === 'menu' ? overlay.point : null}
-        open={overlay?.type === 'menu' && !!overlayItem}
-        plan={menuPlan === 'today' || menuPlan === 'tomorrow' ? menuPlan : 'other'}
-        rank={overlayItem ? (rankOf.get(overlayItem.id) ?? null) : null}
-        onAction={menuAction}
-        onPriority={pickPriority}
-        onClose={closeOverlay}
-      />
+      <Deferred when={overlay?.type === 'due'}>
+        <DatePicker
+          anchor={overlay?.type === 'due' ? (els.current.get(overlay.itemId)?.row ?? null) : null}
+          open={overlay?.type === 'due' && !!overlayItem}
+          value={overlayItem?.due ?? null}
+          ctx={ctx}
+          onPick={pickDue}
+          onClose={closeOverlay}
+        />
+      </Deferred>
+      <Deferred when={overlay?.type === 'priority'}>
+        <PriorityMenu
+          anchor={overlay?.type === 'priority' ? overlay.anchor : null}
+          open={overlay?.type === 'priority' && !!overlayItem}
+          rank={overlayItem ? (rankOf.get(overlayItem.id) ?? null) : null}
+          onPick={pickPriority}
+          onClose={closeOverlay}
+        />
+      </Deferred>
+      <Deferred when={overlay?.type === 'menu'}>
+        <RowMenu
+          anchor={overlay?.type === 'menu' ? (els.current.get(overlay.itemId)?.textarea ?? null) : null}
+          point={overlay?.type === 'menu' ? overlay.point : null}
+          open={overlay?.type === 'menu' && !!overlayItem}
+          plan={menuPlan === 'today' || menuPlan === 'tomorrow' ? menuPlan : 'other'}
+          rank={overlayItem ? (rankOf.get(overlayItem.id) ?? null) : null}
+          onAction={menuAction}
+          onPriority={pickPriority}
+          onClose={closeOverlay}
+        />
+      </Deferred>
       {slash && slashItem && slashAnchor && (
         <SlashMenu
           anchor={slashAnchor}

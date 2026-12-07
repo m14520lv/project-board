@@ -1,16 +1,26 @@
 import { create } from 'zustand';
 import type { MobileView } from '../components/MobileTabs';
-import type { ItemRef } from '../logic/schedule';
+
+/** What a jump (rail click, ⌘K result) should show: an item row, or the card's title or status row. */
+export type JumpTarget = { projectId: string } & ({ itemId: string } | { part: 'title' | 'status' });
+
+/** Settings sections that can be asked for, e.g. by the sync dot's error state. */
+export type SettingsSection = 'sync' | 'history' | 'data' | null;
 
 /** View state shared across components. Never saved and never part of undo. */
 interface UiState {
   view: MobileView;
   settingsOpen: boolean;
-  /** A rail click asking the board to show an item (§8); `seq` makes each click a new request. */
-  jump: (ItemRef & { seq: number }) | null;
+  settingsSection: SettingsSection;
+  paletteOpen: boolean;
+  archivedOpen: boolean;
+  /** A request to show something on the board (§8, §9); `seq` makes each request new. */
+  jump: (JumpTarget & { seq: number }) | null;
   setView: (view: MobileView) => void;
-  setSettingsOpen: (open: boolean) => void;
-  jumpTo: (ref: ItemRef) => void;
+  setSettingsOpen: (open: boolean, section?: SettingsSection) => void;
+  setPaletteOpen: (open: boolean) => void;
+  setArchivedOpen: (open: boolean) => void;
+  jumpTo: (target: JumpTarget) => void;
 }
 
 let seq = 0;
@@ -18,8 +28,13 @@ let seq = 0;
 export const useUi = create<UiState>((set) => ({
   view: 'board',
   settingsOpen: false,
+  settingsSection: null,
+  paletteOpen: false,
+  archivedOpen: false,
   jump: null,
   setView: (view) => set({ view }),
-  setSettingsOpen: (settingsOpen) => set({ settingsOpen }),
-  jumpTo: (ref) => set({ jump: { ...ref, seq: ++seq } }),
+  setSettingsOpen: (settingsOpen, settingsSection = null) => set({ settingsOpen, settingsSection }),
+  setPaletteOpen: (paletteOpen) => set({ paletteOpen }),
+  setArchivedOpen: (archivedOpen) => set({ archivedOpen }),
+  jumpTo: (target) => set({ jump: { ...target, seq: ++seq } }),
 }));

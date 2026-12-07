@@ -1,0 +1,116 @@
+# Project board
+
+A calm, local-first board for personal projects: one card per project, a checklist on each card, a status line, and a
+**Today** rail that collects what to do today, tomorrow, and what needs attention.
+
+Live app: **https://m14520lv.github.io/project-board/** · Demo with fake data: [`?demo=1`](https://m14520lv.github.io/project-board/?demo=1)
+
+- Everything is saved on your device first (IndexedDB), so it works offline and never waits on the network.
+- Sync is optional. When you turn it on, the board is kept in a **private** GitHub repo you own, and every device you
+  connect stays in step. Nothing is stored in this public repo, and there is no server, analytics, or third-party script.
+- The demo board (`?demo=1`) is generated fake data. It lives in memory only and never syncs.
+
+## Turn on sync (once, about 5 minutes)
+
+You need a GitHub account. The app talks only to `api.github.com`, and only after you save a token in Settings.
+
+### 1. Create the private data repo
+
+1. Go to <https://github.com/new>.
+2. **Repository name:** `project-board-data`. **Visibility: Private.**
+3. Tick **Add a README** (any file works; it just makes the repo non-empty), then **Create repository**.
+4. In the new repo, choose **Add file → Create new file**, name it `data.json`, type `{}` as its only content, and
+   **Commit changes**. (If you skip this, the app creates the file on first sync.)
+
+### 2. Create a fine-grained token that can only touch that repo
+
+1. Open <https://github.com/settings/personal-access-tokens/new>
+   (GitHub → your avatar → **Settings → Developer settings → Personal access tokens → Fine-grained tokens →
+   Generate new token**).
+2. **Token name:** `project-board sync`.
+3. **Expiration:** *Custom* → one year from today (the longest GitHub allows). Put a reminder in your calendar.
+4. **Resource owner:** your own account.
+5. **Repository access:** *Only select repositories* → pick **`project-board-data`** and nothing else.
+6. **Permissions → Repository permissions → Contents: Read and write.** Leave everything else at *No access*.
+   (GitHub adds *Metadata: Read-only* automatically; that's expected.)
+7. **Generate token**, then copy it. It starts with `github_pat_`. GitHub shows it only once.
+
+Keep the token to yourself: don't paste it into chat, email, an issue, or a file in any repo. Its only home is the app's
+Settings on your own devices.
+
+### 3. Paste it into the app
+
+1. Open the app (not the demo) and click the **gear** in the top right to open **Settings**.
+2. Under **Sync**, fill in:
+   - **Owner:** your GitHub username.
+   - **Repository:** `project-board-data` (already filled in).
+   - **Token:** paste the token.
+3. Click **Turn on sync**. The dot next to the gear turns gray with “Synced just now” when it's done.
+
+The token field is cleared after saving and from then on shows only `••••` plus its last four characters. The token is
+stored in this browser's `localStorage` and sent only in the `Authorization` header to `api.github.com`.
+
+**If this device and GitHub both already have a board**, the app stops before writing anything and asks you to pick, with
+the number of projects and items on each side:
+
+- **Merge both:** keep everything from both. Where the same thing changed on both, the newer edit wins.
+- **Keep this device:** GitHub's board is replaced by this one.
+- **Keep GitHub:** this device's board is replaced by GitHub's.
+- **Cancel and turn sync off:** nothing changes on either side.
+
+### 4. Each additional device
+
+Repeat step 3 on every device (you can reuse the same token, or make one per device). Optionally rename the device
+under **Settings → Sync → This device**; the name appears in commit messages and History.
+
+### Day to day
+
+- **The dot** next to the gear: gray = synced, pulsing = syncing, amber = changes waiting (offline, or GitHub asked us
+  to slow down; it retries by itself), red = needs you. Click it to open Settings → Sync with the reason.
+- **Offline:** keep working. Changes queue on the device and push when you're back online, even after a reload.
+- **History:** Settings → History → **Show versions** lists the last 50 versions. Open one for a read-only look and
+  **Restore this version** to make it current on every device (you can undo right after).
+- **Export / Import JSON** under Settings → Data work with or without sync.
+
+### When the token expires or is revoked
+
+The dot turns red and Settings says GitHub didn't accept the token. Your changes are safe on the device. Make a new
+token (step 2), click **Replace** next to the old one in Settings → Sync, paste, and **Save**. Everything waiting
+syncs right away.
+
+**Forget token** in Settings → Sync removes the token from that device and turns sync off; the board stays.
+
+## Using the board
+
+| | |
+|---|---|
+| New project | **N**, or the **New project** button |
+| Search, jump, and commands | **⌘K** (Ctrl+K), or click **Search** in the header |
+| Undo / redo | **⌘Z** / **⇧⌘Z** |
+| New item / indent / outdent | **Enter** / **Tab** / **⇧Tab** |
+| Plan an item | type `!today` (`!t`) or `!tomorrow` (`!tm`) in the item text; `!1`–`!9` also sets a priority |
+| Set a due date | type `@fri`, `@dec 12`, `@in 3 days`, `@eow`, or `@next week`, or press **⌥D** for the picker |
+| Move an item | **⌃⌘↑ / ⌃⌘↓** (Ctrl+Shift+↑/↓); in the Today rail, drag the row |
+| Reorder cards | drag the **⋮⋮** grip at the top of a card, or focus it and press **Space**, the arrow keys, **Space** |
+| Collapse, archive, delete | the card's **⋯** menu; archived projects are in the drawer at the end of the board |
+
+On screens narrower than 900 px the board is one column with **Board** and **Today** tabs at the bottom; tap a row to
+show its actions and long-press for more.
+
+## Development
+
+Requires Node 20+.
+
+```sh
+npm install
+npm run dev          # http://localhost:5173
+npm run test         # Vitest, 100% coverage on src/logic
+npm run e2e          # Playwright on Chromium and WebKit (builds and serves the app with its CSP)
+npm run e2e:update   # refresh visual snapshots (only for intentional changes)
+npm run screens -- 1 # screenshot review pass, see docs/ui-review-log.md
+npm run build
+```
+
+Sync is tested end to end against an in-memory fake of the GitHub API (`e2e/github.ts`); the tests never use a real
+token or repo. Product decisions and spec clarifications are in [`docs/decisions.md`](docs/decisions.md); the spec
+is [`SPEC.md`](SPEC.md).

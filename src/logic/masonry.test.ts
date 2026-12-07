@@ -12,6 +12,12 @@ describe('masonryLayout', () => {
     expect(masonryLayout([], 700, { ...o, maxWidth: 300 }).columnWidth).toBe(300);
   });
 
+  it('falls back to one column when the size tokens read 0 before the stylesheet applies', () => {
+    const unstyled = { minWidth: 0, maxWidth: 0, gap: 0 };
+    expect(masonryLayout([10, 20], 1100, unstyled)).toMatchObject({ columns: 1, columnOf: [0, 0] });
+    expect(masonryLayout([10], 0, unstyled).columns).toBe(1);
+  });
+
   it('always has one column, never a negative width', () => {
     expect(masonryLayout([100], 200, o)).toMatchObject({ columns: 1, columnWidth: 200 });
     expect(masonryLayout([100], -10, o).columnWidth).toBe(0);

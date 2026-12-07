@@ -239,7 +239,15 @@
 
 /* The hit area grows to 40 px, but the hover fill stays the visible size (content-box). */
 @media (max-width: 899px) {
+  /* Far enough below the title that the ⋯ and archive hit areas don't overlap. */
+  .row {
+    margin-top: var(--space-5);
+    padding-bottom: var(--space-1);
+  }
+
   .chevron {
+    position: relative;
+    z-index: 1;
     width: var(--touch-min);
     height: var(--touch-min);
     margin: -11px -13px -11px -16px;

@@ -33,6 +33,11 @@
   z-index: 1;
 }
 
+/* While the pointer crosses the next row on its way to the open kind control, the control's row stays on top. */
+.row:has([data-kinds-open]) {
+  z-index: 2;
+}
+
 /* Row selection (Notion style): a soft tint that reaches a little into the card padding. Adjacent selected rows
    cover the gap between them and join into one block. */
 .row::before {
@@ -210,7 +215,7 @@
   background: var(--text-2);
 }
 
-/* §5.4 kind toggle: hovering the marker shows ○ • ¶ right below it (opacity only, 80 ms delay, 120 ms). */
+/* §5.4 kind toggle: ○ • ¶ right below the marker. kindMenu.ts opens it after a rest on the marker (D-88). */
 .kinds {
   position: absolute;
   z-index: 20;
@@ -242,12 +247,14 @@
   display: none;
 }
 
-@media (hover: hover) {
-  .markerSlot:hover .kinds {
-    opacity: 1;
-    pointer-events: auto;
-    transition-delay: var(--dur-reveal-delay);
-  }
+.markerSlot[data-kinds-open] > .kinds {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.row[data-typing] .kinds {
+  opacity: 0;
+  pointer-events: none;
 }
 
 .kind {
@@ -588,4 +595,39 @@
 .slashHint {
   color: var(--text-3);
   font: var(--font-meta);
+}
+
+/* §10 touch: every row control gets a 40 px hit area. The extra area is a centered pseudo-element, so nothing moves. */
+@media (max-width: 899px) {
+  .row {
+    -webkit-touch-callout: none;
+  }
+
+  /* 32 px buttons 8 px apart: each 40 px hit area is its own. */
+  .actions {
+    top: -6px;
+    gap: var(--space-2);
+  }
+
+  .action {
+    position: relative;
+    width: 32px;
+    height: 32px;
+  }
+
+  .check::after,
+  .action::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: var(--touch-min);
+    height: var(--touch-min);
+    transform: translate(-50%, -50%);
+  }
+
+  .add,
+  .archiveToggle {
+    min-height: var(--touch-min);
+  }
 }

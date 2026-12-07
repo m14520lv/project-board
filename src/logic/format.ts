@@ -43,3 +43,10 @@ export function formatShortDate(t: string, now: Date): string {
   const d = new Date(t);
   return d.getFullYear() === now.getFullYear() ? format(d, 'MMM d') : format(d, 'MMM d, yyyy');
 }
+
+/** A CSS duration ("1000ms", "0.3s") in milliseconds, or null when it isn't one. */
+export function parseDuration(value: string): number | null {
+  const m = /^\s*(\d*\.?\d+)(ms|s)\s*$/.exec(value);
+  if (!m) return null;
+  return Number(m[1]) * (m[2] === 's' ? 1000 : 1);
+}

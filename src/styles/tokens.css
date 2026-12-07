@@ -138,6 +138,11 @@
   --dur-collapse: 260ms;
   --dur-flash: 700ms;
   --dur-tooltip-delay: 400ms;
+  /* D-88: the kind control opens after the pointer rests on a marker this long, and closes this long after it leaves. */
+  --dur-kind-menu-delay: 1000ms;
+  --dur-kind-menu-grace: 300ms;
+  /* §10: hold this long on a row (touch) to open its menu. */
+  --dur-long-press: 500ms;
   --scale-press: 0.97;
   --scale-press-check: 0.9;
   --scale-hover-swatch: 1.08;
@@ -154,6 +159,9 @@
 @media (max-width: 899px) {
   :root {
     --page-pad: 16px;
+    /* §10: rows sit 40 px apart or more, so each checkbox's 40 px hit area is its own. */
+    --row-min: 34px;
+    --row-gap: 6px;
   }
 }
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { d } from '../test/factories';
-import { formatLastEdited, formatLeftCount, formatRailDate, formatShortDate, formatTimestamp, toISODate } from './format';
+import { formatLastEdited, formatLeftCount, formatRailDate, formatShortDate, formatTimestamp, parseDuration, toISODate } from './format';
 
 describe('toISODate', () => {
   it('uses the local calendar date, not UTC', () => {
@@ -68,5 +68,15 @@ describe('formatTimestamp / formatShortDate', () => {
     const now = d(2026, 12, 2);
     expect(formatShortDate(d(2026, 11, 28).toISOString(), now)).toBe('Nov 28');
     expect(formatShortDate(d(2025, 11, 28).toISOString(), now)).toBe('Nov 28, 2025');
+  });
+});
+
+describe('parseDuration', () => {
+  it('reads ms and s, and rejects anything else', () => {
+    expect(parseDuration(' 1000ms')).toBe(1000);
+    expect(parseDuration('0.3s')).toBe(300);
+    expect(parseDuration('.5s')).toBe(500);
+    expect(parseDuration('')).toBeNull();
+    expect(parseDuration('fast')).toBeNull();
   });
 });

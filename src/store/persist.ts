@@ -24,3 +24,28 @@ export async function loadLocal(now: string): Promise<LoadResult> {
 export function saveLocal(board: BoardData): Promise<void> {
   return set(BOARD_KEY, board, db());
 }
+
+const SYNC_KEY = 'sync';
+
+/**
+ * Sync bookkeeping that must survive a reload, so offline edits still push later (§2.2 offline queue). The board in
+ * IndexedDB is the queue itself; this records what GitHub last had and which entities changed since. Never the token.
+ */
+export interface SyncMeta {
+  /** `owner/repo` this meta belongs to. Pointing sync at another repo starts over. */
+  repo: string;
+  sha: string | null;
+  /** The first sync for this repo has run (or the user made the connect choice). */
+  linked: boolean;
+  lastSyncedAt: string | null;
+  /** Entities changed since the last successful push, e.g. "item:abc" (D-43). */
+  pending: string[];
+}
+
+export async function loadSyncMeta(): Promise<SyncMeta | undefined> {
+  return get<SyncMeta>(SYNC_KEY, db());
+}
+
+export function saveSyncMeta(meta: SyncMeta): Promise<void> {
+  return set(SYNC_KEY, meta, db());
+}

@@ -7,3 +7,7 @@
   top: 0;
   left: 0;
 }
+
+.slot[data-lifted] {
+  z-index: 5;
+}

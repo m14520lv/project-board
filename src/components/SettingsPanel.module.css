@@ -173,3 +173,278 @@
   outline: var(--focus-ring);
   outline-offset: var(--focus-offset);
 }
+
+/* §2.3 Sync form */
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.fieldRow {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-2);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.label {
+  color: var(--text-2);
+  font: var(--font-meta);
+  font-weight: var(--fw-semibold);
+}
+
+.fieldHint {
+  color: var(--text-3);
+  font: var(--font-meta);
+}
+
+.input {
+  width: 100%;
+  min-width: 0;
+  height: 32px;
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--r-button);
+  background-color: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--ring);
+  color: var(--text);
+  font: var(--font-control);
+}
+
+.input::placeholder {
+  color: var(--text-4);
+}
+
+.input:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 0;
+}
+
+.tokenRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 32px;
+}
+
+.tokenHint {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-2);
+  font: var(--font-control);
+}
+
+.tokenHint svg {
+  color: var(--text-3);
+}
+
+.linkButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  align-self: flex-start;
+  padding: 2px 4px;
+  border-radius: 6px;
+  color: var(--text-2);
+  font: var(--font-meta);
+  font-weight: var(--fw-semibold);
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+
+.linkButton:hover {
+  background-color: var(--hover);
+}
+
+.primary {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 30px;
+  padding: 0 var(--space-3);
+  border-radius: var(--r-button);
+  background-color: var(--text);
+  color: var(--surface);
+  font: var(--font-control);
+  font-weight: var(--fw-semibold);
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    transform var(--dur-press) var(--ease-out);
+}
+
+.primary:hover {
+  background-color: color-mix(in srgb, var(--text), var(--surface) 15%);
+}
+
+.primary:active {
+  transform: scale(var(--scale-press));
+}
+
+.primary:disabled,
+.button:disabled,
+.form[inert],
+.field[inert] {
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+.syncLine {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-2);
+  font: var(--font-control);
+}
+
+.syncLine[data-state='error'] {
+  color: var(--alert-text);
+}
+
+.syncLine[data-state='pending'] svg {
+  color: var(--warn-text);
+}
+
+.syncDot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background-color: var(--text-3);
+}
+
+.syncLine[data-state='pending'] .syncDot {
+  background-color: var(--warn-text);
+}
+
+/* Connect choice: three stacked options, the first (merge) focused. */
+.choices {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin-top: var(--space-3);
+}
+
+.choice {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--r-button);
+  background-color: var(--surface-2);
+  text-align: left;
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    transform var(--dur-press) var(--ease-out);
+}
+
+.choice:hover {
+  background-color: var(--row-selected);
+}
+
+.choice:active {
+  transform: scale(var(--scale-press));
+}
+
+.choiceTitle {
+  color: var(--text);
+  font: var(--font-control);
+  font-weight: var(--fw-semibold);
+}
+
+.choiceText {
+  color: var(--text-3);
+  font: var(--font-meta);
+}
+
+/* §2.2 History */
+.versions,
+.previewList {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.versions {
+  max-height: 280px;
+  overflow-y: auto;
+  border-radius: var(--r-button);
+  box-shadow: inset 0 0 0 1px var(--ring);
+}
+
+.version {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  gap: 1px;
+  padding: var(--space-2) var(--space-3);
+  text-align: left;
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+
+.versions li + li .version {
+  box-shadow: inset 0 1px 0 var(--ring);
+}
+
+.version:hover {
+  background-color: var(--hover);
+}
+
+.versionDate {
+  color: var(--text);
+  font: var(--font-control);
+}
+
+.versionMeta {
+  color: var(--text-3);
+  font: var(--font-meta);
+}
+
+.previewList {
+  gap: 4px;
+  margin-top: var(--space-2);
+}
+
+.previewList li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.previewTitle {
+  overflow: hidden;
+  color: var(--text-2);
+  font: var(--font-control);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.linkButton:focus-visible,
+.primary:focus-visible,
+.choice:focus-visible,
+.version:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+@media (max-width: 899px) {
+  .input {
+    height: 40px;
+    font-size: 16px;
+  }
+
+  .primary,
+  .button,
+  .cancel,
+  .danger {
+    min-height: 40px;
+  }
+}

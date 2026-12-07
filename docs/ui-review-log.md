@@ -4,6 +4,29 @@ Screenshot review loop (SPEC §14.4), run after every milestone with at least 2 
 
 ---
 
+## Fixes + M6–M9: ⌘K, sync UI, reorder, collapse, archived drawer, mobile, dark, lazy loading
+
+New script states: palette (empty and with a query), collapsed card, card lifted by keyboard, and mobile row actions after a tap. From this pass on, 390 px shots capture the viewport as seen, because a full-page capture paints the fixed Board/Today bar mid-page.
+
+### Pass 1
+All 27 states in light and dark at 1440 and 390. The archived-drawer state is skipped because the demo has no archived projects; E2E covers the drawer.
+
+| # | Checklist item | Finding | Fix |
+|---|---|---|---|
+| 1 | Nothing typed is lost or misapplied | With a cold cache, typing right after clicking Search reached the board before the lazy palette mounted: the "n" made a new project and "ch" became its title. | While the palette or Settings is open or loading, the single-key shortcuts are ignored (D-102). An E2E test holds the palette's chunk and presses N. |
+| 2 | Disabled things look disabled | In the demo, Settings → Sync looked fully usable (solid "Turn on sync", full-contrast fields), but the form is inert. | The inert form is dimmed to 50%, like disabled buttons (D-104). |
+| 3 | Touch targets (§10) | Hit areas overlapped below 900 px: ⋯ vs. the status archive button, adjacent checkboxes (34 px apart), row actions (24 px, 2 px apart), and the status chevron vs. the first row's badge. | Spacing and pseudo-element hit areas, each with its own 40 px (D-100). Verified by measuring boxes, and by the touch-target test at 390 and 768. |
+
+### Pass 2
+| # | Checklist item | Finding | Fix |
+|---|---|---|---|
+| 1 | Disabled things look disabled | "This device" sat outside the dimmed form in the demo: empty, editable, and full contrast. | It's inert and dimmed in the demo too, and shows its default name ("Mac · Chrome") as a placeholder. |
+| 2 | No noise on touch | The palette showed an ESC key hint on phones, which have no Esc key. | Hidden on `(hover: none) and (pointer: coarse)`. The hint also moved to the pill radius and tracking tokens instead of hard-coded values. |
+| 3 | Dark mode | Board, palette, settings, collapsed, lifted, and mobile states: no pure black or white surfaces, pills hold their hue, and the lifted card's shadow reads in both modes. | None needed. |
+
+### Pass 3
+Re-shot after the fixes. Settings in the demo reads as unavailable but legible. The palette on phones is clean. Mobile rows breathe without looking sparse. The lifted card and collapsed summary look right in both modes. No further issues.
+
 ## M4–M5: plans, due dates, picker, tokens, hover actions, priorities, Today rail, Settings
 
 ### Pass 1

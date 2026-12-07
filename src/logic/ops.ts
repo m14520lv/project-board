@@ -1,5 +1,5 @@
-import { orderBefore } from './order';
-import type { BoardData, PastelKey, Project, StatusEntry } from './schema';
+import { orderBefore, orderBetween } from './order';
+import type { BoardData, PastelKey, Project, Settings, StatusEntry } from './schema';
 import { normalizeStatus } from './status';
 
 /** Pure board operations. Each returns a new board and keeps untouched entities by reference (history.ts relies on it). */
@@ -86,4 +86,42 @@ export function editStatus(board: BoardData, id: string, text: string, now: stri
 /** Deletion is a tombstone, so another device can never bring it back (§2.2). */
 export function deleteProject(board: BoardData, id: string, now: string): BoardData {
   return mapProject(board, id, (p) => ({ ...p, deletedAt: now, updatedAt: now }));
+}
+
+/** Archived projects, most recently archived first (§9 drawer). */
+export function archivedProjects(board: BoardData): Project[] {
+  return board.projects
+    .filter((p) => !p.deletedAt && p.archivedAt)
+    .sort((a, b) => (b.archivedAt as string).localeCompare(a.archivedAt as string) || a.id.localeCompare(b.id));
+}
+
+/** Archiving is a project field, not a content edit (§5.2), so lastTouchedAt stays. */
+export function archiveProject(board: BoardData, id: string, now: string): BoardData {
+  return mapProject(board, id, (p) => (p.archivedAt ? p : { ...p, archivedAt: now, updatedAt: now }));
+}
+
+/** A restored project goes back to the place it had on the board. */
+export function restoreProject(board: BoardData, id: string, now: string): BoardData {
+  return mapProject(board, id, (p) => (p.archivedAt ? { ...p, archivedAt: null, updatedAt: now } : p));
+}
+
+/**
+ * Moves a live project to `index` in board order (§9). Only its own `order` changes, to a value between its new
+ * neighbours (D-26), so another device's reorder of other cards merges cleanly.
+ */
+export function moveProject(board: BoardData, id: string, index: number, now: string): BoardData {
+  const live = liveProjects(board);
+  const from = live.findIndex((p) => p.id === id);
+  if (from === -1) return board;
+  const rest = live.filter((p) => p.id !== id);
+  const to = Math.max(0, Math.min(index, rest.length));
+  if (to === from) return board;
+  const order = orderBetween(rest[to - 1]?.order ?? null, rest[to]?.order ?? null);
+  return mapProject(board, id, (p) => ({ ...p, order, updatedAt: now }));
+}
+
+/** Theme is a synced setting, so it merges with the rest of the settings object (D-06). */
+export function setTheme(board: BoardData, theme: Settings['theme'], now: string): BoardData {
+  if (board.settings.theme === theme) return board;
+  return { ...board, settings: { ...board.settings, theme, updatedAt: now } };
 }

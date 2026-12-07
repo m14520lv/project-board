@@ -72,7 +72,7 @@ function StatusRowView({ project, settings, now }: StatusRowProps) {
   const history = visibleHistory(project.status);
 
   return (
-    <div className={styles.row}>
+    <div className={styles.row} data-jump="status">
       <Tooltip content="Status history">
         <button
           ref={chevron}

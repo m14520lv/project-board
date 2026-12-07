@@ -1,0 +1,135 @@
+/* §9 archived-projects drawer: muted, at the end of the board, compact read-only cards. */
+.drawer {
+  margin-top: var(--space-6);
+  scroll-margin-top: calc(var(--header-h, 64px) + var(--space-4));
+}
+
+.toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+  padding: 0 var(--space-2) 0 4px;
+  border: 0;
+  border-radius: var(--r-button);
+  background: none;
+  color: var(--text-3);
+  font: var(--font-meta);
+  cursor: pointer;
+  transition:
+    color var(--dur-fast) var(--ease-out),
+    background-color var(--dur-fast) var(--ease-out);
+}
+
+.toggle:hover {
+  background: var(--hover);
+  color: var(--text-2);
+}
+
+.toggle:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 1px;
+}
+
+.chevron {
+  transition: transform var(--dur-base) var(--ease-out);
+}
+
+.chevron[data-open] {
+  transform: rotate(90deg);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--r-card);
+  corner-shape: squircle;
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--text-2);
+  font: var(--font-title);
+  letter-spacing: var(--tracking-title);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.restore {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  min-height: 26px;
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--r-button);
+  background: var(--hover);
+  color: var(--text-2);
+  font: var(--font-meta);
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    color var(--dur-fast) var(--ease-out),
+    background-color var(--dur-fast) var(--ease-out);
+}
+
+.restore:hover {
+  background: var(--row-selected);
+  color: var(--text);
+}
+
+.restore:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 1px;
+}
+
+.status {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  color: var(--text-3);
+  font: var(--font-meta);
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.meta {
+  margin: 0;
+  color: var(--text-3);
+  font: var(--font-meta);
+}
+
+@media (max-width: 899px) {
+  .toggle,
+  .restore {
+    min-height: 40px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chevron {
+    transition: none;
+  }
+}

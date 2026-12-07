@@ -1,7 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { casual } from 'chrono-node';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { d, MON_FRI } from '../test/factories';
 import { planContext } from './plan';
-import { combineEffects, endOfWorkWeek, findTokens, isOpenEnded, nextMonday, parseDate, stripTokens } from './tokens';
+import { combineEffects, endOfWorkWeek, findTokens, isOpenEnded, nextMonday, parseDate, setDateParser, stripTokens } from './tokens';
+
+beforeEach(() => setDateParser(casual));
+afterEach(() => setDateParser(null));
 
 // Wed Dec 2 2026.
 const ctx = planContext(d(2026, 12, 2), MON_FRI);
@@ -9,6 +13,13 @@ const fri = planContext(d(2026, 12, 4), MON_FRI);
 const texts = (s: string, c = ctx) => findTokens(s, c).map((t) => t.text);
 
 describe('parseDate (D-15)', () => {
+  it('parses only the fixed phrases until chrono-node has loaded', () => {
+    setDateParser(null);
+    expect(parseDate('fri', ctx)).toBeNull();
+    expect(parseDate('eow', ctx)).toBe('2026-12-04');
+    expect(parseDate('next week', ctx)).toBe('2026-12-07');
+  });
+
   it('parses forward dates with chrono', () => {
     expect(parseDate('fri', ctx)).toBe('2026-12-04');
     expect(parseDate('dec 12', ctx)).toBe('2026-12-12');

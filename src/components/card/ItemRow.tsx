@@ -8,6 +8,7 @@ import {
   type CSSProperties,
   type KeyboardEvent,
   type MouseEvent,
+  type PointerEvent,
   type ReactNode,
   type SyntheticEvent,
 } from 'react';
@@ -18,6 +19,7 @@ import { dur, easeOut, springLayout, springPop } from '../../styles/motion';
 import { PlanPill, planStyles, PriorityBadge, type ShownPlan } from '../plan/Plan';
 import { Tooltip } from '../Tooltip';
 import styles from './Items.module.css';
+import { closeKindMenu, markerEnter, markerLeave, markerMove } from './kindMenu';
 
 /** What a row needs from its editor. One stable object per card, so rows only re-render when their own item changes. */
 export interface RowApi {
@@ -30,6 +32,8 @@ export interface RowApi {
   onRowMouseDown: (e: MouseEvent<HTMLElement>, item: Item) => void;
   onTextClick: (e: MouseEvent<HTMLTextAreaElement>, item: Item) => void;
   onContextMenu: (e: MouseEvent<HTMLElement>, item: Item) => void;
+  /** §10: a touch long-press opens the same menu as a right-click. */
+  onRowPointerDown: (e: PointerEvent<HTMLElement>, item: Item) => void;
   onToggle: (item: Item) => void;
   onKind: (item: Item, kind: ItemKind) => void;
   onPlan: (item: Item, plan: 'today' | 'tomorrow') => void;
@@ -122,6 +126,7 @@ export const ItemRow = memo(function ItemRow(props: RowProps) {
       style={{ '--indent': item.indent } as CSSProperties}
       onMouseDown={(e) => api.onRowMouseDown(e, item)}
       onContextMenu={(e) => api.onContextMenu(e, item)}
+      onPointerDown={(e) => api.onRowPointerDown(e, item)}
     >
       {open && plan?.plan === 'address' && <span className={planStyles.addressBar} aria-hidden="true" />}
       {open && (rank !== null || prioritized) && (
@@ -141,7 +146,7 @@ export const ItemRow = memo(function ItemRow(props: RowProps) {
         )}
       </AnimatePresence>
       {item.kind !== 'text' && (
-        <span className={styles.markerSlot}>
+        <span className={styles.markerSlot} onPointerEnter={markerEnter} onPointerMove={markerMove} onPointerLeave={markerLeave}>
           {item.kind === 'check' ? (
             <button
               type="button"
@@ -159,7 +164,7 @@ export const ItemRow = memo(function ItemRow(props: RowProps) {
           ) : (
             <span className={styles.bullet} aria-hidden="true" />
           )}
-          <span className={styles.kinds} role="group" aria-label="Kind">
+          <span className={styles.kinds} role="group" aria-label="Kind" data-kinds="">
             {KIND_OPTIONS.map((o) => (
               <button
                 key={o.kind}
@@ -170,7 +175,10 @@ export const ItemRow = memo(function ItemRow(props: RowProps) {
                 aria-label={o.label}
                 aria-pressed={item.kind === o.kind}
                 onMouseDown={(e) => e.preventDefault()}
-                onClick={() => api.onKind(item, o.kind)}
+                onClick={() => {
+                  closeKindMenu();
+                  api.onKind(item, o.kind);
+                }}
               />
             ))}
           </span>

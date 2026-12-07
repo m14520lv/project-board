@@ -1,4 +1,4 @@
-import { casual } from 'chrono-node';
+import type { casual } from 'chrono-node';
 import { addDays } from 'date-fns';
 import { toISODate } from './format';
 import type { PlanContext } from './plan';
@@ -39,12 +39,22 @@ export function nextMonday(ctx: PlanContext): string {
   return toISODate(addDays(today, ((8 - today.getDay()) % 7) || 7));
 }
 
+export type DateParser = Pick<typeof casual, 'parse'>;
+
+let chrono: DateParser | null = null;
+
+/** chrono-node is its own chunk, loaded right after start (M9). Until it arrives, only "eow" and "next week" parse. */
+export function setDateParser(parser: DateParser | null): void {
+  chrono = parser;
+}
+
 /** A forward date for a phrase, or null. The whole phrase must be the date, so "fri lunch" doesn't parse as Friday. */
 export function parseDate(phrase: string, ctx: PlanContext): string | null {
   const p = phrase.trim().toLowerCase().replace(/\s+/g, ' ');
   if (p === 'eow') return endOfWorkWeek(ctx);
   if (p === 'next week') return nextMonday(ctx);
-  const [hit] = casual.parse(p, ctx.now, { forwardDate: true });
+  if (!chrono) return null;
+  const [hit] = chrono.parse(p, ctx.now, { forwardDate: true });
   if (!hit || hit.index !== 0 || hit.text.length !== p.length) return null;
   const iso = toISODate(hit.start.date());
   return iso < ctx.today ? null : iso;

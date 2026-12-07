@@ -81,3 +81,32 @@ kbd {
 :root .tabular {
   font-variant-numeric: tabular-nums;
 }
+
+/* §8/§9 jump-to on a card's title or status row (⌘K): the same butter flash as an item row (paint-only, D-02). */
+[data-jump] {
+  position: relative;
+  isolation: isolate;
+}
+
+[data-jump]::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: -2px calc(-1 * var(--space-2));
+  border-radius: var(--r-button);
+  pointer-events: none;
+}
+
+[data-jump][data-flash]::after {
+  animation: jump-flash var(--dur-flash) var(--ease-out);
+}
+
+@keyframes jump-flash {
+  from {
+    background-color: var(--flash-bg);
+  }
+
+  to {
+    background-color: transparent;
+  }
+}

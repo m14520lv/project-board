@@ -1,5 +1,4 @@
 import { create } from 'zustand';
-import { demoBoard } from '../demo/seed';
 import { applyChanges, diffBoards, mergeSteps, type Change } from '../logic/history';
 import { saveDelay } from '../logic/save';
 import { emptyBoard, type BoardData } from '../logic/schema';
@@ -176,6 +175,7 @@ export async function startBoard(search: string): Promise<void> {
   started = true;
 
   if (new URLSearchParams(search).get('demo') === '1') {
+    const { demoBoard } = await import('../demo/seed');
     useBoard.setState({ mode: 'demo', board: demoBoard(new Date()) });
     whenIdle(warmUp);
     return;

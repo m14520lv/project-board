@@ -1,8 +1,8 @@
 import { Plus, Search, Settings } from 'lucide-react';
 import { memo } from 'react';
 import { useScrolled } from '../hooks/useScrolled';
-import { modKey } from '../lib/platform';
-import { SyncDot } from './SyncDot';
+import { isMac, modKey } from '../lib/platform';
+import { LiveSyncDot } from './SyncDot';
 import { Tooltip } from './Tooltip';
 import styles from './Header.module.css';
 
@@ -11,7 +11,7 @@ const GLASS_AFTER_PX = 8;
 interface HeaderProps {
   onNewProject?: () => void;
   onOpenSearch?: () => void;
-  onOpenSettings?: () => void;
+  onOpenSettings?: (section?: 'sync') => void;
 }
 
 export const Header = memo(HeaderView);
@@ -25,7 +25,13 @@ function HeaderView({ onNewProject, onOpenSearch, onOpenSettings }: HeaderProps)
       <h1 className={styles.wordmark}>Projects</h1>
 
       <div className={styles.center}>
-        <button type="button" className={styles.search} onClick={onOpenSearch} aria-keyshortcuts="Meta+K Control+K">
+        <button
+          type="button"
+          className={styles.search}
+          onClick={onOpenSearch}
+          aria-keyshortcuts={isMac ? 'Meta+K' : 'Control+K'}
+          data-search-trigger=""
+        >
           <Search size={14} strokeWidth={1.75} aria-hidden="true" className={styles.searchIcon} />
           <span className={styles.searchLabel}>Search</span>
           <kbd className={styles.kbd} aria-hidden="true">
@@ -47,9 +53,9 @@ function HeaderView({ onNewProject, onOpenSearch, onOpenSettings }: HeaderProps)
             <span className={styles.newProjectLabel}>New project</span>
           </button>
         </Tooltip>
-        <SyncDot onOpenSettings={onOpenSettings} />
+        <LiveSyncDot onOpenSettings={onOpenSettings} />
         <Tooltip content="Settings">
-          <button type="button" className={styles.iconButton} onClick={onOpenSettings} aria-label="Settings" data-settings-trigger="">
+          <button type="button" className={styles.iconButton} onClick={() => onOpenSettings?.()} aria-label="Settings" data-settings-trigger="">
             <Settings size={16} strokeWidth={1.75} aria-hidden="true" />
           </button>
         </Tooltip>

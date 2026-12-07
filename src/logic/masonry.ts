@@ -38,7 +38,9 @@ export function masonryLayout(
     return { columns: 1, columnWidth, positions, columnOf: heights.map(() => 0), height: Math.max(0, y - o.gap) };
   }
 
-  const columns = Math.max(1, Math.floor((width + o.gap) / (o.minWidth + o.gap)));
+  // Before the stylesheet applies, the size tokens read 0, which would ask for infinitely many columns.
+  const fitCount = Math.floor((width + o.gap) / (o.minWidth + o.gap));
+  const columns = Number.isFinite(fitCount) && fitCount >= 1 ? fitCount : 1;
   const fit = (width - o.gap * (columns - 1)) / columns;
   const columnWidth = Math.max(0, Math.min(o.maxWidth, fit));
   const pinned =
