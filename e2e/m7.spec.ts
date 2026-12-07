@@ -305,6 +305,30 @@ test.describe('card reorder (§9)', () => {
     expect(await domOrder(page)).toEqual(['Garden shed', 'Tax prep', 'Website refresh']);
   });
 
+  test('a release in the same moment as the last move drops on that card (no render in between)', async ({ page }) => {
+    await openBoard(page, '');
+    await importBoard(page, local);
+    await settle(page);
+    const src = card(page, 'Website refresh');
+    await src.hover();
+    const grip = src.getByRole('button', { name: 'Reorder Website refresh' });
+    await expect(grip).toHaveCSS('opacity', '1');
+    const g = (await grip.boundingBox())!;
+    const over = (await card(page, 'Tax prep').boundingBox())!;
+    await page.mouse.move(g.x + g.width / 2, g.y + g.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(g.x + g.width / 2 + 10, g.y + g.height / 2 + 10);
+    await expect(page.locator('html')).toHaveAttribute('data-card-drag', '');
+    // A slow device can deliver the last move and the release before React renders; one task reproduces that exactly.
+    await grip.evaluate((el, [x, y]) => {
+      const init = { bubbles: true, pointerId: 1, isPrimary: true, clientX: x, clientY: y };
+      el.dispatchEvent(new PointerEvent('pointermove', init));
+      el.dispatchEvent(new PointerEvent('pointerup', init));
+    }, [over.x + over.width / 2, over.y + 30]);
+    await page.mouse.up();
+    await expect.poll(() => domOrder(page)).toEqual(['Garden shed', 'Tax prep', 'Website refresh']);
+  });
+
   test('a click on the grip without moving keeps the order and explains how to move the card', async ({ page }) => {
     await openBoard(page, '');
     await importBoard(page, local);

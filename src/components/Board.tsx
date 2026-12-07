@@ -194,6 +194,12 @@ export function Board({ settings, now }: BoardProps) {
   const [announcement, setAnnouncement] = useState('');
   const titleOf = (id: string) => useBoard.getState().board?.projects.find((p) => p.id === id)?.title || 'Untitled';
 
+  /** A release can arrive before React re-renders, so the drop must see the latest target at once, not next render. */
+  const carry = useCallback((next: Drag) => {
+    live.current.drag = next;
+    setDrag(next);
+  }, []);
+
   const drop = useCallback((commit: boolean) => {
     const d = live.current.drag;
     if (!d) return;
@@ -249,7 +255,7 @@ export function Board({ settings, now }: BoardProps) {
           let index = d.index;
           if (over !== null && overId !== lastOver) index = over;
           lastOver = overId;
-          setDrag({ ...d, dx, dy, index });
+          carry({ ...d, dx, dy, index });
         };
 
         const edgeScroll = () => {
@@ -271,8 +277,7 @@ export function Board({ settings, now }: BoardProps) {
             if (index === -1 || !pos) return;
             started = true;
             document.documentElement.dataset.cardDrag = '';
-            live.current.drag = { id, index, pointer: true, ox: pos.x, oy: pos.y, dx: 0, dy: 0 };
-            setDrag(live.current.drag);
+            carry({ id, index, pointer: true, ox: pos.x, oy: pos.y, dx: 0, dy: 0 });
             frame = requestAnimationFrame(edgeScroll);
           }
           update();
@@ -303,7 +308,7 @@ export function Board({ settings, now }: BoardProps) {
           const index = all.indexOf(id);
           const pos = l.positions[ord.indexOf(id)];
           if (index === -1 || !pos) return;
-          setDrag({ id, index, pointer: false, ox: pos.x, oy: pos.y, dx: 0, dy: 0 });
+          carry({ id, index, pointer: false, ox: pos.x, oy: pos.y, dx: 0, dy: 0 });
           setAnnouncement(
             `Picked up ${titleOf(id)}, position ${index + 1} of ${all.length}. Use the arrow keys to move it, Space to drop, Escape to cancel.`,
           );
@@ -322,7 +327,7 @@ export function Board({ settings, now }: BoardProps) {
           const step = e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 1;
           const index = Math.max(0, Math.min(all.length - 1, d.index + step));
           if (index === d.index) return;
-          setDrag({ ...d, index });
+          carry({ ...d, index });
           setAnnouncement(`Moved to position ${index + 1} of ${all.length}.`);
         }
       },
@@ -331,7 +336,7 @@ export function Board({ settings, now }: BoardProps) {
         if (live.current.drag && !live.current.drag.pointer) drop(false);
       },
     };
-  }, [drop]);
+  }, [carry, drop]);
 
   // A card that disappears mid-drag (deleted on another device) ends the drag.
   useEffect(() => {
