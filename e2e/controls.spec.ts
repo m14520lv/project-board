@@ -158,9 +158,9 @@ const cardCases: Case[] = [
     run: async (page) => {
       const marker = row(page).getByRole('checkbox');
       await marker.hover();
-      await page.clock.fastForward(1500);
+      // The clock flows with real time, so this waits out the 1 s rest (D-88) and the fade, then clicks a settled menu.
+      await expect(row(page).getByRole('group', { name: 'Kind' })).toHaveCSS('opacity', '1');
       const bullet = row(page).getByRole('button', { name: 'Bullet', exact: true });
-      await expect(bullet).toBeVisible();
       await bullet.click();
       await expect(row(page).getByRole('textbox', { name: 'Bullet' })).toBeVisible();
       await expect(row(page).getByRole('checkbox')).toHaveCount(0);
@@ -222,8 +222,7 @@ test.describe('every control does something', () => {
     await revealRow(page);
     expect(unknown(await controlNames(card(page)))).toEqual([]);
     await row(page).getByRole('checkbox').hover();
-    await page.clock.fastForward(1500);
-    await expect(row(page).getByRole('button', { name: 'Bullet', exact: true })).toBeVisible();
+    await expect(row(page).getByRole('group', { name: 'Kind' })).toHaveCSS('opacity', '1');
     expect(unknown(await controlNames(card(page)))).toEqual([]);
   });
 
