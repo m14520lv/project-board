@@ -1,0 +1,112 @@
+import { CalendarDays, MoreHorizontal, X } from 'lucide-react';
+import { memo, useRef, useState } from 'react';
+import { dismiss, mute, runSuggestion, turnOffKind, useCardSuggestion, useNextMeeting } from '../../assist/useAssist';
+import { usePlanContext } from '../../hooks/usePlan';
+import { formatWhen } from '../../logic/calendar';
+import type { Suggestion, SuggestionAction } from '../../logic/suggest';
+import { openSettings } from '../../store/actions';
+import { Popover } from '../Popover';
+import { Tooltip } from '../Tooltip';
+import menu from '../card/CardMenu.module.css';
+import styles from './Assist.module.css';
+
+export const ACTION_LABEL: Record<SuggestionAction['type'], string> = {
+  add: 'Add',
+  notes: 'Capture',
+  status: 'Draft',
+  move: 'Move',
+  digest: 'Open',
+  match: 'Choose',
+};
+
+/** §18.2 the card's next matched meeting, one gray line. The prep suggestion already names it, so then it steps aside. */
+export const CardMeeting = memo(function CardMeeting({ projectId }: { projectId: string }) {
+  const ctx = usePlanContext();
+  const event = useNextMeeting(projectId);
+  const suggestion = useCardSuggestion(projectId);
+  if (!event || (suggestion?.kind === 'prep' && suggestion.key.startsWith(`prep:${event.id}:`))) return null;
+  const when = formatWhen(event.start, ctx.now);
+  return (
+    <p className={styles.meeting} data-card-meeting="">
+      <CalendarDays size={12} strokeWidth={1.75} aria-hidden="true" />
+      <span className={`${styles.meetingText} tabular`}>
+        <span className="sr-only">Next meeting: </span>
+        {event.title} · {when}
+      </span>
+    </p>
+  );
+});
+
+/** §18.4 the card's one suggestion, a faint row after its last item. Nothing happens until it's clicked. */
+export const CardSuggestion = memo(function CardSuggestion({ projectId }: { projectId: string }) {
+  const s = useCardSuggestion(projectId);
+  if (!s) return null;
+  return <SuggestionRow s={s} />;
+});
+
+function SuggestionRow({ s }: { s: Suggestion }) {
+  const ctx = usePlanContext();
+  return (
+    <div className={styles.suggestion} data-suggestion={s.kind} role="group" aria-label={`Suggestion: ${s.text}`}>
+      <span className={styles.ghost} aria-hidden="true" />
+      <span className={styles.suggestionBody}>
+        <span className={styles.suggestionText}>{s.text}</span>
+        {s.detail && <span className={`${styles.suggestionDetail} tabular`}>{s.detail}</span>}
+      </span>
+      <span className={styles.suggestionActions}>
+        <button type="button" className={styles.quiet} onClick={() => runSuggestion(s, ctx)}>
+          {ACTION_LABEL[s.action.type]}
+        </button>
+        <Tooltip content="Dismiss">
+          <button type="button" className={styles.icon} aria-label="Dismiss suggestion" onClick={() => dismiss(s)}>
+            <X size={14} strokeWidth={1.75} aria-hidden="true" />
+          </button>
+        </Tooltip>
+        <SuggestionMenu s={s} />
+      </span>
+    </div>
+  );
+}
+
+/** ⋯ on any suggestion: mute them all for a while, stop this kind, or open the settings. */
+export function SuggestionMenu({ s }: { s: Suggestion }) {
+  const trigger = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
+  const pick = (run: () => void) => () => {
+    setOpen(false);
+    run();
+  };
+  return (
+    <>
+      <Tooltip content="More">
+        <button
+          ref={trigger}
+          type="button"
+          className={styles.icon}
+          aria-label="Suggestion options"
+          aria-haspopup="menu"
+          aria-expanded={open}
+          data-open={open ? '' : undefined}
+          onClick={() => setOpen((o) => !o)}
+        >
+          <MoreHorizontal size={14} strokeWidth={1.75} aria-hidden="true" />
+        </button>
+      </Tooltip>
+      <Popover anchor={trigger.current} open={open} onClose={() => setOpen(false)} label="Suggestion options" role="menu" align="end">
+        <button type="button" role="menuitem" className={menu.item} onClick={pick(() => mute('hour'))}>
+          Mute suggestions for 1 hour
+        </button>
+        <button type="button" role="menuitem" className={menu.item} onClick={pick(() => mute('today'))}>
+          Mute for today
+        </button>
+        <button type="button" role="menuitem" className={menu.item} onClick={pick(() => turnOffKind(s))}>
+          Don’t suggest this kind
+        </button>
+        <div className={menu.separator} role="separator" />
+        <button type="button" role="menuitem" className={menu.item} onClick={pick(() => openSettings('assist'))}>
+          Suggestion settings…
+        </button>
+      </Popover>
+    </>
+  );
+}

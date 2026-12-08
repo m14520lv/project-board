@@ -177,6 +177,21 @@ describe('applyChanges', () => {
     const undone = applyChanges(next, diffBoards(b, next), 'undo', T2);
     expect(undone.settings).toEqual({ ...b.settings, updatedAt: T2 });
   });
+
+  it('keeps a later mute when undoing an older settings change, and keeps project keywords in the core (§18.4)', () => {
+    const b = makeBoard();
+    const dark = { ...b, settings: { ...b.settings, theme: 'dark' as const } };
+    const steps = diffBoards(b, dark);
+    const muted = { ...dark, settings: { ...dark.settings, suggestions: { ...dark.settings.suggestions, mutedUntil: T2 } } };
+    const undone = applyChanges(muted, steps, 'undo', T2);
+    expect(undone.settings).toMatchObject({ theme: b.settings.theme, suggestions: { mutedUntil: T2 } });
+
+    const off = { ...b, settings: { ...b.settings, suggestions: { ...b.settings.suggestions, enabled: false } } };
+    expect(applyChanges(off, diffBoards(b, off), 'undo', T2).settings.suggestions.enabled).toBe(true);
+
+    const p = makeProject();
+    expect(projectCore({ ...p, keywords: ['pricing'] }).keywords).toEqual(['pricing']);
+  });
 });
 
 describe('tracker link and undo (D-109)', () => {

@@ -4,6 +4,32 @@ Screenshot review loop (SPEC §14.4), run after every milestone with at least 2 
 
 ---
 
+## M11: assist (AI, calendar, suggestions)
+
+New script states: capture, plan-day, digest, keywords, suggestion-menu, and settings-assist. The demo seed now has a
+calendar, so the board shows meeting lines, the rail's day lines, and prep suggestions. `ONLY=a,b` runs a subset.
+
+### Pass 1
+| # | Checklist item | Finding | Fix |
+|---|---|---|---|
+| 1 | Nothing competes with the plan pills | Four cards showed a prep row at once. Quiet one by one, together they read as a second to-do list. | At most two cards show a suggestion, the most pressing first (D-123). |
+| 2 | Nothing clips | The rail's load line ("2 h of meetings · 6 h 30 mi…") was cut off at 1440 px. | Shorter words ("2 h meetings") and the line may wrap. |
+| 3 | Copy reads naturally | Settings said "Read Synced 5m ago". | It says "Synced 5m ago", like the tracker section. |
+
+### Pass 2
+| # | Checklist item | Finding | Fix |
+|---|---|---|---|
+| 1 | Alignment on the 4 px rhythm | Plan my day's time column wrapped "9:30 AM–10:00 AM" onto two lines, and on a phone it squeezed the item text until "30 min" wrapped alone. | Ranges name AM/PM once ("9:30–10:00 AM"), and below 900 px the time sits above its item. |
+| 2 | Intentional details | With wrapping on, "Plan my day" dropped to its own line under the icon, like a stray link. | It flows inline after the load text, "· Plan my day", and the icon stays top-aligned. |
+| 3 | Focus lands somewhere useful | The wrap-up and day-plan sheets opened with focus on ×. | Focus starts on Copy and on Number in this order. |
+
+Also from E2E: at 9:30 and a few seconds, the 9:30–10:00 gap was 29.9 minutes, so a 30-minute item skipped it. Free time now starts at the current five-minute mark (D-120).
+
+### Pass 3
+Re-shot board, plan-day, and mobile Today in light and dark at 1440 and 390 after the fixes. No issues.
+
+---
+
 ## M10: linked tracker items
 
 New script states: the tracker preview (demo card "Mobile app 2.4", cached only, since the demo has no bridge), the history with an imported entry, and the status row on hover with Sent. The + pill needs a paired bridge, so E2E covers it.

@@ -554,6 +554,7 @@ Record what was fixed in `docs/ui-review-log.md`.
 | M8 | Responsive / mobile, full dark-mode pass, reduced motion |
 | M9 | Full test suite green, two screenshot-review passes, performance pass, README with setup steps §2.1 |
 | M10 | Linked tracker items (§17): pill, search, preview, imported and sent statuses, auto-post, bridge client, Settings |
+| M11 | Assist (§18): AI capture, meeting notes, status drafts, ⌘K commands, Plan my day, week wrap-up, the work calendar, and quiet suggestions |
 
 ---
 
@@ -621,6 +622,55 @@ A project can link to one item in an external work tracker. The card previews it
 - **Unit tests** (100%) cover reading bridge payloads, import, de-duplication, edits, supersede, sending and own-post recognition, the post queue with undo, ship-date tone, backoff, merge, and undo.
 - **E2E tests** run against a fake bridge served through Playwright routes on the real bridge URL. They cover linking by search, by number, and by link, plus Esc; the preview; import; send; auto-post with and without Undo; needs sign-in; bridge offline; a device with no bridge; Origin rejection; and pairing, Cancel, Disconnect, and bridge-side revoke.
 - **Isolation:** a fixture aborts every request to the bridge port, so no test can reach a real bridge on the machine running it. The bridge's own tests (in its repo) use a fake CLI on `PATH` and never call the real tracker.
+
+---
+
+## 18. Assist: AI, the work calendar, and quiet suggestions
+
+The bridge (§17) can also run AI prompts and read my work calendar (D-118). Everything here is gray and quiet. It never competes with DO TODAY, DO TOMORROW, or ADDRESS, and nothing changes the board until I approve it (D-121).
+
+### 18.1 Bridge capabilities
+- `GET /health` adds `capabilities: {ai, calendar}`, each `off`, `ready`, `needs_login`, or (calendar) `needs_connect`.
+- `POST /ai/json` takes `{system, user, image?}` and answers `{json}`. Images are PNG, JPEG, or WebP up to 5 MB (D-122). Rate limit 20 a minute.
+- `GET /calendar/events?days=7` answers `{events, fetchedAt}` with titles and times only (D-119). `409 needs_connect` carries the https page that grants access, shown as **Connect calendar** in Settings. Rate limit 30 a minute.
+- The calendar is read with each /health answer and on **Read now**. The snapshot syncs, so other devices show it too.
+
+### 18.2 Meetings on cards and the rail
+- Meetings match projects by title words and keywords (D-120). **Meeting keywords…** in the card's ⋯ menu edits them and lists what matches now.
+- A card shows its next matched meeting through the next workday as one meta line under the status: calendar icon, "Pricing review · Today 11:00 AM". It steps aside when the card's prep suggestion names the same meeting.
+- Under the rail's date: "Up next: Standup in 30 min" (or "now, until 10:15 AM"), then the day's load, "2 h meetings · 6 h 30 min free · Plan my day". When the open items need more than the free time, it reads **Full day** in the warning color with "· 1 h free for 7 items".
+
+### 18.3 Plan my day
+- A sheet that lays today's open Do today and Address items into the free time between meetings, Address first, then numbered, then unnumbered. Meetings sit in the timeline as gray rows. What doesn't fit is listed under "Doesn't fit today".
+- ↑/↓ move items. **Refine with AI** reorders and re-estimates (15, 30, 45, 60, 90, or 120 minutes). **Number in this order** sets priorities 1..n in one undo step.
+
+### 18.4 Suggestions
+- **Where:** at most one row at the end of a card's list, on at most two cards at once, plus "Suggestions · N" collapsed at the end of the rail (D-123). The row has the suggestion's words, a quiet action (Add, Capture, Draft, Move, Open, or Choose), × to dismiss, and ⋯ with **Mute suggestions for 1 hour**, **Mute for today**, **Don't suggest this kind**, and **Suggestion settings…** (D-124).
+- **Kinds:**
+  - *Prep:* a matched meeting with 2+ people, 15+ minutes away, adds "Prep for {title}" (D-125).
+  - *Follow-up:* in the 3 hours after a matched meeting with 2+ people. With AI it opens meeting notes for that meeting; without, it adds "Follow-ups from {title}".
+  - *Status draft:* AI on, the status is overdue, and something was done since it.
+  - *Full day:* before 18:00, when the open items run 30+ minutes past the free time. Move pushes the last unnumbered ones to tomorrow.
+  - *Friday wrap-up:* on the last workday of the week from 14:00, if anything got done.
+  - *Match:* an unmatched, one-off meeting with 3+ people asks "Which project is {title} for?".
+- **Settings → Assist** has a master switch with the mute state and Unmute, and a switch per kind.
+
+### 18.5 Capture
+- **Capture with AI** (header ✨, C, or ⌘K): a sheet with Items and Meeting notes modes, a text box that takes typing, pasting, and dropped images, and **Add a photo or screenshot**. ⌘↩ sends.
+- The answer is a list of proposed items, each with a checkbox, editable text, a project, a plan tag (none, Do today, Do tomorrow), and a due date. An item without a project can't be added until one is chosen. **Add N items** adds the checked ones in one undo step.
+- Meeting notes mode takes a project (or the follow-up's) and extracts only action items.
+
+### 18.6 Drafts and ⌘K commands
+- **Draft a status:** a ✨ next to the archive icon on the status row, revealed on hover. The draft fills the new-status field; Enter saves it like typing, Esc drops it.
+- **⌘K:** a query of 3+ words offers "Do it: “…”" (D-126). The answer is previewed as one line per change ("Do tomorrow: …", "Due Fri: …", "Check off: …", "Priority 1: …", "Add to …: …") and applied as one undo step. New commands are listed in D-127.
+
+### 18.7 Week wrap-up
+- A sheet titled "Week of Nov 30": the count done, meeting time, overdue carry-over, each project's done items, and the statuses due. **Write a recap** adds a short AI summary. **Copy** puts the plain-text wrap-up on the clipboard.
+
+### 18.8 Data model and tests
+- **Schema v3 (migration from v2):** `Project.keywords` (up to 12); `settings.ai`, `settings.calendar`, and `settings.suggestions: {enabled, off[], mutedUntil, dismissed{key: until}}`; the board-level `calendar: {events[], fetchedAt}` or null.
+- **Unit tests** (100%): matching, free time and load, every suggestion rule, mute and dismiss, the capture, status, command, day-plan, and digest prompts and parsers, and keyword editing.
+- **E2E tests** run against the fake bridge with scripted AI answers: capture approval, errors, prep Add with Undo, dismiss across a reload, mute and Unmute, kinds and the master switch, the two-card cap, matching a meeting, the card and rail meeting lines, needs_connect, Plan my day, status drafts, ⌘K preview, apply, and Esc, the wrap-up, keywords, and AI off. The bridge's own tests use a fake sign-in tool and fake HTTP services and never reach real ones.
 
 ---
 

@@ -1,6 +1,7 @@
-import { AlertTriangle, Archive, ChevronDown } from 'lucide-react';
+import { AlertTriangle, Archive, ChevronDown, Loader2, Sparkles } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type Ref } from 'react';
+import { useStatusDraft } from '../../assist/useDraft';
 import { sameFields } from '../../lib/memo';
 import { formatShortDate } from '../../logic/format';
 import { addStatus, cleanStatusText, editStatus } from '../../logic/ops';
@@ -45,6 +46,12 @@ function StatusRowView({ project, settings, now }: StatusRowProps) {
   const text = useRef<HTMLButtonElement>(null);
   const refocus = useRef<'text' | 'archive' | null>(null);
   const [measureText, truncated] = useTruncated(current?.text);
+  const draft = useStatusDraft(project);
+
+  // A finished draft opens the new-status field with it filled in; Enter saves it like typed text.
+  useEffect(() => {
+    if (draft.draft !== null && current) setMode('compose');
+  }, [draft.draft, current]);
 
   useEffect(() => {
     if (mode !== 'view' || !refocus.current) return;
@@ -56,6 +63,7 @@ function StatusRowView({ project, settings, now }: StatusRowProps) {
 
   const close = (focus: 'text' | 'archive' | null) => {
     refocus.current = focus;
+    draft.clear();
     setMode('view');
   };
 
@@ -149,7 +157,7 @@ function StatusRowView({ project, settings, now }: StatusRowProps) {
               >
                 {mode === 'compose' ? (
                   <StatusInput
-                    initial=""
+                    initial={draft.draft ?? ''}
                     placeholder="What’s the latest?"
                     label={`New status for ${name}`}
                     onCommit={(value, viaKey) => (value ? write(value, viaKey) : close(viaKey ? 'archive' : null))}
@@ -168,18 +176,37 @@ function StatusRowView({ project, settings, now }: StatusRowProps) {
           </AnimatePresence>
         ) : (
           <StatusInput
-            key="add"
-            initial=""
+            key={draft.draft === null ? 'add' : 'draft'}
+            initial={draft.draft ?? ''}
             placeholder="Add a status…"
             label={`Add a status for ${name}`}
-            persistent
-            onCommit={(value, viaKey) => value && write(value, viaKey)}
-            onCancel={() => undefined}
+            persistent={draft.draft === null}
+            onCommit={(value, viaKey) => (value ? write(value, viaKey) : draft.clear())}
+            onCancel={draft.clear}
           />
         )}
       </div>
 
       {current && mode === 'view' && <SendControl project={project} entry={current} settings={settings} className={styles.sendReveal} />}
+
+      {draft.ready && mode === 'view' && draft.draft === null && (
+        <Tooltip content="Draft a status with AI">
+          <button
+            type="button"
+            className={styles.archive}
+            aria-label={draft.drafting ? `Drafting a status for ${name}` : `Draft a status for ${name}`}
+            data-busy={draft.drafting ? '' : undefined}
+            disabled={draft.drafting}
+            onClick={() => void draft.start()}
+          >
+            {draft.drafting ? (
+              <Loader2 size={14} strokeWidth={2} className={styles.spin} aria-hidden="true" />
+            ) : (
+              <Sparkles size={14} strokeWidth={1.75} aria-hidden="true" />
+            )}
+          </button>
+        </Tooltip>
+      )}
 
       {current && (
         <Tooltip content="Archive and write a new status">

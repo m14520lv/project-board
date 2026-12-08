@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { isMac } from '../lib/platform';
-import { newProject } from '../store/actions';
+import { newProject, openCapture } from '../store/actions';
 import { useBoard } from '../store/board';
 import { useUi } from '../store/ui';
 
@@ -10,7 +10,7 @@ export function isTextField(el: EventTarget | null): boolean {
 
 /**
  * Global keys (§5.4, §9, D-31): ⌘K (Ctrl+K off Mac) opens search from anywhere, text fields included; N makes a new
- * project outside text fields; ⌘Z / ⇧⌘Z do board undo/redo. Inside a text field, ⌘Z is left to native text undo.
+ * project and C opens AI capture outside text fields; ⌘Z / ⇧⌘Z do board undo/redo. Inside a text field, ⌘Z is left to native text undo.
  */
 export function useGlobalShortcuts(): void {
   useEffect(() => {
@@ -25,8 +25,8 @@ export function useGlobalShortcuts(): void {
       }
       if (isTextField(e.target)) return;
       // A dialog that's open, or still loading its chunk, owns the keyboard: nothing typed at it may edit the board.
-      const { paletteOpen, settingsOpen } = useUi.getState();
-      if (paletteOpen || settingsOpen) return;
+      const { paletteOpen, settingsOpen, sheet } = useUi.getState();
+      if (paletteOpen || settingsOpen || sheet) return;
       if (mod && !e.altKey && e.code === 'KeyZ') {
         e.preventDefault();
         const { undo, redo } = useBoard.getState();
@@ -37,6 +37,11 @@ export function useGlobalShortcuts(): void {
       if (!mod && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && e.code === 'KeyN') {
         e.preventDefault();
         newProject();
+        return;
+      }
+      if (!mod && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && e.code === 'KeyC' && useBoard.getState().board?.settings.ai) {
+        e.preventDefault();
+        openCapture();
       }
     };
     window.addEventListener('keydown', onKeyDown);

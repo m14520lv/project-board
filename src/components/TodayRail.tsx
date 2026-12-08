@@ -30,6 +30,7 @@ import { useUi } from '../store/ui';
 import { dur, springLayout } from '../styles/motion';
 import itemStyles from './card/Items.module.css';
 import { planStyles, PriorityBadge } from './plan/Plan';
+import { RailDay, RailSuggestions } from './assist/RailAssist';
 import styles from './TodayRail.module.css';
 
 const GLASS_AFTER_PX = 4;
@@ -172,6 +173,7 @@ export const TodayRail = memo(function TodayRail({ id, hidden, touch }: TodayRai
           {left && <span className="tabular">{left}</span>}
         </div>
       </div>
+      <RailDay openToday={today + model.address.length} />
 
       {empty && model.done.length === 0 ? (
         <div className={styles.empty}>
@@ -236,8 +238,10 @@ export const TodayRail = memo(function TodayRail({ id, hidden, touch }: TodayRai
               )}
             </div>
           )}
+          <RailSuggestions />
         </div>
       )}
+      {empty && model.done.length === 0 && <RailSuggestions />}
     </aside>
   );
 });

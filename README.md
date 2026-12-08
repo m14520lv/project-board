@@ -134,6 +134,28 @@ on that Mac. Then hover a card and click **+ WT** to link it: search by name, or
 - **Other devices** (a phone, another computer) show the cached previews and history, and say "Live updates need the
   bridge on your Mac".
 
+## Assist: AI and your work calendar (optional)
+
+If your bridge offers them, the same bridge also runs AI prompts and reads your work calendar. Nothing changes the
+board until you approve it, and every change can be undone.
+
+- **Capture** (✨ in the header, or press C): type, paste a list or a screenshot, or add a photo. You get proposed items
+  to check off one by one, each with its project, plan, and due date. **Meeting notes** turns notes into action items.
+- **Draft a status:** ✨ on a card's status row writes a draft into the field. Enter saves it.
+- **⌘K:** type a request of three words or more, like "move the pricing copy to tomorrow". You see every change
+  before **Apply**.
+- **Plan my day** (under the rail's date): today's items laid out between your meetings. **Number in this order**
+  sets their priorities.
+- **Week wrap-up** (⌘K): what got done this week, by project, with an optional AI recap and Copy.
+- **Meetings:** cards show their next matched meeting, and the rail shows what's up next and how full the day is.
+  Meetings match cards by the words in their titles. Add keywords with **Meeting keywords…** in a card's ⋯ menu.
+- **Suggestions:** a faint row at the end of a card (at most two cards at a time), like "Prep for Pricing review ·
+  Add". Dismiss one with ×. Its ⋯ menu mutes them all for an hour or for today, or turns off that kind.
+  **Settings → Assist** has a switch for AI, the calendar, suggestions, and each kind.
+
+Only meeting titles and times reach the app, never attendee names, descriptions, or links. They sync with your board
+so your other devices can show them.
+
 ## Development
 
 Requires Node 20+.

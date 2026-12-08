@@ -302,3 +302,24 @@
 .readonly {
   cursor: default;
 }
+
+/* §18.6 while the AI drafts, its icon stays in view as a spinner. */
+.row .archive[data-busy] {
+  opacity: 1;
+}
+
+.spin {
+  animation: spin var(--dur-spin) linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spin {
+    animation: none;
+  }
+}

@@ -14,6 +14,7 @@ import {
   unlinkProject,
   type BridgeItem,
 } from '../logic/tracker';
+import { onDisconnect, onHealth } from '../assist/engine';
 import { useBoard } from '../store/board';
 import { useToasts } from '../store/toasts';
 import * as bridge from './bridge';
@@ -105,6 +106,7 @@ export async function syncTracker(): Promise<void> {
     if (!info.paired) throw new BridgeError('unpaired');
     set({ info });
     adoptInfo(info);
+    onHealth(info);
     if (info.state === 'needs_login') throw new BridgeError('needs_login');
     let firstError: unknown = null;
     await pool(linkedProjects(board), async (p) => {
@@ -177,6 +179,7 @@ export async function disconnectBridge(): Promise<void> {
   await bridge.revoke().catch(() => undefined);
   bridge.setToken(null);
   window.clearTimeout(timer);
+  onDisconnect();
   set({ connection: 'unpaired', info: null, lastSyncAt: null, failures: 0 });
 }
 

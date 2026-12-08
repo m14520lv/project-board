@@ -1,3 +1,6 @@
+import type { AiRequest } from '../logic/ai';
+import { readBridgeEvents } from '../logic/calendar';
+import type { CalendarEvent } from '../logic/schema';
 import { readBridgeItem, readBridgeUpdate, readBridgeUpdates, type BridgeItem, type BridgeUpdate } from '../logic/tracker';
 
 /**
@@ -9,14 +12,25 @@ export const BRIDGE_ORIGIN = `http://127.0.0.1:${BRIDGE_PORT}`;
 const TOKEN_KEY = 'project-board:bridge-token';
 const READ_TIMEOUT_MS = 15_000;
 const POST_TIMEOUT_MS = 30_000;
+/** The bridge waits up to 60 s on the model; this leaves room for the upload. */
+const AI_TIMEOUT_MS = 75_000;
 
-export type BridgeErrorKind = 'offline' | 'unpaired' | 'needs_login' | 'not_found' | 'rate_limited' | 'error';
+export type BridgeErrorKind = 'offline' | 'unpaired' | 'needs_login' | 'needs_connect' | 'not_found' | 'rate_limited' | 'bad_request' | 'error';
 
 export class BridgeError extends Error {
-  constructor(readonly kind: BridgeErrorKind) {
+  constructor(
+    readonly kind: BridgeErrorKind,
+    /** For needs_connect: the https page that grants calendar access. */
+    readonly connectUrl: string | null = null,
+  ) {
     super(kind);
   }
 }
+
+/** What a bridge service can do right now (§18.1). Older bridges have neither, which reads as 'off'. */
+export type Capability = 'off' | 'unknown' | 'ready' | 'needs_login' | 'needs_connect' | 'no_signin';
+const CAPABILITIES: readonly Capability[] = ['off', 'unknown', 'ready', 'needs_login', 'needs_connect', 'no_signin'];
+const capability = (v: unknown): Capability => (CAPABILITIES.includes(v as Capability) ? (v as Capability) : 'off');
 
 /** What the bridge says about itself. The app shows these words; it knows nothing tracker-specific (D-108). */
 export interface BridgeInfo {
@@ -26,6 +40,7 @@ export interface BridgeInfo {
   loginHint: string;
   state: 'ready' | 'needs_login';
   paired: boolean;
+  capabilities: { ai: Capability; calendar: Capability };
 }
 
 export function getToken(): string | null {
@@ -58,15 +73,32 @@ export function readInfo(raw: unknown): BridgeInfo | null {
     loginHint: text(r.loginHint, 80, 'Sign in'),
     state: r.state === 'needs_login' ? 'needs_login' : 'ready',
     paired: r.paired === true,
+    capabilities: {
+      ai: capability((r.capabilities as Record<string, unknown> | undefined)?.ai),
+      calendar: capability((r.capabilities as Record<string, unknown> | undefined)?.calendar),
+    },
   };
 }
+
+const httpsUrl = (v: unknown): string | null => {
+  if (typeof v !== 'string') return null;
+  try {
+    return new URL(v).protocol === 'https:' ? v : null;
+  } catch {
+    return null;
+  }
+};
 
 const KINDS: Record<string, BridgeErrorKind> = {
   unpaired: 'unpaired',
   needs_login: 'needs_login',
   no_cli: 'needs_login',
+  no_signin: 'needs_login',
+  needs_connect: 'needs_connect',
   not_found: 'not_found',
   rate_limited: 'rate_limited',
+  bad_request: 'bad_request',
+  too_large: 'bad_request',
 };
 
 async function call(path: string, init: RequestInit = {}, timeoutMs = READ_TIMEOUT_MS, signal?: AbortSignal): Promise<unknown> {
@@ -96,8 +128,9 @@ async function call(path: string, init: RequestInit = {}, timeoutMs = READ_TIMEO
     // Non-JSON error page: fall through to the status.
   }
   if (res.ok) return body;
-  const code = body && typeof body === 'object' ? (body as { error?: unknown }).error : undefined;
-  throw new BridgeError((typeof code === 'string' && KINDS[code]) || (res.status === 401 ? 'unpaired' : 'error'));
+  const err = body && typeof body === 'object' ? (body as { error?: unknown; connectUrl?: unknown }) : {};
+  const kind = (typeof err.error === 'string' && KINDS[err.error]) || (res.status === 401 ? 'unpaired' : 'error');
+  throw new BridgeError(kind, kind === 'needs_connect' ? httpsUrl(err.connectUrl) : null);
 }
 
 export async function health(): Promise<BridgeInfo> {
@@ -132,6 +165,24 @@ export async function postUpdate(id: number, textValue: string, key: string): Pr
   const update = readBridgeUpdate(body?.tldr);
   if (!update) throw new BridgeError('error');
   return update;
+}
+
+/** §18.2 meetings for the next days (and the past week, for the wrap-up). Read-only. */
+export async function getCalendar(days = 7): Promise<{ events: CalendarEvent[]; fetchedAt: string }> {
+  const body = (await call(`/calendar/events?days=${days}`)) as { events?: unknown; fetchedAt?: unknown } | null;
+  const fetchedAt = typeof body?.fetchedAt === 'string' && !Number.isNaN(Date.parse(body.fetchedAt)) ? new Date(body.fetchedAt).toISOString() : new Date().toISOString();
+  return { events: readBridgeEvents(body?.events), fetchedAt };
+}
+
+/** §18.5 one prompt through the bridge. The answer is untrusted; callers parse it with a schema. */
+export async function askAi(req: AiRequest, signal?: AbortSignal): Promise<unknown> {
+  const body = (await call(
+    '/ai/json',
+    { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(req) },
+    AI_TIMEOUT_MS,
+    signal,
+  )) as { json?: unknown } | null;
+  return body?.json ?? null;
 }
 
 export async function revoke(): Promise<void> {

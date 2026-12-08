@@ -10,7 +10,7 @@ import { MOBILE_QUERY, useMediaQuery } from './hooks/useMediaQuery';
 import { useNow } from './hooks/useNow';
 import { PlanCtx } from './hooks/usePlan';
 import { useGlobalShortcuts } from './hooks/useShortcuts';
-import { CommandPalette, Deferred, loadDateParser, preloadDeferred, SettingsPanel } from './lazy';
+import { AssistSheets, CommandPalette, Deferred, loadDateParser, preloadDeferred, SettingsPanel } from './lazy';
 import { liveProjects } from './logic/ops';
 import { newProject, openSettings } from './store/actions';
 import { planContext } from './logic/plan';
@@ -35,6 +35,7 @@ export function App() {
   const mode = useBoard((s) => s.mode);
   const settingsOpen = useUi((s) => s.settingsOpen);
   const paletteOpen = useUi((s) => s.paletteOpen);
+  const sheetOpen = useUi((s) => s.sheet !== null);
   const settings = useBoard((s) => s.board?.settings);
   const hasProjects = useBoard((s) => !!s.board && liveProjects(s.board).length > 0);
   const theme = settings?.theme ?? 'auto';
@@ -89,6 +90,9 @@ export function App() {
         </Deferred>
         <Deferred when={paletteOpen}>
           <CommandPalette />
+        </Deferred>
+        <Deferred when={sheetOpen}>
+          <AssistSheets />
         </Deferred>
         <Toaster />
       </div>

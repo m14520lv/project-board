@@ -79,6 +79,30 @@ export interface FakeBridgeOptions {
   offline?: boolean;
   /** Start with this browser already paired. */
   paired?: boolean;
+  /** §18 what /health says the bridge can do. Both default to 'off', like a bridge from before §18. */
+  ai?: 'off' | 'ready' | 'needs_login';
+  calendar?: 'off' | 'ready' | 'needs_connect';
+  events?: FakeEvent[];
+}
+
+/** The bridge's calendar event shape (D-119): titles and times only. */
+export interface FakeEvent {
+  id: string;
+  title: string;
+  start: string;
+  end: string;
+  allDay: boolean;
+  attendees: number;
+  response: 'accepted' | 'tentative' | 'declined' | 'needsAction' | null;
+  recurring: boolean;
+}
+
+export const CONNECT_URL = 'https://accounts.example.com/connect/calendar';
+
+export interface AiCall {
+  system: string;
+  user: string;
+  image?: { type: string; data: string };
 }
 
 export class FakeBridge {
@@ -91,11 +115,20 @@ export class FakeBridge {
   allowedOrigin: string;
   state: 'ready' | 'needs_login';
   offline: boolean;
+  ai: 'off' | 'ready' | 'needs_login';
+  calendar: 'off' | 'ready' | 'needs_connect';
+  events: FakeEvent[];
+  /** What /ai/json answers, in order. A function sees the request. An empty queue answers 500. */
+  readonly aiAnswers: (unknown | ((req: AiCall) => unknown))[] = [];
+  readonly aiCalls: AiCall[] = [];
 
   private constructor(appOrigin: string, opts: FakeBridgeOptions) {
     this.allowedOrigin = opts.allowedOrigin ?? appOrigin;
     this.state = opts.state ?? 'ready';
     this.offline = opts.offline ?? false;
+    this.ai = opts.ai ?? 'off';
+    this.calendar = opts.calendar ?? 'off';
+    this.events = opts.events ?? [];
     if (opts.paired) this.tokens.add(BRIDGE_TOKEN);
   }
 
@@ -158,11 +191,26 @@ export class FakeBridge {
     if (origin !== this.allowedOrigin) return route.fulfill({ status: 403, contentType: 'application/json', body: '{"error":"forbidden_origin"}' });
 
     const info = { name: 'Work tracker', label: 'WT', loginCommand: 'tracker login', loginHint: 'Sign in to the tracker' };
-    if (url.pathname === '/health') return this.json(route, 200, { ok: true, version: '1.0.0', ...info, state: this.state, paired: authorized }, origin);
+    const capabilities = { ai: this.ai, calendar: this.calendar };
+    if (url.pathname === '/health') return this.json(route, 200, { ok: true, version: '1.1.0', ...info, state: this.state, paired: authorized, capabilities }, origin);
     if (!authorized) return this.json(route, 401, { error: 'unpaired' }, origin);
     if (url.pathname === '/pair' && req.method() === 'DELETE') {
       this.tokens.delete(token!);
       return this.json(route, 200, { ok: true }, origin);
+    }
+    if (url.pathname === '/calendar/events' && req.method() === 'GET') {
+      if (this.calendar === 'off') return this.json(route, 404, { error: 'not_found' }, origin);
+      if (this.calendar === 'needs_connect') return this.json(route, 409, { error: 'needs_connect', connectUrl: CONNECT_URL }, origin);
+      return this.json(route, 200, { events: this.events, fetchedAt: new Date().toISOString() }, origin);
+    }
+    if (url.pathname === '/ai/json' && req.method() === 'POST') {
+      if (this.ai === 'off') return this.json(route, 404, { error: 'not_found' }, origin);
+      if (this.ai === 'needs_login') return this.json(route, 503, { error: 'needs_login' }, origin);
+      const call = JSON.parse(req.postData() ?? '{}') as AiCall;
+      this.aiCalls.push(call);
+      const next = this.aiAnswers.shift();
+      if (next === undefined) return this.json(route, 500, { error: 'error' }, origin);
+      return this.json(route, 200, { json: typeof next === 'function' ? (next as (r: AiCall) => unknown)(call) : next }, origin);
     }
     if (this.state === 'needs_login') return this.json(route, 503, { error: 'needs_login' }, origin);
 

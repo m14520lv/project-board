@@ -35,6 +35,13 @@ export function toggleTheme(): void {
   commit((b, t) => setTheme(b, dark ? 'light' : 'dark', t));
 }
 
+/** §18.5 the capture sheet: items from a prompt, a pasted list, or a photo. */
+export function openCapture(): void {
+  const ui = useUi.getState();
+  ui.setPaletteOpen(false);
+  ui.openSheet({ kind: 'capture', mode: 'items' });
+}
+
 export function openSettings(section: SettingsSection = null): void {
   useUi.getState().setSettingsOpen(true, section);
 }

@@ -1,0 +1,941 @@
+/*
+ * §18 assist. Everything here is gray and quiet: suggestions, meetings, and AI never compete with DO TODAY, DO
+ * TOMORROW, or ADDRESS. No color of its own, no badges, no motion beyond the shared fades.
+ */
+
+/* §18.4 the card's one suggestion, after its last row. A dashed ring stands where a checkbox would be. */
+.suggestion {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-height: var(--row-min);
+  margin-top: var(--space-1);
+  padding: 4px 0 0;
+  color: var(--text-3);
+  font: var(--font-control);
+}
+
+.ghost {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 1px;
+  border-radius: 5px;
+  box-shadow: inset 0 0 0 1px var(--text-4);
+  -webkit-mask: linear-gradient(90deg, #000 50%, transparent 0) 0 0 / 4px 100%;
+  mask: linear-gradient(90deg, #000 50%, transparent 0) 0 0 / 4px 100%;
+}
+
+.suggestionBody {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 6px;
+  min-width: 0;
+}
+
+.suggestionText {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.suggestionDetail {
+  font: var(--font-meta);
+}
+
+.suggestionActions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  margin: -3px 0;
+}
+
+.quiet {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 var(--space-2);
+  border-radius: var(--r-button);
+  color: var(--text-2);
+  font: var(--font-meta);
+  font-weight: var(--fw-medium);
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out),
+    transform var(--dur-press) var(--ease-out);
+}
+
+.quiet:hover {
+  background-color: var(--hover);
+  color: var(--text);
+}
+
+.quiet:active {
+  transform: scale(var(--scale-press));
+}
+
+.icon {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--r-button);
+  color: var(--text-3);
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out),
+    opacity var(--dur-fast) var(--ease-out);
+}
+
+.icon:hover,
+.icon[data-open] {
+  background-color: var(--hover);
+  color: var(--text);
+}
+
+/* Dismiss and ⋯ wait for hover or focus where there is hover; touch always shows them. */
+@media (hover: hover) {
+  .suggestion .icon:not([data-open]) {
+    opacity: 0;
+  }
+
+  .suggestion:hover .icon,
+  .suggestion:focus-within .icon {
+    opacity: 1;
+  }
+}
+
+.quiet:focus-visible,
+.icon:focus-visible,
+.link:focus-visible,
+.chip button:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 0;
+  opacity: 1;
+}
+
+/* §18.2 a card's next meeting: one meta line under the status. */
+.meeting {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin: 2px 0 var(--space-1);
+  color: var(--text-3);
+  font: var(--font-meta);
+}
+
+.meeting > svg {
+  flex: none;
+}
+
+.meetingText {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* §18.2 the rail's day: Up next, the load, and Plan my day, under the date. */
+.day {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0 var(--space-5) var(--space-2);
+  color: var(--text-3);
+  font: var(--font-meta);
+}
+
+.dayLine {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.dayLine > svg {
+  flex: none;
+}
+
+.dayText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dayLine[data-wrap] {
+  align-items: flex-start;
+}
+
+.dayLine[data-wrap] > svg {
+  margin-top: 2px;
+}
+
+.dayLine[data-wrap] .dayText {
+  white-space: normal;
+}
+
+.dayText .link {
+  padding: 0;
+}
+
+.dayLine[data-state='now'] .dayText,
+.dayLine[data-state='soon'] .dayText {
+  color: var(--text-2);
+  font-weight: var(--fw-medium);
+}
+
+.link {
+  flex: none;
+  padding: 0 2px;
+  border-radius: 4px;
+  color: var(--text-3);
+  font: var(--font-meta);
+  font-weight: var(--fw-medium);
+  text-decoration: underline;
+  text-decoration-color: var(--text-4);
+  text-underline-offset: 2px;
+  transition: color var(--dur-fast) var(--ease-out);
+}
+
+.link:hover {
+  color: var(--text);
+}
+
+@media (max-width: 899px) {
+  .day {
+    padding: 0 0 var(--space-2);
+  }
+}
+
+/* §18.4 "Suggestions · N" at the end of the rail, collapsed by default like Done today. */
+.railList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: var(--space-1) 0 0;
+  padding: 0 0 0 var(--space-6);
+  list-style: none;
+}
+
+.railItem {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: var(--text-2);
+  font: var(--font-control);
+}
+
+.railDetail {
+  color: var(--text-3);
+  font: var(--font-meta);
+}
+
+.railActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  margin: 2px 0 0 calc(-1 * var(--space-2));
+}
+
+/* §18.5 sheets: centered glass, like ⌘K. */
+.backdrop {
+  position: fixed;
+  z-index: 65;
+  inset: 0;
+}
+
+.sheet {
+  position: fixed;
+  z-index: 66;
+  top: min(10vh, 88px);
+  left: 0;
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  width: min(560px, calc(100vw - 2 * var(--space-2)));
+  max-height: calc(100dvh - 2 * min(10vh, 88px));
+  margin: 0 auto;
+  overflow: hidden;
+  border-radius: var(--r-card);
+  background: var(--glass);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--shadow-popover), var(--glass-highlight);
+  color: var(--text);
+  transform-origin: 50% 0;
+}
+
+.sheetHead {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-4) var(--space-4) var(--space-2) var(--space-5);
+}
+
+.sheetTitle {
+  flex: 1;
+  min-width: 0;
+  font: var(--font-heading);
+  letter-spacing: var(--tracking-heading);
+  overflow-wrap: anywhere;
+}
+
+.sheetBody {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-height: 0;
+  padding: var(--space-1) var(--space-5) var(--space-4);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.sheetFoot {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-5) var(--space-4);
+  box-shadow: inset 0 1px 0 var(--ring);
+}
+
+.footNote {
+  flex: 1;
+  min-width: 12em;
+  color: var(--text-3);
+  font: var(--font-meta);
+}
+
+.hint {
+  color: var(--text-3);
+  font: var(--font-control);
+}
+
+.error {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  color: var(--alert-text);
+  font: var(--font-control);
+}
+
+.error > svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.segmented {
+  display: inline-flex;
+  align-self: flex-start;
+  padding: 2px;
+  border-radius: var(--r-button);
+  background: var(--hover);
+}
+
+.segment {
+  height: 26px;
+  padding: 0 var(--space-3);
+  border-radius: 6px;
+  color: var(--text-2);
+  font: var(--font-control);
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+
+.segment[aria-pressed='true'] {
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+  color: var(--text);
+  font-weight: var(--fw-medium);
+}
+
+.segment:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 0;
+}
+
+.textarea {
+  display: block;
+  width: 100%;
+  min-height: 120px;
+  max-height: 40vh;
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-radius: var(--r-button);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--ring);
+  color: var(--text);
+  font: var(--font-body);
+  resize: vertical;
+}
+
+.textarea::placeholder {
+  color: var(--text-3);
+}
+
+.textarea:focus-visible,
+.select:focus-visible,
+.rowInput:focus-visible,
+.keywordInput:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 0;
+}
+
+.drop[data-over] .textarea {
+  box-shadow: inset 0 0 0 1.5px var(--text-3);
+}
+
+.attach {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.thumb {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 4px var(--space-2) 4px 4px;
+  border-radius: var(--r-button);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--ring);
+  color: var(--text-2);
+  font: var(--font-meta);
+}
+
+.thumb img {
+  width: 40px;
+  height: 40px;
+  border-radius: 5px;
+  object-fit: cover;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.label {
+  color: var(--text-2);
+  font: var(--font-meta);
+  font-weight: var(--fw-semibold);
+}
+
+.select {
+  height: 28px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--r-button);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--ring);
+  color: var(--text);
+  font: var(--font-control);
+}
+
+.select[data-missing] {
+  color: var(--text-3);
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 30px;
+  padding: 0 var(--space-3);
+  border-radius: var(--r-button);
+  background-color: var(--surface);
+  box-shadow: var(--shadow-card);
+  color: var(--text);
+  font: var(--font-control);
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    transform var(--dur-press) var(--ease-out);
+}
+
+.button svg {
+  color: var(--text-3);
+}
+
+.button:hover {
+  background-color: var(--surface-2);
+}
+
+.primary {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 30px;
+  padding: 0 var(--space-3);
+  border-radius: var(--r-button);
+  background-color: var(--text);
+  color: var(--surface);
+  font: var(--font-control);
+  font-weight: var(--fw-semibold);
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    transform var(--dur-press) var(--ease-out);
+}
+
+.primary:hover {
+  background-color: color-mix(in srgb, var(--text), var(--surface) 15%);
+}
+
+.cancel {
+  height: 30px;
+  padding: 0 var(--space-3);
+  border-radius: var(--r-button);
+  color: var(--text-2);
+  font: var(--font-control);
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+
+.cancel:hover {
+  background-color: var(--hover);
+}
+
+.button:active,
+.primary:active,
+.cancel:active {
+  transform: scale(var(--scale-press));
+}
+
+.button:disabled,
+.primary:disabled {
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+.button:focus-visible,
+.primary:focus-visible,
+.cancel:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+.spin {
+  animation: spin var(--dur-spin) linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Proposals: one row each, approved one by one. */
+.proposals {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  border-radius: var(--r-button);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--ring);
+  list-style: none;
+}
+
+.proposal {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px var(--space-2);
+  padding: var(--space-2) var(--space-3);
+}
+
+.proposal + .proposal {
+  box-shadow: inset 0 1px 0 var(--ring);
+}
+
+.proposal > input[type='checkbox'] {
+  width: 14px;
+  height: 14px;
+  margin: 7px 0 0;
+  accent-color: var(--text-2);
+}
+
+.proposal[data-off] .rowInput {
+  color: var(--text-3);
+}
+
+.rowInput {
+  width: 100%;
+  min-width: 0;
+  height: 28px;
+  padding: 0 6px;
+  margin-left: -6px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--text);
+  font: var(--font-body);
+}
+
+.rowInput:hover {
+  background: var(--hover);
+}
+
+.rowMeta {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 2;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+
+.tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 var(--space-2);
+  border-radius: var(--r-button);
+  box-shadow: inset 0 0 0 1px var(--ring);
+  color: var(--text-2);
+  font: var(--font-meta);
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+
+button.tag:hover {
+  background: var(--hover);
+}
+
+.tag:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 0;
+}
+
+/* §18.6 ⌘K command preview */
+.ops {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: var(--space-1) var(--space-3) var(--space-2);
+  list-style: none;
+}
+
+.op {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  color: var(--text);
+  font: var(--font-control);
+  overflow-wrap: anywhere;
+}
+
+.op > svg {
+  flex: none;
+  align-self: center;
+  color: var(--text-3);
+}
+
+.opsFoot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3) var(--space-3);
+}
+
+/* §18.7 Plan my day timeline */
+.timeline {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.slot {
+  display: grid;
+  grid-template-columns: 7.5em 1fr auto;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-height: 32px;
+  padding: 4px 0;
+}
+
+.slot + .slot {
+  box-shadow: inset 0 1px 0 var(--ring);
+}
+
+.time {
+  color: var(--text-3);
+  font: var(--font-meta);
+}
+
+.slotText {
+  min-width: 0;
+  color: var(--text);
+  font: var(--font-control);
+  overflow-wrap: anywhere;
+}
+
+.slotProject {
+  display: block;
+  color: var(--text-3);
+  font: var(--font-meta);
+}
+
+.slot[data-kind='meeting'] .slotText {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-3);
+}
+
+.slotMoves {
+  display: flex;
+  gap: 0;
+}
+
+.subhead {
+  color: var(--text-2);
+  font: var(--font-meta);
+  font-weight: var(--fw-semibold);
+}
+
+/* §18.8 wrap-up */
+.stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px var(--space-3);
+  color: var(--text-2);
+  font: var(--font-control);
+}
+
+.summary {
+  color: var(--text);
+  font: var(--font-body);
+}
+
+.doneGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.doneGroup ul {
+  margin: 0;
+  padding: 0 0 0 var(--space-4);
+  color: var(--text-2);
+  font: var(--font-control);
+}
+
+/* §18.2 match a meeting / keywords */
+.choices {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.choice {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: 34px;
+  padding: 0 var(--space-3);
+  border-radius: var(--r-button);
+  color: var(--text);
+  font: var(--font-control);
+  text-align: left;
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+
+.choice:hover,
+.choice:focus-visible {
+  background: var(--hover);
+}
+
+.choice:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: -2px;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 24px;
+  padding: 0 2px 0 var(--space-2);
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+  color: var(--text-2);
+  font: var(--font-meta);
+}
+
+.chip button {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 4px;
+  color: var(--text-3);
+}
+
+.chip button:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.keywordInput {
+  height: 28px;
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--r-button);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--ring);
+  color: var(--text);
+  font: var(--font-control);
+}
+
+.matches {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  color: var(--text-2);
+  font: var(--font-control);
+  list-style: none;
+}
+
+.matches li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.matches svg {
+  flex: none;
+  color: var(--text-3);
+}
+
+/* Settings → Assist */
+.kinds {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  margin: 0 0 0 22px;
+  padding: 0;
+  border: 0;
+}
+
+.kinds > label {
+  margin-top: var(--space-2);
+}
+
+@media (max-width: 899px) {
+  /* Phones: the time sits above its item, so the text gets the width. */
+  .slot {
+    grid-template-columns: 1fr auto;
+    row-gap: 0;
+  }
+
+  .slot .time {
+    grid-column: 1 / -1;
+  }
+
+  /* A taller hit area without moving the text. */
+  .link,
+  .dayText .link {
+    padding: 8px 2px;
+    margin: -8px 0;
+  }
+
+  .sheet {
+    top: var(--space-2);
+    max-height: calc(100dvh - 2 * var(--space-2));
+  }
+
+  .icon,
+  .quiet {
+    min-height: var(--touch-min);
+  }
+
+  .icon {
+    width: var(--touch-min);
+  }
+
+  .button,
+  .primary,
+  .cancel,
+  .choice,
+  .select,
+  .keywordInput {
+    min-height: var(--touch-min);
+  }
+
+  .textarea {
+    font-size: 16px;
+  }
+
+  .rowInput {
+    font-size: 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spin {
+    animation: none;
+  }
+}
+
+.icon:disabled {
+  opacity: 0.35;
+  pointer-events: none;
+}
+
+.full {
+  color: var(--warn-text);
+  font-weight: var(--fw-semibold);
+}
+
+.indent {
+  margin: var(--space-2) 0 0 22px;
+}
+
+/* ⌘K "Ask AI": the preview takes the result list's place. */
+.ask {
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-2) 0 0;
+}
+
+.askStatus {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: var(--space-1) var(--space-3);
+  color: var(--text-2);
+  font: var(--font-control);
+}
+
+.kbdInline {
+  color: inherit;
+  font: var(--font-meta);
+  opacity: 0.7;
+}

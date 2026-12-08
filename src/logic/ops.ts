@@ -37,6 +37,7 @@ export function createProject(board: BoardData, id: string, now: string, title =
     items: [],
     tracker: null,
     trackerUpdatedAt: now,
+    keywords: [],
     createdAt: now,
     updatedAt: now,
   };

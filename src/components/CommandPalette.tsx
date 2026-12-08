@@ -1,20 +1,27 @@
 import type { LucideIcon } from 'lucide-react';
-import { Archive, Circle, CircleCheck, Download, Folder, Plus, Quote, RefreshCw, Search, Settings, SunMoon } from 'lucide-react';
+import { Archive, BellOff, CalendarClock, Circle, CircleCheck, Download, Folder, NotebookPen, Plus, Quote, RefreshCw, ScrollText, Search, Settings, Sparkles, SunMoon } from 'lucide-react';
 import { AnimatePresence, motion, useIsPresent } from 'motion/react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { highlightParts, rankCommands, searchBoard, type Command, type Range, type SearchHit } from '../logic/search';
-import { exportBoard, newProject, openSettings, showArchived, syncNow, toggleTheme } from '../store/actions';
+import { useAiAvailability } from '../assist/engine';
+import { mute } from '../assist/useAssist';
+import { exportBoard, newProject, openCapture, openSettings, showArchived, syncNow, toggleTheme } from '../store/actions';
 import { useBoard } from '../store/board';
 import { useUi, type JumpTarget } from '../store/ui';
 import { dur, easeOut } from '../styles/motion';
+import { AskPreview, useAskAi } from './assist/AskAi';
 import styles from './CommandPalette.module.css';
 
 interface PaletteCommand extends Command {
   icon: LucideIcon;
   hint?: string;
+  /** Only while AI is on in Settings. */
+  ai?: boolean;
   run: () => void;
 }
+
+const sheet = (kind: 'plan' | 'digest') => () => useUi.getState().openSheet({ kind });
 
 const COMMANDS: readonly PaletteCommand[] = [
   { id: 'new', label: 'New project', keywords: 'add create card', icon: Plus, hint: 'N', run: newProject },
@@ -22,6 +29,18 @@ const COMMANDS: readonly PaletteCommand[] = [
   { id: 'sync', label: 'Sync now', keywords: 'github push pull upload', icon: RefreshCw, run: syncNow },
   { id: 'archived', label: 'Show archived', keywords: 'archive drawer projects restore', icon: Archive, run: showArchived },
   { id: 'export', label: 'Export JSON', keywords: 'backup download save file', icon: Download, run: exportBoard },
+  { id: 'capture', label: 'Capture with AI', keywords: 'ai photo screenshot picture prompt paste import add items', icon: Sparkles, hint: 'C', ai: true, run: openCapture },
+  {
+    id: 'notes',
+    label: 'Meeting notes to items',
+    keywords: 'ai action items minutes follow up',
+    icon: NotebookPen,
+    ai: true,
+    run: () => useUi.getState().openSheet({ kind: 'capture', mode: 'notes' }),
+  },
+  { id: 'plan', label: 'Plan my day', keywords: 'schedule order meetings calendar focus', icon: CalendarClock, run: sheet('plan') },
+  { id: 'digest', label: 'Week wrap-up', keywords: 'summary recap friday digest done report', icon: ScrollText, run: sheet('digest') },
+  { id: 'mute', label: 'Mute suggestions for an hour', keywords: 'quiet hide snooze silence', icon: BellOff, run: () => mute('hour') },
   { id: 'settings', label: 'Settings', keywords: 'preferences options sync token import history', icon: Settings, run: () => openSettings() },
 ];
 
@@ -32,8 +51,12 @@ interface Option {
   ranges: readonly Range[];
   meta?: string;
   done?: boolean;
+  /** Runs inside the palette instead of closing it. */
+  stay?: boolean;
   run: () => void;
 }
+
+const ASK_MIN_WORDS = 3;
 
 interface Group {
   key: string;
@@ -94,6 +117,13 @@ function Palette() {
   const now = useMemo(() => new Date(), []);
   // While it fades out, a closing palette is gone for keyboard, pointer, and screen readers.
   const present = useIsPresent();
+  const aiOn = useBoard((s) => s.board?.settings.ai ?? false);
+  const aiReady = useAiAvailability() === 'ready';
+  const ask = useAskAi(() => {
+    ran.current = true;
+    useUi.getState().setPaletteOpen(false);
+  });
+  const asking = ask.state.phase !== 'idle';
 
   const groups = useMemo<Group[]>(() => {
     const out: Group[] = [];
@@ -104,7 +134,18 @@ function Palette() {
         options: g.hits.map((h) => hitOption(h, g.archived)),
       });
     }
-    const commands = rankCommands(COMMANDS, query);
+    const words = query.trim().split(/\s+/).filter(Boolean);
+    if (aiReady && words.length >= ASK_MIN_WORDS) {
+      out.unshift({
+        key: 'ask',
+        label: 'Ask AI',
+        options: [{ key: 'ask', icon: Sparkles, text: `Do it: “${query.trim()}”`, ranges: [], meta: 'Preview first', stay: true, run: () => void ask.start(query.trim()) }],
+      });
+    }
+    const commands = rankCommands(
+      COMMANDS.filter((c) => !c.ai || aiOn),
+      query,
+    );
     if (commands.length > 0) {
       out.push({
         key: 'commands',
@@ -120,7 +161,7 @@ function Palette() {
       });
     }
     return out;
-  }, [board, query, now]);
+  }, [board, query, now, aiOn, aiReady, ask.start]);
 
   const options = useMemo(() => groups.flatMap((g) => g.options), [groups]);
   const current = Math.min(active, Math.max(0, options.length - 1));
@@ -146,6 +187,7 @@ function Palette() {
 
   const run = (option: Option | undefined) => {
     if (!option) return;
+    if (option.stay) return option.run();
     ran.current = true;
     close();
     option.run();
@@ -153,6 +195,18 @@ function Palette() {
 
   const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
     if (e.nativeEvent.isComposing) return;
+    if (asking) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        ask.reset();
+        input.current?.focus({ preventScroll: true });
+      } else if (e.key === 'Enter' && e.target === input.current) {
+        e.preventDefault();
+        ask.apply();
+      }
+      return;
+    }
     if (e.key === 'Escape') {
       e.preventDefault();
       e.stopPropagation();
@@ -174,7 +228,7 @@ function Palette() {
   };
 
   let index = -1;
-  const activeId = options[current] ? `cmdk-${options[current].key}` : undefined;
+  const activeId = options[current] && !asking ? `cmdk-${options[current].key}` : undefined;
 
   return (
     <>
@@ -214,6 +268,7 @@ function Palette() {
             autoComplete="off"
             spellCheck={false}
             value={query}
+            readOnly={asking}
             onChange={(e) => {
               setQuery(e.target.value);
               setActive(0);
@@ -221,7 +276,17 @@ function Palette() {
           />
           <kbd className={styles.esc}>esc</kbd>
         </div>
-        <div ref={list} id="cmdk-list" className={styles.list} role="listbox" aria-label="Results">
+        {asking && (
+          <AskPreview
+            state={ask.state}
+            onApply={ask.apply}
+            onBack={() => {
+              ask.reset();
+              input.current?.focus({ preventScroll: true });
+            }}
+          />
+        )}
+        <div ref={list} id="cmdk-list" className={styles.list} role="listbox" aria-label="Results" hidden={asking}>
           {query.trim() && groups.length === 1 && groups[0]?.key === 'commands' && <p className={styles.empty}>No projects or items match.</p>}
           {query.trim() && groups.length === 0 && <p className={styles.empty}>Nothing matches “{query.trim()}”.</p>}
           {groups.map((g) => (

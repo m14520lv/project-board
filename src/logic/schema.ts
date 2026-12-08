@@ -2,9 +2,9 @@ import { z } from 'zod';
 
 /**
  * SPEC §3 data model, with StatusEntry.updatedAt/deletedAt and Settings.updatedAt (D-06) and no deviceName (D-07).
- * v2 adds linked tracker items (§17, D-108).
+ * v2 adds linked tracker items (§17, D-108). v3 adds meeting keywords, the calendar snapshot, and assist settings (§18).
  */
-export const CURRENT_SCHEMA_VERSION = 2;
+export const CURRENT_SCHEMA_VERSION = 3;
 
 const ISODate = z.iso.date();
 const ISOTime = z.iso.datetime({ offset: true });
@@ -84,6 +84,8 @@ export const ProjectSchema = z.object({
   /** The linked tracker item. It merges on its own clock, so a background refresh never beats a title edit (D-109). */
   tracker: TrackerLinkSchema.nullable(),
   trackerUpdatedAt: ISOTime,
+  /** Extra words that match calendar events to this project, beyond its title (§18.2). */
+  keywords: z.array(z.string().min(1).max(40)).max(12),
   createdAt: ISOTime,
   updatedAt: ISOTime,
   deletedAt: ISOTime.optional(),
@@ -98,6 +100,36 @@ export const TrackerSettingsSchema = z.object({
 
 export const DEFAULT_TRACKER_SETTINGS = { name: 'Tracker', label: 'Tracker', autoPost: false } as const;
 
+export const SUGGESTION_KINDS = ['prep', 'followup', 'overload', 'status', 'digest', 'match'] as const;
+export const SuggestionKindSchema = z.enum(SUGGESTION_KINDS);
+
+/** §18.4: on by default, quiet, and mutable per kind or for a while. Dismissals expire, so the map stays small. */
+export const SuggestionSettingsSchema = z.object({
+  enabled: z.boolean(),
+  off: z.array(SuggestionKindSchema),
+  mutedUntil: ISOTime.nullable(),
+  dismissed: z.record(z.string().min(1).max(120), ISOTime),
+});
+
+export const defaultSuggestionSettings = (): SuggestionSettings => ({ enabled: true, off: [], mutedUntil: null, dismissed: {} });
+
+/** One calendar event as the bridge hands it over: no attendee names, links, descriptions, or locations (D-119). */
+export const CalendarEventSchema = z.object({
+  id: z.string().min(1).max(200),
+  title: z.string().max(200),
+  start: ISOTime,
+  end: ISOTime,
+  allDay: z.boolean(),
+  attendees: z.number().int().min(0),
+  response: z.enum(['accepted', 'tentative', 'declined', 'needsAction']).nullable(),
+  recurring: z.boolean(),
+});
+
+export const CalendarSnapshotSchema = z.object({
+  events: z.array(CalendarEventSchema).max(500),
+  fetchedAt: ISOTime,
+});
+
 const Thresholds = z.object({ warn: z.number().int().positive(), alert: z.number().int().positive() });
 
 export const SettingsSchema = z.object({
@@ -109,6 +141,11 @@ export const SettingsSchema = z.object({
   statusDays: Thresholds.default({ warn: 5, alert: 10 }),
   archiveDoneAfterDays: z.number().int().positive().default(7),
   tracker: TrackerSettingsSchema.default(DEFAULT_TRACKER_SETTINGS),
+  suggestions: SuggestionSettingsSchema.default(defaultSuggestionSettings),
+  /** Read meetings through the bridge (§18.2). */
+  calendar: z.boolean().default(true),
+  /** Offer AI actions through the bridge (§18.5). */
+  ai: z.boolean().default(true),
   updatedAt: ISOTime,
 });
 
@@ -116,6 +153,8 @@ export const BoardDataSchema = z.object({
   schemaVersion: z.literal(CURRENT_SCHEMA_VERSION),
   projects: z.array(ProjectSchema),
   settings: SettingsSchema,
+  /** The last calendar read, shared so other devices can show meetings too. The newest read wins a merge. */
+  calendar: CalendarSnapshotSchema.nullable().default(null),
 });
 
 export type PastelKey = z.infer<typeof PastelKeySchema>;
@@ -129,13 +168,17 @@ export type TrackerCache = z.infer<typeof TrackerCacheSchema>;
 export type TrackerTone = TrackerCache['status'];
 export type TrackerSettings = z.infer<typeof TrackerSettingsSchema>;
 export type BoardData = z.infer<typeof BoardDataSchema>;
+export type SuggestionKind = z.infer<typeof SuggestionKindSchema>;
+export type SuggestionSettings = z.infer<typeof SuggestionSettingsSchema>;
+export type CalendarEvent = z.infer<typeof CalendarEventSchema>;
+export type CalendarSnapshot = z.infer<typeof CalendarSnapshotSchema>;
 
 export function defaultSettings(now: string): Settings {
   return SettingsSchema.parse({ updatedAt: now });
 }
 
 export function emptyBoard(now: string): BoardData {
-  return { schemaVersion: CURRENT_SCHEMA_VERSION, projects: [], settings: defaultSettings(now) };
+  return { schemaVersion: CURRENT_SCHEMA_VERSION, projects: [], settings: defaultSettings(now), calendar: null };
 }
 
 export type ParseResult =
@@ -158,7 +201,13 @@ export const migrateV1: Migration = (data) => ({
     : data.projects,
 });
 
-const MIGRATIONS: Record<number, Migration> = { 1: migrateV1 };
+/** v2 → v3: no project has meeting keywords yet. Settings and the calendar snapshot take their defaults. */
+export const migrateV2: Migration = (data) => ({
+  ...data,
+  projects: Array.isArray(data.projects) ? data.projects.map((p: unknown) => (isRecord(p) ? { keywords: [], ...p } : p)) : data.projects,
+});
+
+const MIGRATIONS: Record<number, Migration> = { 1: migrateV1, 2: migrateV2 };
 
 /** Runs migrations from `from` up to `to`, one version at a time. */
 export function migrate(

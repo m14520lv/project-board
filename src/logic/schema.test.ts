@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { makeBoard, makeItem, makeProject, makeStatus, T0 } from '../test/factories';
-import { CURRENT_SCHEMA_VERSION, defaultSettings, emptyBoard, migrate, migrateV1, parseBoard } from './schema';
+import { CURRENT_SCHEMA_VERSION, defaultSettings, emptyBoard, migrate, migrateV1, migrateV2, parseBoard } from './schema';
 
 describe('parseBoard', () => {
   it('treats nullish and {} as not initialized (D-41)', () => {
@@ -31,9 +31,12 @@ describe('parseBoard', () => {
       statusDays: { warn: 5, alert: 10 },
       archiveDoneAfterDays: 7,
       tracker: { name: 'Tracker', label: 'Tracker', autoPost: false },
+      suggestions: { enabled: true, off: [], mutedUntil: null, dismissed: {} },
+      calendar: true,
+      ai: true,
       updatedAt: T0,
     });
-    expect(emptyBoard(T0)).toMatchObject({ schemaVersion: CURRENT_SCHEMA_VERSION, projects: [] });
+    expect(emptyBoard(T0)).toMatchObject({ schemaVersion: CURRENT_SCHEMA_VERSION, projects: [], calendar: null });
   });
 
   it('rejects non-objects without throwing', () => {
@@ -91,7 +94,7 @@ describe('migrate', () => {
 
 describe('v1 → v2 (D-108)', () => {
   const v1Project = () => {
-    const { tracker: _t, trackerUpdatedAt: _u, ...rest } = makeProject({ createdAt: '2026-11-01T00:00:00.000Z' });
+    const { tracker: _t, trackerUpdatedAt: _u, keywords: _k, ...rest } = makeProject({ createdAt: '2026-11-01T00:00:00.000Z' });
     return rest;
   };
 
@@ -100,8 +103,8 @@ describe('v1 → v2 (D-108)', () => {
     const r = parseBoard(JSON.parse(JSON.stringify(v1)));
     expect(r.kind).toBe('ok');
     if (r.kind !== 'ok') return;
-    expect(r.data.schemaVersion).toBe(2);
-    expect(r.data.projects[0]).toMatchObject({ tracker: null, trackerUpdatedAt: '2026-11-01T00:00:00.000Z' });
+    expect(r.data.schemaVersion).toBe(3);
+    expect(r.data.projects[0]).toMatchObject({ tracker: null, trackerUpdatedAt: '2026-11-01T00:00:00.000Z', keywords: [] });
     expect(r.data.projects[0]!.status.current!.source).toBeUndefined();
     expect(r.data.settings.tracker).toEqual({ name: 'Tracker', label: 'Tracker', autoPost: false });
   });
@@ -109,6 +112,32 @@ describe('v1 → v2 (D-108)', () => {
   it('keeps fields that are already there and tolerates odd shapes', () => {
     expect(migrateV1({ projects: [{ tracker: 'x', trackerUpdatedAt: 'y' }, 3] })).toEqual({ projects: [{ tracker: 'x', trackerUpdatedAt: 'y' }, 3] });
     expect(migrateV1({ projects: 'nope' })).toEqual({ projects: 'nope' });
+  });
+});
+
+describe('v2 → v3 (§18)', () => {
+  it('adds empty meeting keywords, assist defaults, and no calendar snapshot', () => {
+    const { keywords: _k, ...v2Project } = makeProject();
+    const r = parseBoard(JSON.parse(JSON.stringify({ schemaVersion: 2, projects: [v2Project], settings: { updatedAt: T0 } })));
+    expect(r.kind).toBe('ok');
+    if (r.kind !== 'ok') return;
+    expect(r.data.schemaVersion).toBe(3);
+    expect(r.data.projects[0]!.keywords).toEqual([]);
+    expect(r.data.calendar).toBeNull();
+    expect(r.data.settings).toMatchObject({ calendar: true, ai: true, suggestions: { enabled: true, off: [] } });
+  });
+
+  it('keeps keywords that are already there and tolerates odd shapes', () => {
+    expect(migrateV2({ projects: [{ keywords: ['x'] }, 3] })).toEqual({ projects: [{ keywords: ['x'] }, 3] });
+    expect(migrateV2({ projects: 'nope' })).toEqual({ projects: 'nope' });
+  });
+
+  it('round-trips a calendar snapshot and rejects a bad event', () => {
+    const event = { id: 'e1', title: 'Sync', start: T0, end: T0, allDay: false, attendees: 3, response: 'accepted', recurring: true };
+    const board = { ...makeBoard([]), calendar: { events: [event], fetchedAt: T0 } };
+    expect(parseBoard(JSON.parse(JSON.stringify(board)))).toMatchObject({ kind: 'ok', data: { calendar: { events: [event] } } });
+    const bad = { ...board, calendar: { events: [{ ...event, attendees: -1 }], fetchedAt: T0 } };
+    expect(parseBoard(bad).kind).toBe('error');
   });
 });
 

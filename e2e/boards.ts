@@ -38,6 +38,7 @@ export function project(id: string, title: string, items: Item[], over: Partial<
     items: items.map((i, n) => ({ ...i, order: n })),
     tracker: null,
     trackerUpdatedAt: STAMP,
+    keywords: [],
     createdAt: STAMP,
     updatedAt: STAMP,
     ...over,
@@ -45,7 +46,7 @@ export function project(id: string, title: string, items: Item[], over: Partial<
 }
 
 export function boardOf(projects: Project[], settings: Partial<BoardData['settings']> = {}): BoardData {
-  return { schemaVersion: 2, projects: projects.map((p, n) => ({ ...p, order: n })), settings: { ...defaultSettings(STAMP), ...settings } };
+  return { schemaVersion: 3, projects: projects.map((p, n) => ({ ...p, order: n })), settings: { ...defaultSettings(STAMP), ...settings }, calendar: null };
 }
 
 export async function openSettings(page: Page) {

@@ -45,6 +45,13 @@ const header: Case[] = [
     },
   },
   {
+    name: /^Capture with AI$/,
+    run: async (page) => {
+      await banner(page).getByRole('button', { name: 'Capture with AI' }).click();
+      await expect(page.getByRole('dialog', { name: 'Capture' })).toBeVisible();
+    },
+  },
+  {
     name: /^Sync status/,
     run: async (page) => {
       await banner(page).getByRole('button', { name: /^Sync status/ }).click();
@@ -60,7 +67,32 @@ const header: Case[] = [
   },
 ];
 
+const suggestion = (page: Page) => card(page).getByRole('group', { name: /^Suggestion:/ });
+
 const cardCases: Case[] = [
+  {
+    name: /^Add$/,
+    run: async (page) => {
+      await suggestion(page).getByRole('button', { name: 'Add' }).click();
+      await expect(toast(page, /^Added “Prep for/)).toBeVisible();
+    },
+  },
+  {
+    name: /^Dismiss suggestion$/,
+    run: async (page) => {
+      await suggestion(page).hover();
+      await suggestion(page).getByRole('button', { name: 'Dismiss suggestion' }).click();
+      await expect(suggestion(page)).toHaveCount(0);
+    },
+  },
+  {
+    name: /^Suggestion options$/,
+    run: async (page) => {
+      await suggestion(page).hover();
+      await suggestion(page).getByRole('button', { name: 'Suggestion options' }).click();
+      await expect(page.getByRole('menu', { name: 'Suggestion options' })).toBeVisible();
+    },
+  },
   {
     name: /^Reorder /,
     run: async (page) => {

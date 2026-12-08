@@ -178,3 +178,18 @@ describe('tracker link merge (D-109)', () => {
     expect(mergeBoards(makeBoard([base]), unlinked).projects[0]!.tracker).toBeNull();
   });
 });
+
+describe('calendar snapshot merge (§18.2)', () => {
+  const snap = (fetchedAt: string) => ({ events: [], fetchedAt });
+  const withCal = (calendar: ReturnType<typeof snap> | null) => ({ ...makeBoard(), calendar });
+
+  it('keeps the newer read whole, and either side when the other has none', () => {
+    const older = snap('2026-12-02T17:00:00.000Z');
+    const newer = snap('2026-12-02T18:00:00.000Z');
+    expect(mergeBoards(withCal(older), withCal(newer)).calendar).toBe(newer);
+    expect(mergeBoards(withCal(newer), withCal(older)).calendar).toBe(newer);
+    expect(mergeBoards(withCal(null), withCal(older)).calendar).toBe(older);
+    expect(mergeBoards(withCal(older), withCal(null)).calendar).toBe(older);
+    expect(mergeBoards(withCal(null), withCal(null)).calendar).toBeNull();
+  });
+});

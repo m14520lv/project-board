@@ -48,11 +48,18 @@ function mergeProject(a: Project, b: Project): Project {
   };
 }
 
+/** The calendar is a cache of one read: the newer read wins whole (§18.2). */
+function newerSnapshot(a: BoardData['calendar'], b: BoardData['calendar']): BoardData['calendar'] {
+  if (!a || !b) return a ?? b;
+  return a.fetchedAt.localeCompare(b.fetchedAt) >= 0 ? a : b;
+}
+
 export function mergeBoards(local: BoardData, remote: BoardData): BoardData {
   return {
     schemaVersion: local.schemaVersion,
     projects: mergeById(local.projects, remote.projects, mergeProject),
     settings: local.settings.updatedAt.localeCompare(remote.settings.updatedAt) >= 0 ? local.settings : remote.settings,
+    calendar: newerSnapshot(local.calendar, remote.calendar),
   };
 }
 

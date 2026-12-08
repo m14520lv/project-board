@@ -7,6 +7,7 @@ import { chromium } from '@playwright/test';
 const pass = process.argv[2] ?? 'pass';
 const base = process.argv[3] ?? 'http://localhost:5173/';
 const outDir = new URL(`../review/${pass}/`, import.meta.url);
+const only = process.env.ONLY?.split(',');
 const NOW = new Date('2026-12-02T09:30:00-08:00');
 
 const viewports = [
@@ -207,6 +208,44 @@ const states = {
     await page.waitForTimeout(400);
     return true;
   },
+  // §18 assist
+  capture: async (page) => {
+    await page.getByRole('button', { name: 'Capture with AI' }).click();
+    await page.waitForTimeout(400);
+    return true;
+  },
+  'plan-day': async (page) => {
+    await page.keyboard.press('ControlOrMeta+k');
+    await page.getByRole('combobox').fill('plan my day');
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(500);
+    return true;
+  },
+  digest: async (page) => {
+    await page.keyboard.press('ControlOrMeta+k');
+    await page.getByRole('combobox').fill('week wrap');
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(500);
+    return true;
+  },
+  keywords: async (page) => {
+    await page.getByRole('button', { name: 'More for Spring launch' }).click();
+    await page.getByRole('menuitem', { name: 'Meeting keywords…' }).click();
+    await page.waitForTimeout(500);
+    return true;
+  },
+  'suggestion-menu': async (page) => {
+    await page.getByRole('group', { name: /^Suggestion:/ }).first().hover();
+    await page.getByRole('button', { name: 'Suggestion options' }).first().click();
+    await page.waitForTimeout(400);
+    return true;
+  },
+  'settings-assist': async (page) => {
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await page.locator('[data-settings-section="assist"]').scrollIntoViewIfNeeded();
+    await page.waitForTimeout(500);
+    return true;
+  },
 };
 
 await mkdir(outDir, { recursive: true });
@@ -214,6 +253,7 @@ const browser = await chromium.launch();
 for (const scheme of ['light', 'dark']) {
   for (const vp of viewports) {
     for (const [state, run] of Object.entries(states)) {
+      if (only && !only.includes(state)) continue;
       const context = await browser.newContext({
         viewport: { width: vp.width, height: vp.height },
         colorScheme: scheme,

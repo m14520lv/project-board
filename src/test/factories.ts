@@ -1,4 +1,4 @@
-import { emptyBoard, type BoardData, type Item, type Project, type StatusEntry } from '../logic/schema';
+import { emptyBoard, type BoardData, type CalendarEvent, type Item, type Project, type StatusEntry } from '../logic/schema';
 
 export const T0 = '2026-12-02T17:30:00.000Z'; // Wed Dec 2 2026, 9:30 Pacific
 
@@ -45,8 +45,24 @@ export function makeProject(over: Partial<Project> = {}): Project {
     items: [],
     tracker: null,
     trackerUpdatedAt: T0,
+    keywords: [],
     createdAt: T0,
     updatedAt: T0,
+    ...over,
+  };
+}
+
+/** A timed meeting from local Date objects. */
+export function makeEvent(start: Date, minutes: number, over: Partial<CalendarEvent> = {}): CalendarEvent {
+  return {
+    id: 'e1',
+    title: 'Meeting',
+    start: start.toISOString(),
+    end: new Date(start.getTime() + minutes * 60_000).toISOString(),
+    allDay: false,
+    attendees: 4,
+    response: 'accepted',
+    recurring: false,
     ...over,
   };
 }

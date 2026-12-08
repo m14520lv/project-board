@@ -1,6 +1,15 @@
 import { addDays, startOfDay, subMinutes } from 'date-fns';
 import { toISODate } from '../logic/format';
-import { CURRENT_SCHEMA_VERSION, defaultSettings, type BoardData, type Item, type PastelKey, type Project, type StatusEntry } from '../logic/schema';
+import {
+  CURRENT_SCHEMA_VERSION,
+  defaultSettings,
+  type BoardData,
+  type CalendarEvent,
+  type Item,
+  type PastelKey,
+  type Project,
+  type StatusEntry,
+} from '../logic/schema';
 import { nextWorkday, workdayNAgo } from '../logic/workdays';
 
 /**
@@ -79,6 +88,7 @@ export function demoBoard(now: Date): BoardData {
     items,
     tracker: null,
     trackerUpdatedAt: daysAgo(30),
+    keywords: [],
     createdAt: daysAgo(30),
     updatedAt: lastTouchedAt,
     ...over,
@@ -104,6 +114,7 @@ export function demoBoard(now: Date): BoardData {
       ],
       status('demo-s1', 'On track for the 14th. Pricing copy is the last open question.', workdaysAgo(2)),
       [status('demo-s0', 'Scoping with marketing, launch date still moving.', workdaysAgo(8), workdaysAgo(2))],
+      { keywords: ['pricing'] },
     ),
     project(
       'demo-site',
@@ -227,5 +238,38 @@ export function demoBoard(now: Date): BoardData {
     ),
   ];
 
-  return { schemaVersion: CURRENT_SCHEMA_VERSION, projects, settings };
+  // §18.2: a made-up day of meetings, so the demo shows Up next, matched meetings, and the day's load.
+  const at = (dayOffset: number, hour: number, minute = 0) => {
+    const d = addDays(startOfDay(now), dayOffset);
+    d.setHours(hour, minute, 0, 0);
+    return d.toISOString();
+  };
+  const meeting = (id: string, title: string, start: string, end: string, over: Partial<CalendarEvent> = {}): CalendarEvent => ({
+    id,
+    title,
+    start,
+    end,
+    allDay: false,
+    attendees: 4,
+    response: 'accepted',
+    recurring: false,
+    ...over,
+  });
+  const nextDay = (() => {
+    const d = new Date(`${tomorrow}T00:00:00`);
+    return Math.round((d.getTime() - startOfDay(now).getTime()) / 86_400_000);
+  })();
+  const calendar = {
+    fetchedAt: minutesAgo(5),
+    events: [
+      meeting('demo-e1', 'Team standup', at(0, 9), at(0, 9, 15), { recurring: true, attendees: 8 }),
+      meeting('demo-e2', 'Pricing review', at(0, 11), at(0, 11, 45)),
+      meeting('demo-e3', 'Vendor renewal call', at(0, 14), at(0, 14, 45), { attendees: 3 }),
+      meeting('demo-e4', '1:1 with Sam', at(0, 16), at(0, 16, 30), { attendees: 2, recurring: true }),
+      meeting('demo-e5', 'Mobile 2.4 go/no-go', at(nextDay, 10), at(nextDay, 10, 30), { attendees: 9 }),
+      meeting('demo-e6', 'Design systems lead: panel', at(nextDay, 13), at(nextDay, 14), { attendees: 5 }),
+    ],
+  };
+
+  return { schemaVersion: CURRENT_SCHEMA_VERSION, projects, settings, calendar };
 }

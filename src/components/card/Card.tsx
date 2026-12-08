@@ -13,6 +13,7 @@ import { useUi } from '../../store/ui';
 import { dur, easeOut, springPop } from '../../styles/motion';
 import { CardDragContext } from '../cardDrag';
 import { Tooltip } from '../Tooltip';
+import { CardMeeting, CardSuggestion } from '../assist/CardAssist';
 import { CardMenu } from './CardMenu';
 import { CardTitle } from './CardTitle';
 import { TrackerPill } from '../tracker/TrackerPill';
@@ -79,6 +80,7 @@ export const Card = memo(function Card({ project, settings, now }: CardProps) {
       </div>
 
       <StatusRow project={project} settings={settings} now={now} />
+      <CardMeeting projectId={project.id} />
 
       {project.collapsed ? (
         <motion.button
@@ -95,6 +97,7 @@ export const Card = memo(function Card({ project, settings, now }: CardProps) {
       ) : (
         <motion.div key="items" initial={fadeIn} animate={{ opacity: 1, transition: { duration: dur.fast, ease: easeOut } }}>
           <ItemsEditor project={project} settings={settings} now={now} />
+          <CardSuggestion projectId={project.id} />
         </motion.div>
       )}
     </article>

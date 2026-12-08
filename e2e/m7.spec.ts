@@ -138,7 +138,7 @@ test.describe('⌘K search (§9, fix 4)', () => {
 
     await page.keyboard.press(`${mod}+KeyK`);
     const options = palette(page).getByRole('option');
-    await expect(options).toHaveCount(6);
+    await expect(options).toHaveCount(11);
     await expect(options.first()).toHaveAttribute('aria-selected', 'true');
     await page.keyboard.press('ArrowDown');
     await expect(options.nth(1)).toHaveAttribute('aria-selected', 'true');

@@ -1,10 +1,11 @@
-import { Archive, Check, ChevronsDownUp, ChevronsUpDown, MoreHorizontal, Trash2 } from 'lucide-react';
+import { Archive, CalendarDays, Check, ChevronsDownUp, ChevronsUpDown, MoreHorizontal, Trash2 } from 'lucide-react';
 import { memo, useRef, useState, type CSSProperties } from 'react';
 import { sameFields } from '../../lib/memo';
 import { archiveProject, deleteProject, setCollapsed, setProjectColor } from '../../logic/ops';
 import { PASTEL_KEYS, type PastelKey, type Project } from '../../logic/schema';
 import { useBoard } from '../../store/board';
 import { useToasts } from '../../store/toasts';
+import { useUi } from '../../store/ui';
 import { Popover } from '../Popover';
 import { Tooltip } from '../Tooltip';
 import styles from './CardMenu.module.css';
@@ -32,6 +33,11 @@ function CardMenuView({ project }: { project: Project }) {
   const toggleCollapsed = () => {
     close();
     useBoard.getState().commit((b, now) => setCollapsed(b, project.id, !project.collapsed, now));
+  };
+
+  const keywords = () => {
+    close();
+    useUi.getState().openSheet({ kind: 'match', eventTitle: null, projectId: project.id });
   };
 
   const archive = () => {
@@ -106,6 +112,10 @@ function CardMenuView({ project }: { project: Project }) {
             <ChevronsDownUp size={14} strokeWidth={1.75} aria-hidden="true" />
           )}
           {project.collapsed ? 'Expand' : 'Collapse'}
+        </button>
+        <button type="button" role="menuitem" className={styles.item} onClick={keywords}>
+          <CalendarDays size={14} strokeWidth={1.75} aria-hidden="true" />
+          Meeting keywords…
         </button>
         <button type="button" role="menuitem" className={styles.item} onClick={archive}>
           <Archive size={14} strokeWidth={1.75} aria-hidden="true" />

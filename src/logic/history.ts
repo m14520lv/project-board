@@ -27,6 +27,7 @@ const CORE_KEYS: readonly (keyof ProjectCore)[] = [
   'lastTouchedAt',
   'tracker',
   'trackerUpdatedAt',
+  'keywords',
   'createdAt',
   'updatedAt',
   'deletedAt',
@@ -118,7 +119,9 @@ export function applyChanges(board: BoardData, changes: readonly Change[], direc
 
   for (const c of changes) {
     if (c.type === 'settings') {
-      settings = { ...pick(c), updatedAt: now };
+      // Dismissals and mutes are written in the background (§18.4): keep them unless this step changed them.
+      const keep = c.before.suggestions === c.after.suggestions ? { suggestions: settings.suggestions } : {};
+      settings = { ...pick(c), ...keep, updatedAt: now };
     } else if (c.type === 'project') {
       const current = projects.find((p) => p.id === c.id);
       const snapshot = pick(c);
