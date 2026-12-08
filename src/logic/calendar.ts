@@ -158,7 +158,20 @@ export function matchedMeetings(board: BoardData, now: Date): MatchedMeeting[] {
 
 /** The next meeting for a card, through the next workday. */
 export function nextMeetingFor(board: BoardData, projectId: string, now: Date): CalendarEvent | null {
-  return matchedMeetings(board, now).find((m) => m.project?.id === projectId)?.event ?? null;
+  return nextMeetings(board, now).get(projectId) ?? null;
+}
+
+/** Every card's next meeting at once, for rendering a whole board. */
+export function nextMeetings(board: BoardData, now: Date): Map<string, CalendarEvent> {
+  const out = new Map<string, CalendarEvent>();
+  for (const m of matchedMeetings(board, now)) if (m.project && !out.has(m.project.id)) out.set(m.project.id, m.event);
+  return out;
+}
+
+/** Everything matching reads besides the clock. Two boards with the same key match the same way. */
+export function matchKey(board: BoardData): string {
+  const { workdays, holidays } = board.settings;
+  return JSON.stringify([workdays, holidays, liveProjects(board).map((p) => [p.id, p.title, p.keywords])]);
 }
 
 export interface Slot {

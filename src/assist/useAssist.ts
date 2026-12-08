@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { usePlanContext } from '../hooks/usePlan';
-import { nextMeetingFor } from '../logic/calendar';
+import { matchKey, nextMeetings } from '../logic/calendar';
 import { insertItems, newItem } from '../logic/editor';
 import type { PlanContext } from '../logic/plan';
 import { planFor } from '../logic/schedule';
@@ -48,13 +48,30 @@ export function useRailSuggestions(): Suggestion[] {
   }, [key, ctx, ai]);
 }
 
+/**
+ * Every card's next meeting, recomputed only when the calendar, the clock, or a project's title or keywords change, so
+ * typing in an item costs one string compare instead of a match per card.
+ */
+let meetingCache: { calendar: BoardData['calendar']; key: string; ctx: PlanContext; map: Map<string, CalendarEvent> } | null = null;
+let keyCache: { board: BoardData; key: string } | null = null;
+
+function meetingFor(board: BoardData, ctx: PlanContext, projectId: string): CalendarEvent | null {
+  if (!board.settings.calendar || !board.calendar) return null;
+  if (keyCache?.board !== board) keyCache = { board, key: matchKey(board) };
+  const { key } = keyCache;
+  if (meetingCache?.calendar !== board.calendar || meetingCache.key !== key || meetingCache.ctx !== ctx) {
+    meetingCache = { calendar: board.calendar, key, ctx, map: nextMeetings(board, ctx.now) };
+  }
+  return meetingCache.map.get(projectId) ?? null;
+}
+
 /** The card's next matched meeting, through the next workday. */
 export function useNextMeeting(projectId: string): CalendarEvent | null {
   const ctx = usePlanContext();
-  const id = useBoard((s) => (s.board?.settings.calendar ? (nextMeetingFor(s.board, projectId, ctx.now)?.id ?? '') : ''));
+  const id = useBoard((s) => (s.board ? (meetingFor(s.board, ctx, projectId)?.id ?? '') : ''));
   return useMemo(() => {
     const board = useBoard.getState().board;
-    return id && board ? nextMeetingFor(board, projectId, ctx.now) : null;
+    return id && board ? meetingFor(board, ctx, projectId) : null;
   }, [id, ctx, projectId]);
 }
 

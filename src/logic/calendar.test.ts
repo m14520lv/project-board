@@ -16,7 +16,9 @@ import {
   matchScore,
   meetings,
   meetingsOn,
+  matchKey,
   nextMeetingFor,
+  nextMeetings,
   readBridgeEvents,
   upNext,
   words,
@@ -141,6 +143,9 @@ describe('matching meetings to projects (D-120)', () => {
     ]);
     expect(nextMeetingFor(board, 'p', NOW)?.id).toBe('soon');
     expect(nextMeetingFor(board, 'nope', NOW)).toBeNull();
+    expect([...nextMeetings(board, NOW).keys()]).toEqual(['p']);
+    expect(matchKey(board)).toBe(matchKey({ ...board, calendar: null }));
+    expect(matchKey(board)).not.toBe(matchKey({ ...board, projects: board.projects.map((p) => ({ ...p, keywords: ['x'] })) }));
   });
 
   it('ignores archived projects', () => {
