@@ -100,6 +100,7 @@ const states = {
   'date-picker': async (page) => {
     await page.locator('li[data-item-id]').filter({ hasText: 'Draft the launch-day checklist' }).locator('textarea').focus();
     await page.keyboard.press('Alt+KeyD');
+    await page.getByRole('textbox', { name: 'Type a date' }).waitFor();
     await page.keyboard.type('fri next');
     await page.waitForTimeout(400);
     return true;
@@ -200,6 +201,18 @@ const states = {
     if (vp.width < 900) return false;
     await page.getByRole('article', { name: 'Mobile app 2.4' }).getByText('Status', { exact: true }).hover();
     await page.waitForTimeout(400);
+    return true;
+  },
+  'overdue-tip': async (page, vp) => {
+    if (vp.width < 900) return false;
+    await page.getByRole('article', { name: 'Vendor contract renewal' }).getByRole('img', { name: 'Overdue' }).hover();
+    await page.waitForTimeout(600);
+    return true;
+  },
+  'address-tip': async (page, vp) => {
+    if (vp.width < 900) return false;
+    await page.getByRole('button', { name: /^Address, .*overdue\. Change date$/ }).first().hover();
+    await page.waitForTimeout(600);
     return true;
   },
   'mobile-today': async (page, vp) => {

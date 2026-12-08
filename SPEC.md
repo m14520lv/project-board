@@ -108,9 +108,9 @@ interface Item {
   indent: 0 | 1 | 2;
   order: number;
   done: boolean; doneAt: ISOTime | null;      // check only
-  due: ISODate | null;                        // check only, optional
-  plannedFor: ISODate | null;                 // manual Do Today / Do Tomorrow (check only)
-  autoPlanDismissed: boolean;                 // user removed a due-driven flag
+  due: ISODate | null;                        // check only, optional: the one date, the day it gets done (§6)
+  plannedFor: ISODate | null;                 // retired in schema v4: always null (D-128)
+  autoPlanDismissed: boolean;                 // retired in schema v4: always false (D-128)
   priority: number | null;                    // 1..n, only while effectively "Today"
   createdAt: ISOTime; updatedAt: ISOTime; deletedAt?: ISOTime;
 }
@@ -129,7 +129,7 @@ interface Settings {
 type PastelKey = 'clay'|'peach'|'butter'|'sage'|'mint'|'sky'|'lavender'|'rose'|'stone';
 ```
 
-Only `check` items can have `due`, `plannedFor`, or `priority`. If one of those is applied to a bullet or text item, convert it to `check` automatically, with a smooth morph from the marker to the circle.
+Only `check` items can have `due` or `priority`. If one of those is applied to a bullet or text item, convert it to `check` automatically, with a smooth morph from the marker to the circle.
 
 ---
 
@@ -149,10 +149,11 @@ Only `check` items can have `due`, `plannedFor`, or `priority`. If one of those 
 ```
 ┌────────────────────────────────────────────────┐  ← 3px pastel bar (optional)
 │ Project title (semibold)     Edited 3h ago [1d] │  ⋯ on hover
-│ ⌄ Status  Nov 28 [⚠ Overdue]  One-line status…  🗄 │
+│ ⌄ Status  Nov 28 ⚠  One-line status…            🗄 │
 │ ───────────────────────────────────────────── │
-│ ① [DO TODAY] ○ Ship the review doc     Fri     │
-│   [DO TOMORROW] ○ Draft Q1 plan                │
+│ ① [DO TODAY] ○ Ship the review doc             │
+│   [DO TMRW] ○ Draft Q1 plan                    │
+│   📅 Dec 12 ○ Book the venue                    │
 │   • Loose note bullet                          │
 │   ○ Unplanned task                             │
 │   ◉ ~~Completed task~~ (gray, at bottom)       │
@@ -184,12 +185,12 @@ Only `check` items can have `due`, `plannedFor`, or `priority`. If one of those 
   - **Chevron** (12 px, `--text-3`): click opens the history popover.
   - **"Status"** label: 12 px, weight 500, `--text-2`.
   - **Date**: 12 px, `--text-3`, e.g. "Nov 28".
-  - **Overdue pill**, when it applies.
+  - **Overdue icon**, when it applies (D-130).
   - **Status text**: 13.5 px, `--text-2` (gray on purpose), one line with an ellipsis. The full text shows in the tooltip, or as a wrapped 2-line view while hovered.
   - **Archive icon** (`archive-box`, 14 px, at 0 opacity that fades to 60% on row hover, 100% on its own hover): sits at the far right.
 - Overdue rules:
-  - `workdaysSince(status.createdAt) ≥ 5`: soft orange pill at about 60% opacity, with a ⚠ icon and the word "Overdue". Tooltip: "Status last updated N workdays ago. Weekly updates are due every 5 workdays."
-  - `≥ 10`: red pill with the same structure and "2+ weeks" in the tooltip.
+  - `workdaysSince(status.createdAt) ≥ 5`: a ⚠ triangle alone in `--warn-text`, named "Overdue" for screen readers. Its tooltip opens after the usual tooltip delay and reads "Overdue. Status last updated N workdays ago. Weekly updates are due every 5 workdays." (D-130)
+  - `≥ 10`: the same triangle in `--alert-text`, with "2+ weeks" in the tooltip.
   - No status yet: show the placeholder "Add a status…" in `--text-4`. There's no warning until the project is 5 workdays old.
 - **Archive and new-status flow**:
   1. Click the archive icon. The current text slides up 6 px and fades toward the chevron (200 ms), which hints that it went into history.
@@ -199,7 +200,7 @@ Only `check` items can have `due`, `plannedFor`, or `priority`. If one of those 
 - **History popover**: anchored under the chevron, 320 px wide, max height 280 px with scrolling, glass material. It lists entries newest first (date 12 px `--text-3`, text 13 px `--text-2`). If there are none it shows "No past updates yet." It opens with scale .96→1 plus fade at 180 ms and closes in 120 ms. It closes on Esc or an outside click.
 
 ### 5.4 Items list (Apple Notes model)
-Each row has, from left to right: a drag handle (visible on hover, in the left gutter), the priority badge, the plan pill, the marker (circle checkbox / bullet dot / none), the text, the due chip, and the hover actions.
+Each row has, from left to right: a drag handle (visible on hover, in the left gutter), the priority badge, the plan pill **or** the date chip (never both, D-129), the marker (circle checkbox / bullet dot / none), the text, and the hover actions.
 
 **Creating and switching kinds (no markdown required)**
 - The **+ Add item** row at the bottom (13 px, `--text-3`) creates a row of the **last used kind**.
@@ -218,23 +219,20 @@ Each row has, from left to right: a drag handle (visible on hover, in the left g
 | Backspace on an empty row | Delete the row, focus the end of the previous row |
 | Tab / ⇧Tab | Indent / outdent (max 2) |
 | ⌃⌘↑ / ⌃⌘↓ | Move the row up / down (animated) |
-| ⌥T / ⌥M | Toggle Do Today / Do Tomorrow (use `event.code`) |
 | ⌥D | Open the due-date picker |
 | ⌥1–⌥9 / ⌥0 | Set / clear the priority |
 | ⌘Z / ⇧⌘Z | Global undo / redo (50 steps) |
 | Paste of several lines | One row per line, in the current kind |
 
 **Hover actions** (right edge of the row; fade in after an 80 ms delay over 120 ms, opacity only; hidden while typing)
-- ☀ **Sun**: toggle Do Today.
-- 🌅 **Sunrise**: toggle Do Tomorrow.
-- 📅 **Calendar**: opens the due-date picker.
-- Right-clicking a row opens a context menu with every action, including the priority and delete.
+- 📅 **Calendar**: opens the date picker. It's the only planning control, since the date is the plan (D-128).
+- Right-clicking a row opens a context menu with the date, the priority, and delete.
 
 **Inline tokens** (highlighted while typing like Todoist, turned into chips when the row commits or on space after the token; clicking the highlight before commit leaves the text as plain words)
-- `!today` / `!t` → Do Today.
-- `!tomorrow` / `!tm` → Do Tomorrow.
+- `!today` / `!t` → Do Today (sets the date to today).
+- `!tomorrow` / `!tm` → Do Tomorrow (sets the date to the next workday).
 - `!1`–`!9` → Do Today with that priority.
-- `@<date>` → due date, parsed by chrono-node with forward dates only, e.g. `@fri`, `@dec 12`, `@next week`, `@in 3 days`, `@eow`.
+- `@<date>` → the date, parsed by chrono-node with forward dates only, e.g. `@fri`, `@dec 12`, `@next week`, `@in 3 days`, `@eow`.
 
 **Checking items**
 - The checkbox is an 18 px circle with a 1.5 px `--check-ring` border (3:1 on the card, D-75). On hover the border becomes `--text-3`.
@@ -243,7 +241,7 @@ Each row has, from left to right: a drag handle (visible on hover, in the left g
   2. It fills with sage `--check` (140 ms) and an `--on-solid` tick (white in light mode, near-black in dark, D-75) draws via `stroke-dashoffset` (180 ms, 60 ms delay).
   3. The text fades to `--text-3` with a strikethrough in `--text-4` (200 ms).
   4. After a **400 ms pause**, so you see the check land, the row **slides to the bottom** with a FLIP/Motion `layout` animation (360 ms, spring).
-- Checking clears `plannedFor` and `priority`, renumbers the remaining priorities, and hides the due chip.
+- Checking clears `priority`, renumbers the remaining priorities, and hides the pill or date chip. The date stays, so unchecking brings the plan back.
 - An **undo toast** appears ("Completed · Undo", glass, bottom center, 5 s).
 - Unchecking restores the row to its previous position.
 - **Completed order**: done items sit below every open item, sorted by `doneAt`, newest first.
@@ -252,16 +250,18 @@ Each row has, from left to right: a drag handle (visible on hover, in the left g
   - Expanded, it shows its rows at 55% opacity.
   - Unchecking an archived item brings it back.
 
-### 5.5 Due dates
-- Due dates are optional; most items won't have one. The chip sits to the right of the text at 12 px and shows "Fri", "Dec 12", or "Today". Color appears **only on the chip text and icon**, never on the whole row:
+### 5.5 Dates
+- An item has at most one date, and it's the day the item gets done (D-128). Dates are optional; most items won't have one. The date picks the plan (§6), and the leading slot before the marker shows exactly one thing (D-129):
 
-| State | Look |
+| Date | Leading slot |
 |---|---|
-| > 3 workdays away | `--text-3`, calendar icon |
-| ≤ 3 workdays away | amber text `--warn-text`, small dot |
-| Due next workday | amber, and the item is auto-planned **Do Tomorrow** |
-| Due today | orange text "Today", and the item is auto-planned **Do Today** |
-| Overdue | red text "2d overdue" with a ⚠ icon, and the item escalates to **Address** |
+| Before today | **ADDRESS** pill. Its tooltip and accessible name carry the count, e.g. "Address, 2 days overdue" |
+| Today | **DO TODAY** pill |
+| The next workday | **DO TMRW** pill (**DO MON** when the next workday isn't tomorrow) |
+| Later, ≤ 3 workdays away | date chip: calendar icon and "Fri", `--text-2` |
+| Later, > 3 workdays away | date chip: calendar icon and "Dec 12", `--text-3` |
+
+- The date chip has the pill's height and place but no fill and only gray-ramp text, so it never competes with a plan pill. Clicking the pill or the chip opens the picker. Nothing trails the row text.
 
 - **Picker popover** (glass):
   - Quick options: Today, Tomorrow (next workday), Next Monday, In a week, Clear.
@@ -275,30 +275,24 @@ A collapsed card shows only the title row, the status row, and a summary line ("
 
 ## 6. Plan states: Today, Tomorrow, Address
 
-`effectivePlan(item)` is derived and never stored:
+`effectivePlan(item)` is derived from the item's one date (`due`) and never stored (D-128):
 
-1. If the item is done → `none`.
-2. If `plannedFor` is set:
-   - before today → **address** (it was carried over unfinished);
-   - equal to today → **today**;
-   - equal to the next workday → **tomorrow**;
-   - later → `none`, with a quiet "Planned Mon" in `--text-3`.
-3. Otherwise, if `due` is set and `!autoPlanDismissed`:
-   - due before today → **address**;
-   - due today → **today**;
-   - due on the next workday → **tomorrow**.
-4. Otherwise → `none`.
+1. If the item is done, or has no date → `none`.
+2. Date before today → **address** (it was carried over unfinished).
+3. Date today → **today**.
+4. Date on the next workday → **tomorrow**.
+5. Anything later → `none`; the row shows the date chip instead (§5.5).
 
-Tomorrow items become Today automatically at midnight with no stored changes. On Friday, "tomorrow" means Monday, and the pill reads **DO MON** instead of DO TOMORROW.
+A date on a non-workday counts as the last workday before it (D-12). Tomorrow items become Today automatically at midnight with no stored changes. On Friday, "tomorrow" means Monday, and the pill reads **DO MON** instead of DO TMRW. The rail heading spells it out: "Tomorrow", or "Mon".
 
-Clearing the pill on a due-driven item sets `autoPlanDismissed = true`. Changing the due date resets it.
+Planning always writes the date: Do Today sets it to today, Do Tomorrow to the next workday (slash menu, `!t`/`!tm`, rail drags, AI ops, suggestions). Unplanning clears it. The date picker is the only planning control on the row (D-128).
 
 **Pill styles** follow the user's existing Notion style: uppercase, 11 px, weight 600, letter-spacing .03em, 5 px radius, `padding: 1px 6px`, placed **before** the item text.
 
 | Plan | Label | Light (bg / text) | Dark (bg / text) |
 |---|---|---|---|
 | today | DO TODAY | `#FDE9D6` / `#8A4A0F` | `rgba(217,119,87,.20)` / `#F4B896` |
-| tomorrow | DO TOMORROW | `#FDF4D2` / `#6B5410` | `rgba(235,213,138,.14)` / `#E8D18A` |
+| tomorrow | DO TMRW | `#FDF4D2` / `#6B5410` | `rgba(235,213,138,.14)` / `#E8D18A` |
 | address | ADDRESS | `#C9372C` / `#FFFFFF` (solid) | `#C9372C` / `#FFFFFF` |
 
 Address rows also get a 2 px `#C9372C` bar on the left edge of the row. They're the only solid-filled element in the whole app, on purpose.
@@ -318,7 +312,7 @@ When a pill appears, it scales from .8 to 1 with a small spring bounce (`bounce:
      - Picking a number that's already taken inserts the item there and shifts the others down.
      - Setting a priority on a non-Today item also makes it Do Today.
   2. **Drag in the Today rail** (§8).
-- When an item stops being Today (checked, unplanned, or moved to Tomorrow), its priority clears and the rest renumber. Numbers animate as they change (crossfade, 150 ms).
+- When an item stops being Today (checked, its date cleared, or its date moved to Tomorrow or later), its priority clears and the rest renumber. Numbers animate as they change (crossfade, 150 ms).
 
 ---
 
@@ -343,7 +337,7 @@ When a pill appears, it scales from .8 to 1 with a small spring bounce (`bounce:
   - Dragging a Tomorrow item into Today re-plans it to today, and the reverse also works.
   - While dragging, the item lifts (scale 1.02 plus a shadow) and the drop gap animates open.
 - **Click a row** to smooth-scroll the board to that card and briefly flash the item (soft `#FDF4D2` background, fading out over 700 ms).
-- **Empty state**: "Nothing planned yet. Hover any task and tap ☀." in `--text-3`, with a small line illustration.
+- **Empty state**: "Nothing planned yet. Hover any task and tap 📅 and pick Today." (the calendar icon; "Tap any task, then 📅…" on touch) in `--text-3`, with a small line illustration (D-128).
 
 ---
 
@@ -489,7 +483,7 @@ When a pill appears, it scales from .8 to 1 with a small spring bounce (`bounce:
 ### 14.1 Unit (Vitest), 100% coverage on `src/logic/**`
 - `workdaysSince`, `workdaysUntil`, and `nextWorkday` across weekends, holidays, Friday→Monday, month and year boundaries, and DST.
 - Thresholds for staleness (1 and 2 workdays) and status overdue (5 and 10).
-- `effectivePlan` for every branch in §6, including the Friday "DO MON" label and `autoPlanDismissed`.
+- `effectivePlan` for every branch in §6 (from the date alone), including the Friday "DO MON" label, and the v4 migration that folds `plannedFor` into `due` (D-128).
 - Priority insert, shift, clear, and renumber.
 - The archive cutoff (7 days) and the sort order of completed items.
 - Token parsing: `!today`, `!tm`, `!3`, and `@fri` / `@next week` / `@dec 12` with a mocked "now".
@@ -502,7 +496,7 @@ When a pill appears, it scales from .8 to 1 with a small spring bounce (`bounce:
 3. Status: add one, archive it, add a new one, open history and see the old entry. Then +5 workdays shows Overdue (with the tooltip text), and +10 shows red.
 4. Editor keys: Enter, Enter on an empty row, Backspace ×2, Tab/⇧Tab, ⇧⌘L, ⌃⌘↑, and pasting several lines.
 5. Check an item: it ends at the bottom, grayed out, and the undo toast works. After +8 days it's in Archived, and unchecking restores it.
-6. Do Today via the hover sun, `!today`, and ⌥T. Do Tomorrow via sunrise and `!tm`. Each one appears in the correct rail section.
+6. Do Today via the date picker and `!today`. Do Tomorrow via the date picker and `!tm`. A date past the next workday drops the pill and shows the date chip in its slot. Each one appears in the correct rail section.
 7. Midnight rollover: Tomorrow becomes Today, and an unfinished Today becomes **ADDRESS**. On Friday the pill reads "DO MON".
 8. Due dates: due today auto-plans Today, due tomorrow auto-plans Tomorrow, overdue becomes ADDRESS, and dismissing the pill sticks.
 9. Priority: set it with the badge picker in a card, drag in the rail, and check that both views agree. Checking an item renumbers the rest.
@@ -627,7 +621,7 @@ A project can link to one item in an external work tracker. The card previews it
 
 ## 18. Assist: AI, the work calendar, and quiet suggestions
 
-The bridge (§17) can also run AI prompts and read my work calendar (D-118). Everything here is gray and quiet. It never competes with DO TODAY, DO TOMORROW, or ADDRESS, and nothing changes the board until I approve it (D-121).
+The bridge (§17) can also run AI prompts and read my work calendar (D-118). Everything here is gray and quiet. It never competes with DO TODAY, DO TMRW, or ADDRESS, and nothing changes the board until I approve it (D-121).
 
 ### 18.1 Bridge capabilities
 - `GET /health` adds `capabilities: {ai, calendar}`, each `off`, `ready`, `needs_login`, or (calendar) `needs_connect`.
@@ -671,6 +665,35 @@ The bridge (§17) can also run AI prompts and read my work calendar (D-118). Eve
 - **Schema v3 (migration from v2):** `Project.keywords` (up to 12); `settings.ai`, `settings.calendar`, and `settings.suggestions: {enabled, off[], mutedUntil, dismissed{key: until}}`; the board-level `calendar: {events[], fetchedAt}` or null.
 - **Unit tests** (100%): matching, free time and load, every suggestion rule, mute and dismiss, the capture, status, command, day-plan, and digest prompts and parsers, and keyword editing.
 - **E2E tests** run against the fake bridge with scripted AI answers: capture approval, errors, prep Add with Undo, dismiss across a reload, mute and Unmute, kinds and the master switch, the two-card cap, matching a meeting, the card and rail meeting lines, needs_connect, Plan my day, status drafts, ⌘K preview, apply, and Esc, the wrap-up, keywords, and AI off. The bridge's own tests use a fake sign-in tool and fake HTTP services and never reach real ones.
+
+## 19. First-run setup and forks
+
+Anyone can use the app, from the hosted link or their own fork, with their own data and connections (D-131). A short setup on first run points them at the choices; nothing in it is new behavior.
+
+### 19.1 When it shows
+- Once, at load, on a local board that has no live projects, `settings.setupDone` false, no setup done on this device, no sync token saved, and no bridge paired. Existing users never see it. Never in `?demo=1`.
+- **Settings → Setup → Run setup again** opens it any time (not in the demo).
+
+### 19.2 The sheet
+- A centered glass sheet (the §18 sheet), lazy-loaded in its own chunk. Title is the step's name; the footer reads "Step N of 4" with **Back**, **Skip**, and **Next** (**Get started** on the first step, **Done** on the last, which has no Skip).
+- **Welcome:** what the board is, and **Try the demo** (opens `?demo=1`).
+- **Your data:** this browser only is the default and needs nothing; or the Settings → Sync section, as is, for a private GitHub repo.
+- **Connections:** pings the bridge's `/health` and says "Bridge: Checking… / Running on this Mac / Not found on this Mac / Connected to this browser" (an icon with every state). When it's not found, it says the bridge is optional and shows `npm run bridge:install -- --origin <this page's origin>` with **Copy** and **Check again**. No internal tool names; the detailed steps live in the bridge's private README.
+- **Features:** the Settings → Assist and tracker sections, as is (AI, calendar, suggestions, the tracker connection and auto-post).
+- **Done**, **Skip**, Esc, ×, and the backdrop all finish setup. Every step's controls are the Settings ones, so there's one source of behavior.
+
+### 19.3 What persists where
+- `settings.setupDone` and every feature choice are board settings: they sync, so a second device on the same data repo skips setup. Finishing is a preference, not an edit, so it takes no undo step.
+- This device also remembers it finished setup (`localStorage` `project-board:setup-done`), so an undo or an older client that resets the synced flag can't bring it back.
+- The GitHub token and the bridge pairing stay per device, as in §2.3 and §17.5. Setup never renders, logs, or syncs them.
+
+### 19.4 Forks
+- `vite.config.ts` reads the production `base` from `BASE_PATH`, defaulting to `/project-board/`. The Pages build in the deploy workflow sets `BASE_PATH=/<repo name>/`, so a fork under any name works once Pages is set to GitHub Actions. E2E keeps the default base.
+- The README's "Use it yourself" covers both paths: the hosted link (no fork) or a fork with Pages.
+
+### 19.5 Tests
+- **Unit** (100%): the show rule, step order and moves, `completeSetup`, the install command, and the flag's default for boards saved before it existed.
+- **E2E** (`e2e/setup.spec.ts`): a first run through every step and Done surviving a reload by the synced flag alone, Skip and Run setup again, the demo never showing it, Try the demo, an existing board with projects never seeing it, and a running bridge. Every other spec starts past setup through the `setupSeen` fixture option.
 
 ---
 

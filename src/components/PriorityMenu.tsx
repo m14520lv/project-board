@@ -1,4 +1,4 @@
-import { CalendarDays, Sun, Sunrise, Trash2 } from 'lucide-react';
+import { CalendarDays, Trash2 } from 'lucide-react';
 import { Popover } from './Popover';
 import menu from './card/CardMenu.module.css';
 import styles from './PriorityMenu.module.css';
@@ -54,39 +54,22 @@ export function PriorityMenu({ anchor, open, rank, onPick, onClose }: PriorityMe
   );
 }
 
-export type RowAction = 'today' | 'tomorrow' | 'due' | 'delete';
+export type RowAction = 'due' | 'delete';
 
 interface RowMenuProps {
   anchor: HTMLElement | null;
   point: { x: number; y: number } | null;
   open: boolean;
-  plan: 'today' | 'tomorrow' | 'other';
   rank: number | null;
   onAction: (action: RowAction) => void;
   onPriority: (n: number | null) => void;
   onClose: () => void;
 }
 
-/** §5.4: right-clicking a row opens a menu with every action, including the priority and delete. */
-export function RowMenu({ anchor, point, open, plan, rank, onAction, onPriority, onClose }: RowMenuProps) {
+/** §5.4: right-clicking a row opens a menu with the date, the priority, and delete. Planning is the date (D-128). */
+export function RowMenu({ anchor, point, open, rank, onAction, onPriority, onClose }: RowMenuProps) {
   return (
     <Popover anchor={anchor} point={point} open={open} onClose={onClose} label="Item actions" role="menu">
-      <button type="button" role="menuitemcheckbox" aria-checked={plan === 'today'} className={menu.item} onClick={() => onAction('today')}>
-        <Sun size={14} strokeWidth={1.75} aria-hidden="true" />
-        Do today
-        <span className={styles.hint}>{alt('T')}</span>
-      </button>
-      <button
-        type="button"
-        role="menuitemcheckbox"
-        aria-checked={plan === 'tomorrow'}
-        className={menu.item}
-        onClick={() => onAction('tomorrow')}
-      >
-        <Sunrise size={14} strokeWidth={1.75} aria-hidden="true" />
-        Do tomorrow
-        <span className={styles.hint}>{alt('M')}</span>
-      </button>
       <button type="button" role="menuitem" className={menu.item} onClick={() => onAction('due')}>
         <CalendarDays size={14} strokeWidth={1.75} aria-hidden="true" />
         Due date…

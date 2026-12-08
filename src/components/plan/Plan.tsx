@@ -2,6 +2,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { forwardRef, type MouseEvent } from 'react';
 import type { Plan } from '../../logic/plan';
 import { dur, easeOut } from '../../styles/motion';
+import { Tooltip } from '../Tooltip';
 import styles from './Plan.module.css';
 
 export const HI_PRIORITY = 3;
@@ -13,26 +14,30 @@ export { styles as planStyles };
 interface PillProps {
   plan: ShownPlan;
   label: string;
+  /** Extra words for the tooltip and the accessible name, e.g. "2 days overdue" on Address. */
+  detail?: string | null;
   onClick?: (e: MouseEvent<HTMLButtonElement>) => void;
   hidden?: boolean;
 }
 
-/** A plan pill (§6). Clicking it removes the plan; a due-driven one stays dismissed until the due date changes. */
-export const PlanPill = forwardRef<HTMLButtonElement, PillProps>(function PlanPill({ plan, label, onClick, hidden }, ref) {
+/** A plan pill (§6). The plan comes from the item's date, so clicking it opens the date picker (D-129). */
+export const PlanPill = forwardRef<HTMLButtonElement, PillProps>(function PlanPill({ plan, label, detail = null, onClick, hidden }, ref) {
   return (
-    <button
-      ref={ref}
-      type="button"
-      tabIndex={-1}
-      className={styles.pill}
-      data-plan={plan}
-      aria-hidden={hidden || undefined}
-      aria-label={`${label}. Remove plan`}
-      onMouseDown={(e) => e.preventDefault()}
-      onClick={onClick}
-    >
-      {label}
-    </button>
+    <Tooltip content={hidden ? null : detail}>
+      <button
+        ref={ref}
+        type="button"
+        tabIndex={-1}
+        className={styles.pill}
+        data-plan={plan}
+        aria-hidden={hidden || undefined}
+        aria-label={`${detail ? `${label}, ${detail}` : label}. Change date`}
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={onClick}
+      >
+        {label}
+      </button>
+    </Tooltip>
   );
 });
 

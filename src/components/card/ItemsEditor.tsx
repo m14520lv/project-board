@@ -38,8 +38,8 @@ import {
 } from '../../logic/editor';
 import type { Change } from '../../logic/history';
 import { sortItems } from '../../logic/items';
-import { dueChip, effectivePlan, isPrioritized, laterLabel, pillLabel } from '../../logic/plan';
-import { applyTokenEffects, clearPlan, planFor, setDue, setPriority, togglePlan } from '../../logic/schedule';
+import { dueChip, effectivePlan, isPrioritized, overdueLabel, pillLabel } from '../../logic/plan';
+import { applyTokenEffects, planFor, setDue, setPriority } from '../../logic/schedule';
 import type { BoardData, Item, ItemKind, Project, Settings } from '../../logic/schema';
 import { combineEffects, findTokens, isOpenEnded, stripTokens, type Token } from '../../logic/tokens';
 import { boardRanks, usePlanContext } from '../../hooks/usePlan';
@@ -120,10 +120,6 @@ const isMod = (e: KeyboardEvent) => (isMac ? e.metaKey && !e.ctrlKey : e.ctrlKey
 const isKindToggle = (e: KeyboardEvent) =>
   e.code === 'KeyL' && ((isMod(e) && e.shiftKey && !e.altKey) || (e.altKey && !e.metaKey && !e.ctrlKey && !e.shiftKey));
 const onlyAlt = (e: KeyboardEvent) => e.altKey && !e.metaKey && !e.ctrlKey && !e.shiftKey;
-const planKey = (e: KeyboardEvent): 'today' | 'tomorrow' | null => {
-  if (!onlyAlt(e)) return null;
-  return e.code === 'KeyT' ? 'today' : e.code === 'KeyM' ? 'tomorrow' : null;
-};
 /** ⌥1–⌥9 set a priority and ⌥0 clears it (§5.4), matched by `event.code`. */
 const priorityKey = (e: KeyboardEvent): number | null | undefined => {
   const m = onlyAlt(e) ? /^Digit(\d)$/.exec(e.code) : null;
@@ -396,14 +392,6 @@ export function ItemsEditor({ project, settings, now }: Props) {
     window.clearTimeout(typingTimer.current);
   }, []);
 
-  const planRows = useCallback(
-    (ids: string[], plan: 'today' | 'tomorrow', at?: Caret) => {
-      const { project: p, ctx: c } = latest.current;
-      run((b, t) => togglePlan(b, p.id, ids, plan, c, t), at && { caretBefore: at, caretAfter: at });
-    },
-    [run],
-  );
-
   const prioritize = useCallback(
     (itemId: string, n: number | null, at?: Caret) => {
       const { project: p, ctx: c } = latest.current;
@@ -420,7 +408,6 @@ export function ItemsEditor({ project, settings, now }: Props) {
       const ids = rangeIds(list, sel.anchor, sel.focus);
       const focusIdx = list.findIndex((r) => r.id === sel.focus);
       const at = ids[0] ? caret(ids[0], 0) : undefined;
-      const plan = planKey(e);
       const step = (dir: -1 | 1) => list[Math.max(0, Math.min(list.length - 1, focusIdx + dir))]?.id ?? sel.focus;
 
       if (e.key === 'Escape') {
@@ -447,9 +434,6 @@ export function ItemsEditor({ project, settings, now }: Props) {
       } else if ((e.key === 'Backspace' || e.key === 'Delete') && !isMod(e)) {
         e.preventDefault();
         removeSelected(ids);
-      } else if (plan) {
-        e.preventDefault();
-        planRows(ids, plan, at);
       } else if (isMod(e) && e.code === 'KeyA') {
         e.preventDefault();
         const first = list[0];
@@ -457,7 +441,7 @@ export function ItemsEditor({ project, settings, now }: Props) {
         if (first && last) setSelection({ anchor: first.id, focus: last.id });
       }
     },
-    [run, caret, focusRow, kindChanged, planRows],
+    [run, caret, focusRow, kindChanged],
   );
 
   /** Deletes rows (one undo step) and puts the caret at the end of the row before them, or the start of the one after. */
@@ -521,13 +505,6 @@ export function ItemsEditor({ project, settings, now }: Props) {
       },
 
       onToggle: (item) => toggleDone([item.id], !item.done),
-
-      onPlan: (item, plan) => planRows([item.id], plan),
-
-      onPill: (item) => {
-        const { project: p, ctx: c } = latest.current;
-        run((b, t) => clearPlan(b, p.id, [item.id], c, t));
-      },
 
       onDue: (item) => {
         setSlash(null);
@@ -754,13 +731,6 @@ export function ItemsEditor({ project, settings, now }: Props) {
           return;
         }
 
-        const plan = planKey(e);
-        if (plan) {
-          e.preventDefault();
-          planRows([item.id], plan, here);
-          return;
-        }
-
         if (isDueKey(e)) {
           e.preventDefault();
           setSlash(null);
@@ -873,15 +843,9 @@ export function ItemsEditor({ project, settings, now }: Props) {
   const menuAction = (action: RowAction) => {
     if (!overlay || !overlayItem) return;
     if (action === 'due') return setOverlay({ type: 'due', itemId: overlay.itemId });
-    if (action === 'delete') {
-      setOverlay(null);
-      removeSelected([overlay.itemId]);
-      return;
-    }
-    planRows([overlay.itemId], action);
-    closeOverlay();
+    setOverlay(null);
+    removeSelected([overlay.itemId]);
   };
-  const menuPlan = overlayItem ? effectivePlan(overlayItem, ctx).plan : 'none';
 
   const slashItem = slash ? shown.find((r) => r.id === slash.itemId) : undefined;
   const slashAnchor = slash ? els.current.get(slash.itemId)?.textarea : undefined;
@@ -900,7 +864,7 @@ export function ItemsEditor({ project, settings, now }: Props) {
         <AnimatePresence initial={false} mode="popLayout">
           {shown.map((item) => {
             const info = effectivePlan(item, ctx);
-            const due = item.due === null ? null : dueChip(item.due, ctx);
+            const chip = item.due !== null && info.plan === 'none' ? dueChip(item.due, ctx) : null;
             return (
               <ItemRow
                 key={item.id}
@@ -908,12 +872,11 @@ export function ItemsEditor({ project, settings, now }: Props) {
                 api={api}
                 selected={selected.has(item.id)}
                 plan={(info.plan === 'none' ? null : pills[info.plan]) ?? (held && heldPlans.current.get(item.id)) ?? null}
-                later={info.later && laterLabel(info.later, ctx)}
-                dueTone={due?.tone ?? null}
-                dueLabel={due?.label ?? null}
+                overdue={info.plan === 'address' && item.due !== null ? overdueLabel(item.due, ctx) : null}
+                dueTone={chip?.tone ?? null}
+                dueLabel={chip?.label ?? null}
                 rank={rankOf.get(item.id) ?? null}
                 prioritized={isPrioritized(info.plan)}
-                tomorrowLabel={pills.tomorrow.label}
                 ctx={ctx}
                 kept={kept.get(item.id) ?? NO_KEPT}
                 layoutKey={layoutKey}
@@ -989,7 +952,6 @@ export function ItemsEditor({ project, settings, now }: Props) {
           anchor={overlay?.type === 'menu' ? (els.current.get(overlay.itemId)?.textarea ?? null) : null}
           point={overlay?.type === 'menu' ? overlay.point : null}
           open={overlay?.type === 'menu' && !!overlayItem}
-          plan={menuPlan === 'today' || menuPlan === 'tomorrow' ? menuPlan : 'other'}
           rank={overlayItem ? (rankOf.get(overlayItem.id) ?? null) : null}
           onAction={menuAction}
           onPriority={pickPriority}

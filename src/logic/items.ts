@@ -30,11 +30,15 @@ export function sortItems(items: readonly Item[], now: Date, archiveAfterDays: n
   return { open: open.sort(byOrder), done: done.sort(byDoneAtDesc), archived: archived.sort(byDoneAtDesc) };
 }
 
-/** Collapsed-card summary line (§5.6), e.g. "5 open · 2 today · 1 due soon". Address items count as today. */
+/**
+ * Collapsed-card summary line (§5.6), e.g. "5 open · 2 today · 1 due soon". Address items count as today; "due soon"
+ * counts the other dated items within 3 workdays, so no item counts twice (D-128).
+ */
 export function projectSummary(project: Project, ctx: PlanContext): string {
   const open = project.items.filter((i) => !i.deletedAt && !i.done && i.kind === 'check');
   if (open.length === 0) return 'Nothing open';
-  const today = open.filter((i) => isPrioritized(effectivePlan(i, ctx).plan)).length;
-  const soon = open.filter((i) => i.due !== null && ['soon', 'today'].includes(dueChip(i.due, ctx).tone)).length;
+  const planned = open.filter((i) => isPrioritized(effectivePlan(i, ctx).plan));
+  const today = planned.length;
+  const soon = open.filter((i) => i.due !== null && !planned.includes(i) && dueChip(i.due, ctx).tone === 'soon').length;
   return [`${open.length} open`, today && `${today} today`, soon && `${soon} due soon`].filter(Boolean).join(' · ');
 }

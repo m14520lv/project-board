@@ -146,12 +146,10 @@ const cardCases: Case[] = [
     },
   },
   {
-    name: /\. Remove plan$/,
+    name: /\. Change date$/,
     run: async (page) => {
-      const pills = card(page).getByRole('button', { name: /\. Remove plan$/ });
-      const before = await pills.count();
-      await pills.first().click();
-      await expect(pills).toHaveCount(before - 1);
+      await card(page).getByRole('button', { name: /\. Change date$/ }).first().click();
+      await expect(page.getByRole('dialog', { name: 'Due date' })).toBeVisible();
     },
   },
   {
@@ -159,22 +157,6 @@ const cardCases: Case[] = [
     run: async (page) => {
       await card(page).getByRole('button', { name: /^Due .+\. Change due date$/ }).click();
       await expect(page.getByRole('dialog', { name: 'Due date' })).toBeVisible();
-    },
-  },
-  {
-    name: /^Do today$/,
-    run: async (page) => {
-      await revealRow(page);
-      await row(page).getByRole('button', { name: 'Do today', exact: true }).click();
-      await expect(row(page).getByRole('button', { name: 'Do today. Remove plan' })).toBeVisible();
-    },
-  },
-  {
-    name: /^Do tomorrow$/,
-    run: async (page) => {
-      await revealRow(page);
-      await row(page).getByRole('button', { name: 'Do tomorrow', exact: true }).click();
-      await expect(row(page).getByRole('button', { name: 'Do tomorrow. Remove plan' })).toBeVisible();
     },
   },
   {

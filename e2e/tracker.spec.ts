@@ -82,7 +82,7 @@ test.describe('linking', () => {
   test('by name: results show #id, name, status, and DRI; picking links, imports, and resets the overdue clock', async ({ page }) => {
     await setup(page, [checkout()]);
     const c = card(page);
-    await expect(c.getByText('Overdue')).toBeVisible();
+    await expect(c.getByRole('img', { name: 'Overdue' })).toBeVisible();
     const edited = await c.locator('time').first().textContent();
 
     const dialog = await openLink(page);
@@ -103,7 +103,7 @@ test.describe('linking', () => {
     // The newest imported update is now the status, and the overdue clock restarts from it.
     await expect(c.getByText('Imported', { exact: true })).toHaveAccessibleDescription('Imported from Work tracker #2062');
     await expect(c.getByRole('button', { name: /^This week:/ })).toBeVisible();
-    await expect(c.getByText('Overdue')).toHaveCount(0);
+    await expect(c.getByRole('img', { name: 'Overdue' })).toHaveCount(0);
     // Linking and importing are not edits.
     await expect(c.locator('time').first()).toHaveText(edited!);
   });
@@ -114,6 +114,19 @@ test.describe('linking', () => {
     const input = dialog.getByRole('combobox');
     await input.fill('#2063');
     await input.press('Enter');
+    await expect(dialog).toBeHidden();
+    await expect(card(page).getByRole('button', { name: 'WT 2063: At Risk. Show Work tracker details' })).toBeVisible();
+  });
+
+  test('by number: Enter in the same moment as the typing still links the match', async ({ page }) => {
+    await setup(page, [checkout()]);
+    const dialog = await openLink(page);
+    // Type and press Enter in one task, before React re-renders with the new search, as a fast typist on a busy machine does.
+    await dialog.getByRole('combobox').evaluate((el: HTMLInputElement) => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, '#2063');
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    });
     await expect(dialog).toBeHidden();
     await expect(card(page).getByRole('button', { name: 'WT 2063: At Risk. Show Work tracker details' })).toBeVisible();
   });

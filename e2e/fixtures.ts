@@ -1,13 +1,30 @@
 import AxeBuilder from '@axe-core/playwright';
-import { test as base, expect, type Page } from '@playwright/test';
+import { test as base, expect, type BrowserContext, type Page } from '@playwright/test';
 
 /** Wednesday, Dec 2 2026, 9:30 local. The fixed "now" for deterministic tests (§14.2). */
 export const FIXED_NOW = new Date('2026-12-02T09:30:00-08:00');
 
-type Fixtures = { consoleGuard: void; noRealBridge: void };
+type Fixtures = { consoleGuard: void; noRealBridge: void; seedSetup: void };
+type Options = { setupSeen: boolean };
+
+export const SETUP_KEY = 'project-board:setup-done';
+
+/** Marks first-run setup as done on this device (§19), so a fresh empty board opens straight to the board. */
+export async function skipSetup(context: BrowserContext): Promise<void> {
+  await context.addInitScript((key) => localStorage.setItem(key, '1'), SETUP_KEY);
+}
 
 /** Every test fails on any console error or warning, or an uncaught page error (§14.3). */
-export const test = base.extend<Fixtures>({
+export const test = base.extend<Fixtures & Options>({
+  // Specs about first-run setup opt out with test.use({ setupSeen: false }); every other spec starts past it.
+  setupSeen: [true, { option: true }],
+  seedSetup: [
+    async ({ context, setupSeen }, use) => {
+      if (setupSeen) await skipSetup(context);
+      await use();
+    },
+    { auto: true },
+  ],
   // Tests never reach a real bridge on the machine running them (§17.6). FakeBridge routes registered later win.
   noRealBridge: [
     async ({ context }, use) => {

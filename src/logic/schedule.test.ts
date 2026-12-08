@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { d, makeBoard, makeItem, makeProject, MON_FRI } from '../test/factories';
 import { effectivePlan, planContext } from './plan';
-import { applyTokenEffects, clearPlan, numberedRefs, planFor, ranks, setDue, setPriority, togglePlan } from './schedule';
+import { applyTokenEffects, clearPlan, numberedRefs, planFor, ranks, setDue, setPriority } from './schedule';
 import type { BoardData, Item } from './schema';
 
 // Wed Dec 2 2026; the next workday is Thu Dec 3.
@@ -17,73 +17,73 @@ const get = (b: BoardData, id: string) => all(b).find((i) => i.id === id)!;
 const plan = (b: BoardData, id: string) => effectivePlan(get(b, id), ctx).plan;
 const shown = (b: BoardData) => [...ranks(b, ctx)].map(([id, n]) => `${id}${n}`).join(' ');
 
-describe('togglePlan', () => {
-  it('plans rows, converting non-checks, and skips done rows', () => {
+describe('planFor (D-128)', () => {
+  it('plans by setting the date, converting non-checks, and skips done and missing rows', () => {
     const b = board([makeItem({ id: 'a' }), makeItem({ id: 'b', kind: 'bullet' }), makeItem({ id: 'd', done: true })]);
-    const next = togglePlan(b, 'p1', ['a', 'b', 'd', 'nope'], 'today', ctx, T1);
-    expect(['a', 'b', 'd'].map((id) => [get(next, id).kind, get(next, id).plannedFor])).toEqual([
+    const next = planFor(b, 'p1', ['a', 'b', 'd', 'nope'], 'today', ctx, T1);
+    expect(['a', 'b', 'd'].map((id) => [get(next, id).kind, get(next, id).due])).toEqual([
       ['check', TODAY],
       ['check', TODAY],
       ['check', null],
     ]);
-    expect(togglePlan(b, 'p1', ['d'], 'today', ctx, T1)).toBe(b);
+    expect(planFor(b, 'p1', ['d'], 'today', ctx, T1)).toBe(b);
   });
 
-  it('clears when every row already has the plan, and keeps rows that do', () => {
-    const b = board([makeItem({ id: 'a', plannedFor: TODAY }), makeItem({ id: 'b' })]);
-    const both = togglePlan(b, 'p1', ['a', 'b'], 'today', ctx, T1);
-    expect(get(both, 'a')).toBe(get(b, 'a'));
-    expect(get(both, 'b').plannedFor).toBe(TODAY);
-    const off = togglePlan(both, 'p1', ['a', 'b'], 'today', ctx, T1);
-    expect([get(off, 'a').plannedFor, get(off, 'b').plannedFor]).toEqual([null, null]);
+  it('leaves a row whose date already gives the plan, even a weekend date (D-12)', () => {
+    const b = board([makeItem({ id: 'a', due: TODAY })]);
+    expect(planFor(b, 'p1', ['a'], 'today', ctx, T1)).toBe(b);
+    const thu = planContext(d(2026, 12, 3), MON_FRI);
+    const sat = board([makeItem({ id: 's', due: '2026-12-05' })]);
+    expect(planFor(sat, 'p1', ['s'], 'tomorrow', thu, T1)).toBe(sat);
   });
 
   it('moves Today to tomorrow, dropping the priority', () => {
-    const b = board([makeItem({ id: 'a', plannedFor: TODAY, priority: 1 })]);
-    expect(get(togglePlan(b, 'p1', ['a'], 'tomorrow', ctx, T1), 'a')).toMatchObject({ plannedFor: NEXT, priority: null });
+    const b = board([makeItem({ id: 'a', due: TODAY, priority: 1 })]);
+    expect(get(planFor(b, 'p1', ['a'], 'tomorrow', ctx, T1), 'a')).toMatchObject({ due: NEXT, priority: null });
   });
 
   it('re-plans an Address row to today and keeps its number', () => {
-    const b = board([makeItem({ id: 'a', plannedFor: '2026-12-01', priority: 2 })]);
-    expect(get(togglePlan(b, 'p1', ['a'], 'today', ctx, T1), 'a')).toMatchObject({ plannedFor: TODAY, priority: 2 });
+    const b = board([makeItem({ id: 'a', due: '2026-12-01', priority: 2 })]);
+    expect(get(planFor(b, 'p1', ['a'], 'today', ctx, T1), 'a')).toMatchObject({ due: TODAY, priority: 2 });
   });
 
-  it('clearing a due-driven plan dismisses it; a manual clear leaves far due dates alone (§6)', () => {
-    const b = board([makeItem({ id: 'a', due: TODAY, priority: 1 }), makeItem({ id: 'b', plannedFor: TODAY, due: '2026-12-20' })]);
-    const off = togglePlan(b, 'p1', ['a'], 'today', ctx, T1);
-    expect(get(off, 'a')).toMatchObject({ plannedFor: null, priority: null, autoPlanDismissed: true });
-    expect(plan(off, 'a')).toBe('none');
-    expect(get(togglePlan(b, 'p1', ['b'], 'today', ctx, T1), 'b').autoPlanDismissed).toBe(false);
+  it('replaces a later date: the do-day is the one date', () => {
+    const b = board([makeItem({ id: 'a', due: '2026-12-20' })]);
+    expect(get(planFor(b, 'p1', ['a'], 'tomorrow', ctx, T1), 'a').due).toBe(NEXT);
+  });
+
+  it('empties the retired fields on the rows it writes', () => {
+    const b = board([makeItem({ id: 'a', plannedFor: '2026-12-01', autoPlanDismissed: true })]);
+    expect(get(planFor(b, 'p1', ['a'], 'today', ctx, T1), 'a')).toMatchObject({ due: TODAY, plannedFor: null, autoPlanDismissed: false });
   });
 });
 
-describe('planFor and clearPlan', () => {
-  it('plans without toggling', () => {
-    const b = board([makeItem({ id: 'a', plannedFor: TODAY })]);
-    expect(planFor(b, 'p1', ['a'], 'today', ctx, T1)).toBe(b);
-    expect(get(planFor(b, 'p1', ['a'], 'tomorrow', ctx, T1), 'a').plannedFor).toBe(NEXT);
-  });
-
-  it('clears manual, due-driven, and later plans, and nothing else', () => {
+describe('clearPlan (D-128)', () => {
+  it('clears the date of dated open rows, dropping their numbers, and leaves the rest alone', () => {
     const b = board([
-      makeItem({ id: 'a', plannedFor: '2026-12-01' }),
-      makeItem({ id: 'b', due: '2026-12-01' }),
-      makeItem({ id: 'c', plannedFor: '2026-12-10' }),
+      makeItem({ id: 'a', due: '2026-12-01', priority: 1 }),
+      makeItem({ id: 'b', due: TODAY }),
+      makeItem({ id: 'c', due: '2026-12-10' }),
       makeItem({ id: 'e' }),
+      makeItem({ id: 'd', due: TODAY, done: true }),
     ]);
-    const next = clearPlan(b, 'p1', ['a', 'b', 'c', 'e'], ctx, T1);
-    expect(['a', 'b', 'c'].map((id) => plan(next, id))).toEqual(['none', 'none', 'none']);
-    expect(get(next, 'c').plannedFor).toBeNull();
-    expect(get(next, 'b').autoPlanDismissed).toBe(true);
+    const next = clearPlan(b, 'p1', ['a', 'b', 'c', 'e', 'd'], ctx, T1);
+    expect(['a', 'b', 'c'].map((id) => [get(next, id).due, plan(next, id)])).toEqual([
+      [null, 'none'],
+      [null, 'none'],
+      [null, 'none'],
+    ]);
+    expect(get(next, 'a').priority).toBeNull();
     expect(get(next, 'e')).toBe(get(b, 'e'));
+    expect(get(next, 'd')).toBe(get(b, 'd'));
   });
 });
 
 describe('setDue', () => {
-  it('sets and clears the date, resetting a dismissal, converting non-checks', () => {
-    const b = board([makeItem({ id: 'a', due: TODAY, autoPlanDismissed: true }), makeItem({ id: 't', kind: 'text' })]);
+  it('sets and clears the date, converting non-checks; the plan follows the date', () => {
+    const b = board([makeItem({ id: 'a', due: TODAY }), makeItem({ id: 't', kind: 'text' })]);
     const moved = setDue(b, 'p1', ['a', 't'], NEXT, ctx, T1);
-    expect(get(moved, 'a')).toMatchObject({ due: NEXT, autoPlanDismissed: false });
+    expect(get(moved, 'a')).toMatchObject({ due: NEXT, plannedFor: null, autoPlanDismissed: false });
     expect(get(moved, 't')).toMatchObject({ kind: 'check', due: NEXT });
     expect(plan(moved, 'a')).toBe('tomorrow');
     expect(setDue(moved, 'p1', ['a'], NEXT, ctx, T1)).toBe(moved);
@@ -101,14 +101,14 @@ describe('priorities (§7, D-11, D-19, D-20)', () => {
   const ranked = () =>
     board(
       [
-        makeItem({ id: 'a', plannedFor: TODAY, priority: 1, order: 1 }),
-        makeItem({ id: 'b', plannedFor: TODAY, priority: 3, order: 2 }),
-        makeItem({ id: 'c', plannedFor: TODAY, order: 3 }),
-        makeItem({ id: 'm', plannedFor: NEXT, order: 4 }),
-        makeItem({ id: 'stale', plannedFor: NEXT, priority: 2, order: 5 }),
+        makeItem({ id: 'a', due: TODAY, priority: 1, order: 1 }),
+        makeItem({ id: 'b', due: TODAY, priority: 3, order: 2 }),
+        makeItem({ id: 'c', due: TODAY, order: 3 }),
+        makeItem({ id: 'm', due: NEXT, order: 4 }),
+        makeItem({ id: 'stale', due: NEXT, priority: 2, order: 5 }),
         makeItem({ id: 'done', done: true, priority: 1, order: 6 }),
       ],
-      [makeItem({ id: 'x', plannedFor: '2026-12-01', priority: 3 })],
+      [makeItem({ id: 'x', due: '2026-12-01', priority: 3 })],
     );
 
   it('shows dense ranks across Today and Address, ties by board order', () => {
@@ -117,7 +117,7 @@ describe('priorities (§7, D-11, D-19, D-20)', () => {
   });
 
   it('breaks full ties by id', () => {
-    const b = board([makeItem({ id: 'b', plannedFor: TODAY, priority: 1 }), makeItem({ id: 'a', plannedFor: TODAY, priority: 1 })]);
+    const b = board([makeItem({ id: 'b', due: TODAY, priority: 1 }), makeItem({ id: 'a', due: TODAY, priority: 1 })]);
     expect(shown(b)).toBe('a1 b2');
   });
 
@@ -141,7 +141,7 @@ describe('priorities (§7, D-11, D-19, D-20)', () => {
 
   it('makes a non-Today item Do Today, and keeps Address as Address', () => {
     const next = setPriority(ranked(), { projectId: 'p1', itemId: 'm' }, 2, ctx, T1);
-    expect(get(next, 'm')).toMatchObject({ plannedFor: TODAY, priority: 2 });
+    expect(get(next, 'm')).toMatchObject({ due: TODAY, priority: 2 });
     expect(shown(next)).toBe('a1 m2 b3 x4');
     const x = setPriority(ranked(), { projectId: 'p2', itemId: 'x' }, 1, ctx, T1);
     expect(plan(x, 'x')).toBe('address');
@@ -165,11 +165,13 @@ describe('priorities (§7, D-11, D-19, D-20)', () => {
 
 describe('applyTokenEffects', () => {
   it('writes the stripped text and every effect in one change', () => {
-    const b = board([makeItem({ id: 'a', plannedFor: TODAY, priority: 1 }), makeItem({ id: 'n', text: 'Ship !2 @fri' })]);
+    const b = board([makeItem({ id: 'a', due: TODAY, priority: 1 }), makeItem({ id: 'n', text: 'Ship !2 @fri' })]);
     const next = applyTokenEffects(b, 'p1', 'n', 'Ship', { plan: 'today', priority: 1, due: '2026-12-04' }, ctx, T1);
-    expect(get(next, 'n')).toMatchObject({ text: 'Ship', plannedFor: TODAY, due: '2026-12-04', priority: 1 });
+    // One date: a plan token after a date token wins, since the plan is the day it gets done (D-128).
+    expect(get(next, 'n')).toMatchObject({ text: 'Ship', due: TODAY, priority: 1 });
+    expect(get(applyTokenEffects(b, 'p1', 'n', 'Ship', { due: '2026-12-04' }, ctx, T1), 'n').due).toBe('2026-12-04');
     expect(shown(next)).toBe('n1 a2');
-    expect(get(applyTokenEffects(b, 'p1', 'n', 'Ship', { plan: 'tomorrow' }, ctx, T1), 'n').plannedFor).toBe(NEXT);
+    expect(get(applyTokenEffects(b, 'p1', 'n', 'Ship', { plan: 'tomorrow' }, ctx, T1), 'n').due).toBe(NEXT);
     expect(applyTokenEffects(b, 'p1', 'n', 'Ship !2 @fri', {}, ctx, T1)).toBe(b);
   });
 });

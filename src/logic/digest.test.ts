@@ -19,7 +19,7 @@ const board: BoardData = {
         done('2', 'Second', 3),
         done('1', 'First', 1),
         makeItem({ id: 'old', text: 'Last week', done: true, doneAt: d(2026, 11, 27).toISOString() }),
-        makeItem({ id: 'late', plannedFor: '2026-12-03' }),
+        makeItem({ id: 'late', due: '2026-12-03' }),
         makeItem({ id: 'gone', done: true, doneAt: NOW.toISOString(), deletedAt: NOW.toISOString() }),
         makeItem({ id: 'future', done: true, doneAt: d(2026, 12, 4, 16).toISOString() }),
       ],

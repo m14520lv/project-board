@@ -136,7 +136,7 @@ function overload(board: BoardData, ctx: PlanContext): Suggestion[] {
   const rail = railModel(board, ctx);
   const load = dayLoad(meetings(board), rail.left, ctx.now);
   if (load.overBy < ITEM_MINUTES) return [];
-  const movable = rail.unnumbered.filter((r) => r.item.plannedFor === ctx.today);
+  const movable = rail.unnumbered.filter((r) => r.item.due === ctx.today);
   const n = Math.min(movable.length, Math.ceil(load.overBy / ITEM_MINUTES));
   if (n === 0) return [];
   const refs = movable.slice(-n).map((r) => ({ projectId: r.project.id, itemId: r.item.id }));

@@ -10,12 +10,13 @@ import {
   type Project,
   type StatusEntry,
 } from '../logic/schema';
-import { nextWorkday, workdayNAgo } from '../logic/workdays';
+import { nextWorkday, toLocalDay, workdayNAgo } from '../logic/workdays';
 
 /**
  * Fake demo board (D-42), built relative to `now` so it always shows the hard cases:
  * varied lengths, stale 1d and 3d, an overdue status, a collapsed card, a wrapping title, and truncating status text.
- * M4–M5 add an ADDRESS item with a number, an overdue due date, a due-today item, and numbered plus unnumbered Today items.
+ * M4–M5 add ADDRESS items (one numbered), numbered plus unnumbered Today items, a Tomorrow item, and soon and later dates
+ * that show as chips in the pill slot (D-128, D-129).
  */
 export function demoBoard(now: Date): BoardData {
   // §17: the demo shows one linked card with cached data only; it never talks to a bridge. All of it is made up.
@@ -101,9 +102,9 @@ export function demoBoard(now: Date): BoardData {
       'clay',
       minutesAgo(12),
       [
-        item('Finalize pricing page copy', { plannedFor: today, priority: 1 }),
-        item('Review the onboarding emails with Sam', { plannedFor: today, priority: 2 }),
-        item('Send the beta invite list to support', { plannedFor: tomorrow }),
+        item('Finalize pricing page copy', { due: today, priority: 1 }),
+        item('Review the onboarding emails with Sam', { due: today, priority: 2 }),
+        item('Send the beta invite list to support', { due: tomorrow }),
         item('Draft the launch-day checklist', { due: toISODate(addDays(now, 9)) }),
         item('Press kit', { kind: 'bullet' }),
         item('Screenshots for the app store listing', { kind: 'bullet', indent: 1 }),
@@ -138,9 +139,9 @@ export function demoBoard(now: Date): BoardData {
       'butter',
       minutesAgo(140),
       [
-        item('Chase legal for the redlines', { plannedFor: today }),
+        item('Chase legal for the redlines', { due: today }),
         item('Compare the two renewal quotes', { due: today }),
-        item('Book a call with the account manager', { due: toISODate(addDays(now, 1)) }),
+        item('Book a call with the account manager', { due: tomorrow }),
       ],
       status('demo-s3', 'Waiting on legal review before we can sign.', workdaysAgo(6)),
     ),
@@ -151,7 +152,7 @@ export function demoBoard(now: Date): BoardData {
       workdaysAgo(3),
       [
         item('Write the take-home brief'),
-        item('Schedule panel interviews for the two finalists'),
+        item('Schedule panel interviews for the two finalists', { due: nextWorkday(toLocalDay(tomorrow), settings) }),
         item('Ask Priya to join the portfolio review', { kind: 'bullet' }),
       ],
       status('demo-s4', 'Two finalists. Panel interviews next week.', workdaysAgo(3)),
@@ -188,8 +189,8 @@ export function demoBoard(now: Date): BoardData {
       'sage',
       minutesAgo(320),
       [
-        item('Send the 2.4 build to the beta testers', { plannedFor: lastWorkday, priority: 3 }),
-        item('Fix the crash on cold start (Android 15)', { plannedFor: today }),
+        item('Send the 2.4 build to the beta testers', { due: lastWorkday, priority: 3 }),
+        item('Fix the crash on cold start (Android 15)', { due: today }),
         item('Answer the App Store review notes', { due: toISODate(workdayNAgo(2, now, settings)) }),
         item('Offline mode', { kind: 'bullet' }),
         item('Queue edits while offline', { indent: 1 }),

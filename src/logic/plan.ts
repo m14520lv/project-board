@@ -3,7 +3,7 @@ import { toISODate } from './format';
 import type { Item } from './schema';
 import { isWorkday, MAX_SCAN_DAYS, nextWorkday, toLocalDay, workdaysBetween, workdaysUntil, type WorkCalendar } from './workdays';
 
-/** SPEC §6. Plans are derived from `plannedFor`, `due`, and today's date, and never stored. */
+/** SPEC §6. Plans are derived from the item's one date (`due`) and today's date, and never stored (D-128). */
 export type Plan = 'address' | 'today' | 'tomorrow' | 'none';
 
 /** Everything plan math needs about "now", computed once per tick so rows don't redo the calendar scans. */
@@ -25,12 +25,9 @@ export function planContext(now: Date, cal: WorkCalendar): PlanContext {
 
 export interface PlanInfo {
   plan: Plan;
-  source: 'manual' | 'due' | null;
-  /** A manual plan past the next workday, shown as a quiet "Planned Mon". */
-  later: string | null;
 }
 
-const NONE: PlanInfo = { plan: 'none', source: null, later: null };
+const NONE: PlanInfo = { plan: 'none' };
 
 /** D-12: for plan derivation, a due date on a non-workday counts as the last workday on or before it. */
 export function dueAnchor(due: string, cal: WorkCalendar): string {
@@ -42,7 +39,7 @@ export function dueAnchor(due: string, cal: WorkCalendar): string {
   return due;
 }
 
-/** The plan a due date alone would give, ignoring `autoPlanDismissed`. */
+/** The plan a date gives: past is Address, today is Today, the next workday is Tomorrow, anything later is none. */
 export function duePlan(due: string, ctx: PlanContext): Plan {
   if (due < ctx.today) return 'address';
   const anchor = dueAnchor(due, ctx.cal);
@@ -50,34 +47,27 @@ export function duePlan(due: string, ctx: PlanContext): Plan {
   return anchor === ctx.next ? 'tomorrow' : 'none';
 }
 
-type PlanFields = Pick<Item, 'done' | 'kind' | 'plannedFor' | 'due' | 'autoPlanDismissed' | 'deletedAt'>;
+type PlanFields = Pick<Item, 'done' | 'kind' | 'due' | 'deletedAt'>;
 
-/** SPEC §6 `effectivePlan`, in order: done, manual plan, due date (unless dismissed), none. */
+/** SPEC §6 `effectivePlan`: an open check row's one date is the day it gets done, so the plan comes from it alone (D-128). */
 export function effectivePlan(item: PlanFields, ctx: PlanContext): PlanInfo {
-  if (item.done || item.kind !== 'check' || item.deletedAt) return NONE;
-  if (item.plannedFor !== null) {
-    const p = item.plannedFor;
-    if (p < ctx.today) return { plan: 'address', source: 'manual', later: null };
-    if (p === ctx.today) return { plan: 'today', source: 'manual', later: null };
-    if (p === ctx.next) return { plan: 'tomorrow', source: 'manual', later: null };
-    return { plan: 'none', source: 'manual', later: p };
-  }
-  if (item.due !== null && !item.autoPlanDismissed) {
-    const plan = duePlan(item.due, ctx);
-    if (plan !== 'none') return { plan, source: 'due', later: null };
-  }
-  return NONE;
+  if (item.done || item.kind !== 'check' || item.deletedAt || item.due === null) return NONE;
+  const plan = duePlan(item.due, ctx);
+  return plan === 'none' ? NONE : { plan };
 }
 
 /** Today and Address items carry priorities (§7, D-11). */
 export const isPrioritized = (plan: Plan) => plan === 'today' || plan === 'address';
 
-/** Pill text (§6, D-14). CSS sets the case. */
+/** Pill text (§6, D-14, D-129). CSS sets the case. */
 export function pillLabel(plan: Exclude<Plan, 'none'>, ctx: PlanContext): string {
   if (plan === 'address') return 'Address';
   if (plan === 'today') return 'Do today';
-  return ctx.nextName ? `Do ${ctx.nextName}` : 'Do tomorrow';
+  return ctx.nextName ? `Do ${ctx.nextName}` : 'Do tmrw';
 }
+
+/** The next workday spelled out for headings (§8): "Tomorrow", or "Mon" when it isn't the calendar tomorrow. */
+export const tomorrowName = (ctx: PlanContext) => ctx.nextName ?? 'Tomorrow';
 
 const RECENT_DAYS = 6;
 
@@ -89,17 +79,23 @@ export function shortDay(iso: string, ctx: PlanContext): string {
   return format(d, d.getFullYear() === toLocalDay(ctx.today).getFullYear() ? 'MMM d' : 'MMM d, yyyy');
 }
 
-/** The quiet label for a manual plan past the next workday (§6). */
-export const laterLabel = (iso: string, ctx: PlanContext) => `Planned ${shortDay(iso, ctx)}`;
-
 export type DueTone = 'later' | 'soon' | 'today' | 'overdue';
 
 /** How close a due date is, in workdays (§5.5). */
 export const SOON_WORKDAYS = 3;
 
+/** Workdays since a past date, at least 1 (D-13). */
+const overdueDays = (due: string, ctx: PlanContext) => Math.max(1, workdaysBetween(due, ctx.today, ctx.cal));
+
+/** The Address pill's tooltip, e.g. "2 days overdue" (§6, D-129). */
+export function overdueLabel(due: string, ctx: PlanContext): string {
+  const n = overdueDays(due, ctx);
+  return `${n} ${n === 1 ? 'day' : 'days'} overdue`;
+}
+
 /** Due chip state and text (§5.5, D-12, D-13). Overdue counts workdays since the real date, at least 1. */
 export function dueChip(due: string, ctx: PlanContext): { tone: DueTone; label: string } {
-  if (due < ctx.today) return { tone: 'overdue', label: `${Math.max(1, workdaysBetween(due, ctx.today, ctx.cal))}d overdue` };
+  if (due < ctx.today) return { tone: 'overdue', label: `${overdueDays(due, ctx)}d overdue` };
   if (due === ctx.today) return { tone: 'today', label: 'Today' };
   const tone = workdaysUntil(due, ctx.now, ctx.cal) <= SOON_WORKDAYS ? 'soon' : 'later';
   return { tone, label: shortDay(due, ctx) };

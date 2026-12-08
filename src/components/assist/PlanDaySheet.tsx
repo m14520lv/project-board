@@ -94,7 +94,7 @@ export function PlanDaySheet({ onClose }: { onClose: () => void }) {
   return (
     <Sheet id="plan-day" title="Plan my day" onClose={onClose} footer={footer}>
       {entries.length === 0 ? (
-        <p className={styles.hint}>Nothing is planned for today yet. Plan a few items with the sun, then come back.</p>
+        <p className={styles.hint}>Nothing is planned for today yet. Give a few items today’s date, then come back.</p>
       ) : (
         <>
           <p className={styles.hint}>The rest of today, between meetings. Move items up or down; each takes about the time shown.</p>

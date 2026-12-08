@@ -12,9 +12,9 @@ import {
   type ReactNode,
 } from 'react';
 import { createPortal } from 'react-dom';
+import { cssMs } from '../lib/tokens';
 import styles from './Tooltip.module.css';
 
-const SHOW_DELAY_MS = 400;
 const EDGE_PX = 8;
 const OFFSET_PX = 6;
 
@@ -74,7 +74,7 @@ export function Tooltip({ content, children }: TooltipProps) {
     'aria-describedby': [p['aria-describedby'], id].filter(Boolean).join(' '),
     onPointerEnter: (e) => {
       p.onPointerEnter?.(e);
-      if (e.pointerType === 'mouse' && !pressed.current) show(e.currentTarget, SHOW_DELAY_MS);
+      if (e.pointerType === 'mouse' && !pressed.current) show(e.currentTarget, cssMs('--dur-tooltip-delay', 400));
     },
     onPointerLeave: (e) => {
       p.onPointerLeave?.(e);

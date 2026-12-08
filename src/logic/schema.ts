@@ -3,8 +3,9 @@ import { z } from 'zod';
 /**
  * SPEC §3 data model, with StatusEntry.updatedAt/deletedAt and Settings.updatedAt (D-06) and no deviceName (D-07).
  * v2 adds linked tracker items (§17, D-108). v3 adds meeting keywords, the calendar snapshot, and assist settings (§18).
+ * v4 folds `plannedFor` into `due`, so an item has one date (D-128).
  */
-export const CURRENT_SCHEMA_VERSION = 3;
+export const CURRENT_SCHEMA_VERSION = 4;
 
 const ISODate = z.iso.date();
 const ISOTime = z.iso.datetime({ offset: true });
@@ -59,8 +60,11 @@ export const ItemSchema = z.object({
   order: z.number().finite(),
   done: z.boolean(),
   doneAt: ISOTime.nullable(),
+  /** The item's one date: the day it gets done. The plan derives from it (§6, D-128). */
   due: ISODate.nullable(),
+  /** Retired in v4: always null, kept so older data and merges still parse (D-128). */
   plannedFor: ISODate.nullable(),
+  /** Retired in v4: always false (D-128). */
   autoPlanDismissed: z.boolean(),
   priority: z.number().int().positive().nullable(),
   createdAt: ISOTime,
@@ -146,6 +150,8 @@ export const SettingsSchema = z.object({
   calendar: z.boolean().default(true),
   /** Offer AI actions through the bridge (§18.5). */
   ai: z.boolean().default(true),
+  /** The first-run setup was finished or skipped (§19). Syncs, so a second device on the same data skips it. */
+  setupDone: z.boolean().default(false),
   updatedAt: ISOTime,
 });
 
@@ -207,7 +213,24 @@ export const migrateV2: Migration = (data) => ({
   projects: Array.isArray(data.projects) ? data.projects.map((p: unknown) => (isRecord(p) ? { keywords: [], ...p } : p)) : data.projects,
 });
 
-const MIGRATIONS: Record<number, Migration> = { 1: migrateV1, 2: migrateV2 };
+/** v3 → v4: the do-day wins, so a set `plannedFor` becomes the date. Dismissed items keep their date and plan again (D-128). */
+export const migrateV3: Migration = (data) => ({
+  ...data,
+  projects: Array.isArray(data.projects)
+    ? data.projects.map((p: unknown) =>
+        isRecord(p) && Array.isArray(p.items)
+          ? {
+              ...p,
+              items: p.items.map((i: unknown) =>
+                isRecord(i) ? { ...i, due: i.plannedFor ?? i.due, plannedFor: null, autoPlanDismissed: false } : i,
+              ),
+            }
+          : p,
+      )
+    : data.projects,
+});
+
+const MIGRATIONS: Record<number, Migration> = { 1: migrateV1, 2: migrateV2, 3: migrateV3 };
 
 /** Runs migrations from `from` up to `to`, one version at a time. */
 export function migrate(

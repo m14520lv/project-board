@@ -64,13 +64,13 @@ test.describe('status row (M2, local board)', () => {
     await expect.poll(() => storedStatus(page)).toMatchObject({ current: { text: 'Design review booked' }, history: [{ text: 'Kickoff done' }] });
 
     await advanceDays(page, 7); // Thu Dec 10: 5 workdays since the Dec 3 update
-    const overdue = c.getByText('Overdue');
+    const overdue = c.getByRole('img', { name: 'Overdue' });
     await expect(overdue).toHaveAttribute('data-level', 'warn');
-    await expect(overdue).toHaveAccessibleDescription('Status last updated 5 workdays ago. Weekly updates are due every 5 workdays.');
+    await expect(overdue).toHaveAccessibleDescription('Overdue. Status last updated 5 workdays ago. Weekly updates are due every 5 workdays.');
 
     await advanceDays(page, 7); // Thu Dec 17: 10 workdays
     await expect(overdue).toHaveAttribute('data-level', 'alert');
-    await expect(overdue).toHaveAccessibleDescription('Status last updated 10 workdays ago (2+ weeks). Weekly updates are due every 5 workdays.');
+    await expect(overdue).toHaveAccessibleDescription('Overdue. Status last updated 10 workdays ago (2+ weeks). Weekly updates are due every 5 workdays.');
   });
 
   test('a project with no status shows "Add a status…"; Esc clears it and blur saves what was typed (D-64)', async ({ page }) => {
@@ -94,7 +94,7 @@ test.describe('status row (M2, demo board)', () => {
   test('archive a status, write a new one, then open and close the history popover', async ({ page }) => {
     await openBoard(page);
     const c = card(page, 'Vendor contract renewal');
-    await expect(c.getByText('Overdue')).toBeVisible();
+    await expect(c.getByRole('img', { name: 'Overdue' })).toBeVisible();
     await expect(statusDate(c)).toHaveText('Nov 24');
 
     await c.getByRole('button', { name: 'Archive status for Vendor contract renewal' }).click();
@@ -103,7 +103,7 @@ test.describe('status row (M2, demo board)', () => {
     await compose.press('Enter');
     await expect(c.getByRole('button', { name: 'Legal signed off; countersigning Friday.' })).toBeVisible();
     await expect(statusDate(c)).toHaveText('Dec 2');
-    await expect(c.getByText('Overdue')).toHaveCount(0);
+    await expect(c.getByRole('img', { name: 'Overdue' })).toHaveCount(0);
 
     const chevron = c.getByRole('button', { name: 'Status history for Vendor contract renewal' });
     await chevron.click();
@@ -125,7 +125,7 @@ test.describe('status row (M2, demo board)', () => {
     await page.keyboard.press('ControlOrMeta+KeyZ');
     await expect(c.getByRole('button', { name: 'Waiting on legal review before we can sign.' })).toBeVisible();
     await expect(statusDate(c)).toHaveText('Nov 24');
-    await expect(c.getByText('Overdue')).toBeVisible();
+    await expect(c.getByRole('img', { name: 'Overdue' })).toBeVisible();
   });
 
   test('Esc while writing a new status restores the old one and refocuses the archive button', async ({ page }) => {
@@ -164,7 +164,7 @@ test.describe('status row (M2, demo board)', () => {
     await expect(c.getByRole('button', { name: 'Waiting on legal review (sent Monday) before we can sign.' })).toBeFocused();
     await expect(statusDate(c)).toHaveText('Nov 24');
     await expect(statusDate(c)).not.toHaveAttribute('data-flash');
-    await expect(c.getByText('Overdue')).toBeVisible();
+    await expect(c.getByRole('img', { name: 'Overdue' })).toBeVisible();
     await expect(c.getByText('Edited just now')).toBeVisible();
   });
 

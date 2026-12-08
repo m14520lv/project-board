@@ -27,6 +27,8 @@ interface UiState {
   sheet: AssistSheet | null;
   /** A request for a card's status composer to open with an AI draft; `seq` makes each request new. */
   draftStatus: { projectId: string; seq: number } | null;
+  /** §19 the first-run setup sheet. */
+  setupOpen: boolean;
   setView: (view: MobileView) => void;
   setSettingsOpen: (open: boolean, section?: SettingsSection) => void;
   setPaletteOpen: (open: boolean) => void;
@@ -34,6 +36,7 @@ interface UiState {
   jumpTo: (target: JumpTarget) => void;
   openSheet: (sheet: AssistSheet | null) => void;
   requestDraft: (projectId: string) => void;
+  setSetupOpen: (open: boolean) => void;
 }
 
 let seq = 0;
@@ -47,6 +50,7 @@ export const useUi = create<UiState>((set) => ({
   jump: null,
   sheet: null,
   draftStatus: null,
+  setupOpen: false,
   setView: (view) => set({ view }),
   setSettingsOpen: (settingsOpen, settingsSection = null) => set({ settingsOpen, settingsSection }),
   setPaletteOpen: (paletteOpen) => set({ paletteOpen }),
@@ -54,4 +58,5 @@ export const useUi = create<UiState>((set) => ({
   jumpTo: (target) => set({ jump: { ...target, seq: ++seq } }),
   openSheet: (sheet) => set({ sheet }),
   requestDraft: (projectId) => set({ draftStatus: { projectId, seq: ++seq } }),
+  setSetupOpen: (setupOpen) => set({ setupOpen }),
 }));

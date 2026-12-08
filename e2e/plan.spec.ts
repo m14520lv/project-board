@@ -8,13 +8,17 @@ const board = (page: Page) => page.getByRole('main', { name: 'Board' });
 const card = (page: Page, title: string) => board(page).getByRole('article', { name: title, exact: true });
 /** A card row by its text (matched on the row's mirror layer, which always holds the current text). */
 const rowOf = (page: Page, text: string) => board(page).locator('li[data-item-id]').filter({ hasText: text });
-const pill = (row: Locator) => row.getByRole('button', { name: /\. Remove plan$/ });
+const pill = (row: Locator) => row.getByRole('button', { name: /\. Change date$/ });
+/** The date chip in the pill slot, shown when the date maps to no plan (D-129). */
+const chip = (row: Locator) => row.getByRole('button', { name: /^Due .+\. Change due date$/ });
+const picker = (page: Page) => page.getByRole('dialog', { name: 'Due date' });
 const rail = (page: Page) => page.getByRole('complementary', { name: 'Today' });
 const railRow = (page: Page, text: string) => rail(page).locator('[data-item-id]').filter({ hasText: text });
 const fieldOf = (row: Locator) => row.locator('textarea');
 
 /** The row shows this pill. Matched by name, so a pill still fading out under the fake clock doesn't count. */
-const expectPill = (row: Locator, label: string) => expect(row.getByRole('button', { name: `${label}. Remove plan` })).toBeVisible();
+const expectPill = (row: Locator, label: string) =>
+  expect(row.getByRole('button', { name: new RegExp(`^${label}(, [^.]+)?\\. Change date$`) })).toBeVisible();
 
 /**
  * The browser's local time (Los Angeles, PST in December) on a day of Dec 2026; Wed Dec 2 is FIXED_NOW's day. Built with
@@ -41,7 +45,7 @@ test.describe('time edge cases (M4, D-12, D-14)', () => {
     const sam = rowOf(page, 'Review the onboarding emails with Sam');
     const beta = rowOf(page, 'Send the beta invite list to support');
     await expectPill(sam, 'Do today');
-    await expectPill(beta, 'Do tomorrow');
+    await expectPill(beta, 'Do tmrw');
     await expect(sam.getByRole('button', { name: 'Priority 2' })).toBeVisible();
 
     // The new pills pop in (scale .8 → 1) while the old ones fade out. Each new pill's scale is read the moment it
@@ -54,7 +58,7 @@ test.describe('time edge cases (M4, D-12, D-14)', () => {
           for (const n of r.addedNodes)
             if (n instanceof HTMLElement)
               for (const b of [n, ...n.querySelectorAll('button')])
-                if (b.getAttribute('aria-label') === 'Address. Remove plan')
+                if (b.getAttribute('aria-label')?.startsWith('Address, '))
                   w.mountScales.push(new DOMMatrix(getComputedStyle(b.parentElement!).transform).a);
       }).observe(document.body, { childList: true, subtree: true });
     });
@@ -81,16 +85,16 @@ test.describe('time edge cases (M4, D-12, D-14)', () => {
     await importBoard(page, oneItem('Return the library books'));
     const row = rowOf(page, 'Return the library books');
     await row.hover();
-    await expect(row.locator('[data-action="tomorrow"]')).toHaveAccessibleName('Do Mon');
-    await row.locator('[data-action="tomorrow"]').click();
+    await row.locator('[data-action="due"]').click();
+    await picker(page).getByRole('button', { name: /^Tomorrow/ }).click();
     await expectPill(row, 'Do Mon');
     await expect(rail(page).getByText('Mon', { exact: true })).toBeVisible();
 
     await importBoard(page, oneItem('Return the library books', {}, { holidays: ['2026-12-07'] }));
     const again = rowOf(page, 'Return the library books');
     await again.hover();
-    await expect(again.locator('[data-action="tomorrow"]')).toHaveAccessibleName('Do Tue');
-    await again.locator('[data-action="tomorrow"]').click();
+    await again.locator('[data-action="due"]').click();
+    await picker(page).getByRole('button', { name: /^Tomorrow/ }).click();
     await expectPill(again, 'Do Tue');
     await expect(rail(page).getByText('Tue', { exact: true })).toBeVisible();
   });
@@ -99,11 +103,13 @@ test.describe('time edge cases (M4, D-12, D-14)', () => {
     await openBoard(page, '', FIXED_NOW);
     await importBoard(page, oneItem('Renew the parking permit', { due: '2026-12-06' }));
     const row = rowOf(page, 'Renew the parking permit');
-    await expect(pill(row)).toHaveCount(0); // Wed: Friday is still two workdays away.
+    await expect(pill(row)).toHaveCount(0); // Wed: Friday is still two workdays away, so the date chip shows instead.
+    await expect(chip(row)).toHaveAccessibleName('Due Sun, soon. Change due date');
     await advanceDays(page, 1); // Thu
     await settle(page);
-    await expectPill(row, 'Do tomorrow');
-    const popped = row.getByRole('button', { name: 'Do tomorrow. Remove plan' });
+    await expectPill(row, 'Do tmrw');
+    await expect(chip(row)).toHaveCount(0);
+    const popped = row.getByRole('button', { name: 'Do tmrw. Change date' });
     await expect.poll(() => popped.evaluate((el) => new DOMMatrix(getComputedStyle(el.parentElement!).transform).a)).toBeCloseTo(1, 2);
     await advanceDays(page, 1); // Fri
     await settle(page);
@@ -114,7 +120,9 @@ test.describe('time edge cases (M4, D-12, D-14)', () => {
     await advanceDays(page, 2); // Mon
     await settle(page);
     await expectPill(row, 'Address');
-    await expect(row.getByRole('button', { name: /overdue/ })).toBeVisible();
+    // The overdue count lives in the Address pill's name and tooltip; there is no separate chip (D-129).
+    await expect(pill(row)).toHaveAccessibleName('Address, 1 day overdue. Change date');
+    await expect(chip(row)).toHaveCount(0);
   });
 
   test('asleep over the weekend: everything is right on the next visibilitychange', async ({ page }) => {
@@ -123,8 +131,8 @@ test.describe('time edge cases (M4, D-12, D-14)', () => {
       page,
       boardOf([
         project('p1', 'Errands', [
-          item('a', 'Pay the plumber', { plannedFor: '2026-12-04', priority: 1 }),
-          item('b', 'Order the new tires', { plannedFor: '2026-12-07' }),
+          item('a', 'Pay the plumber', { due: '2026-12-04', priority: 1 }),
+          item('b', 'Order the new tires', { due: '2026-12-07' }),
           item('c', 'Call the landlord', { due: '2026-12-08' }),
         ]),
       ]),
@@ -139,37 +147,80 @@ test.describe('time edge cases (M4, D-12, D-14)', () => {
     await expectPill(rowOf(page, 'Pay the plumber'), 'Address');
     await expect(rowOf(page, 'Pay the plumber').getByRole('button', { name: 'Priority 1' })).toBeVisible();
     await expectPill(rowOf(page, 'Order the new tires'), 'Do today');
-    await expectPill(rowOf(page, 'Call the landlord'), 'Do tomorrow');
+    await expectPill(rowOf(page, 'Call the landlord'), 'Do tmrw');
     await expect(rail(page).getByText('Mon, Dec 7')).toBeVisible();
     await expect(railRow(page, 'Pay the plumber')).toHaveAttribute('data-plan', 'address');
   });
 });
 
-test.describe('due-driven pills (M4, §6)', () => {
-  test('dismissing a due-driven pill sticks across reloads, and changing the due date resets it', async ({ page }) => {
+test.describe('one date per item (D-128, D-129)', () => {
+  test('the pill opens the date picker; clearing the date removes the plan, and a new date sticks across reloads', async ({ page }) => {
     await openBoard(page, '');
     await importBoard(page, oneItem('Submit the expense form', { due: '2026-12-02' }));
     const row = rowOf(page, 'Submit the expense form');
     await expectPill(row, 'Do today');
     await pill(row).click();
+    await picker(page).getByRole('button', { name: 'Clear' }).click();
     await expect(pill(row)).toHaveCount(0);
-    await expect(row.getByRole('button', { name: /^Due today/ })).toBeVisible();
+    await expect(chip(row)).toHaveCount(0);
+    await expect(railRow(page, 'Submit the expense form')).toHaveCount(0);
+
+    await row.hover();
+    await row.locator('[data-action="due"]').click();
+    await picker(page).getByRole('button', { name: /^Tomorrow/ }).click();
+    await settle(page);
+    await expectPill(row, 'Do tmrw');
 
     await page.waitForTimeout(800); // the debounced save (D-69)
     await page.reload();
-    await expect(rowOf(page, 'Submit the expense form')).toBeVisible();
-    await expect(pill(rowOf(page, 'Submit the expense form'))).toHaveCount(0);
-    await expect(railRow(page, 'Submit the expense form')).toHaveCount(0);
+    await expectPill(rowOf(page, 'Submit the expense form'), 'Do tmrw');
+    await expect(railRow(page, 'Submit the expense form')).toHaveAttribute('data-plan', 'tomorrow');
+  });
 
-    await rowOf(page, 'Submit the expense form').getByRole('button', { name: /^Due today/ }).click();
-    const picker = page.getByRole('dialog', { name: 'Due date' });
-    await picker.getByRole('button', { name: /^Tomorrow/ }).click();
+  test('a date past the next workday drops the pill and shows the date chip in its slot', async ({ page }) => {
+    await openBoard(page, '');
+    await importBoard(page, oneItem('Renew the passport', { due: '2026-12-03' }, {}));
+    const row = rowOf(page, 'Renew the passport');
+    await expectPill(row, 'Do tmrw');
+    const pillBox = (await pill(row).boundingBox())!;
+
+    await pill(row).click();
+    await picker(page).getByRole('button', { name: /^In a week/ }).click();
     await settle(page);
-    await expectPill(rowOf(page, 'Submit the expense form'), 'Do tomorrow');
+    await expect(pill(row)).toHaveCount(0);
+    await expect(chip(row)).toHaveAccessibleName('Due Dec 9. Change due date');
+    await expect(railRow(page, 'Renew the passport')).toHaveCount(0);
+    // The chip takes the pill's place before the checkbox, at the pill's height, and nothing trails the text.
+    const chipBox = (await chip(row).boundingBox())!;
+    const checkBox = (await row.getByRole('checkbox').boundingBox())!;
+    expect(chipBox.x).toBeCloseTo(pillBox.x, 0);
+    expect(chipBox.x + chipBox.width).toBeLessThanOrEqual(checkBox.x);
+    expect(chipBox.height).toBeCloseTo(pillBox.height, 0);
+    await expect(row.locator('[class*="trail"] button[data-tone]')).toHaveCount(0);
 
-    await page.waitForTimeout(800);
-    await page.reload();
-    await expectPill(rowOf(page, 'Submit the expense form'), 'Do tomorrow');
+    // Clicking the chip opens the picker too; a date that maps to a plan brings the pill back in its place.
+    await chip(row).click();
+    await picker(page).getByRole('button', { name: /^Today/ }).click();
+    await settle(page);
+    await expectPill(row, 'Do today');
+    await expect(chip(row)).toHaveCount(0);
+  });
+
+  test('the sun and sunrise buttons, ⌥T and ⌥M, and the menu items are gone', async ({ page }) => {
+    await openBoard(page, '');
+    await importBoard(page, oneItem('Water the plants'));
+    const row = rowOf(page, 'Water the plants');
+    await row.hover();
+    await expect(row.locator('[data-action="today"], [data-action="tomorrow"]')).toHaveCount(0);
+    await fieldOf(row).focus();
+    await page.keyboard.press('Alt+KeyT');
+    await page.keyboard.press('Alt+KeyM');
+    await page.waitForTimeout(100);
+    await expect(pill(row)).toHaveCount(0);
+    await fieldOf(row).click({ button: 'right' });
+    const menu = page.getByRole('menu', { name: 'Item actions' });
+    await expect(menu.getByRole('menuitem', { name: /Due date/ })).toBeVisible();
+    await expect(menu.getByText(/^Do (today|tomorrow)/)).toHaveCount(0);
   });
 });
 
@@ -263,7 +314,7 @@ test.describe('date picker (M4, §5.5)', () => {
     await expect(preview).toHaveText('Thu, Dec 3');
     await page.keyboard.press('Enter');
     await settle(page);
-    await expectPill(row, 'Do tomorrow');
+    await expectPill(row, 'Do tmrw');
   });
 
   test('opens below the row, or above it when there is no room, and never covers the row text', async ({ page }) => {
@@ -341,7 +392,7 @@ test('an unnumbered Do today pill sits flush, like any other pill (D-117)', asyn
   await openBoard(page);
   const pillX = (text: string) =>
     rowOf(page, text)
-      .getByRole('button', { name: /^(Do today|Do tomorrow)/ })
+      .getByRole('button', { name: /^(Do today|Do tmrw)/ })
       .first()
       .evaluate((el) => el.getBoundingClientRect().left);
   const today = await pillX('Chase legal for the redlines');
@@ -386,28 +437,20 @@ test.describe('hover actions (M4, §5.4)', () => {
     await expect(actions).toHaveCSS('opacity', '1');
   });
 
-  test('show the active state for a row that already has a plan or a date', async ({ page }) => {
+  test('show the calendar as active for a row that already has a date', async ({ page }) => {
     const today = rowOf(page, 'Finalize pricing page copy');
-    const tomorrow = rowOf(page, 'Send the beta invite list to support');
     const dated = rowOf(page, 'Draft the launch-day checklist');
     const plain = rowOf(page, 'Upload the conference receipts');
     const pressed = (row: Locator) =>
       row.locator('[data-action][aria-pressed]').evaluateAll((els) => Object.fromEntries(els.map((e) => [(e as HTMLElement).dataset.action, e.getAttribute('aria-pressed')])));
-    expect(await pressed(today)).toEqual({ today: 'true', tomorrow: 'false', due: 'false' });
-    expect(await pressed(tomorrow)).toEqual({ today: 'false', tomorrow: 'true', due: 'false' });
-    expect(await pressed(dated)).toEqual({ today: 'false', tomorrow: 'false', due: 'true' });
-    expect(await pressed(plain)).toEqual({ today: 'false', tomorrow: 'false', due: 'false' });
+    expect(await pressed(today)).toEqual({ due: 'true' });
+    expect(await pressed(dated)).toEqual({ due: 'true' });
+    expect(await pressed(plain)).toEqual({ due: 'false' });
 
     await plain.hover();
-    await plain.locator('[data-action="today"]').click();
+    await plain.locator('[data-action="due"]').click();
+    await picker(page).getByRole('button', { name: /^Today/ }).click();
     await expectPill(plain, 'Do today');
-    expect(await pressed(plain)).toEqual({ today: 'true', tomorrow: 'false', due: 'false' });
-    const sun = plain.locator('[data-action="today"]');
-    const idle = await plain.locator('[data-action="tomorrow"]').evaluate((el) => getComputedStyle(el).color);
-    // The active color fades in (a paint-only transition), so wait for it.
-    await expect.poll(() => sun.evaluate((el) => getComputedStyle(el).color)).not.toBe(idle);
-    // Clicking the active sun again clears the plan.
-    await sun.click();
-    await expect(pill(plain)).toHaveCount(0);
+    expect(await pressed(plain)).toEqual({ due: 'true' });
   });
 });

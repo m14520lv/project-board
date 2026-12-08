@@ -18,14 +18,14 @@ const sample = () =>
       id: 'p1',
       order: 0,
       items: [
-        makeItem({ id: 'a1', plannedFor: TODAY, priority: 2, order: 1 }),
-        makeItem({ id: 'u1', plannedFor: TODAY, order: 2 }),
-        makeItem({ id: 'm1', plannedFor: NEXT, order: 3 }),
-        makeItem({ id: 'x1', plannedFor: PAST, priority: 1, order: 4 }),
+        makeItem({ id: 'a1', due: TODAY, priority: 2, order: 1 }),
+        makeItem({ id: 'u1', due: TODAY, order: 2 }),
+        makeItem({ id: 'm1', due: NEXT, order: 3 }),
+        makeItem({ id: 'x1', due: PAST, priority: 1, order: 4 }),
         makeItem({ id: 'd1', done: true, doneAt: '2026-12-02T17:00:00.000Z' }),
         makeItem({ id: 'd0', done: true, doneAt: '2026-12-01T17:00:00.000Z' }),
-        makeItem({ id: 'b1', kind: 'bullet', plannedFor: TODAY }),
-        makeItem({ id: 'gone', plannedFor: TODAY, deletedAt: T1 }),
+        makeItem({ id: 'b1', kind: 'bullet', due: TODAY }),
+        makeItem({ id: 'gone', due: TODAY, deletedAt: T1 }),
         makeItem({ id: 'odd', done: true, doneAt: null }),
         makeItem({ id: 'free', order: 9 }),
       ],
@@ -34,13 +34,13 @@ const sample = () =>
       id: 'p2',
       order: 1,
       items: [
-        makeItem({ id: 'a2', plannedFor: TODAY, priority: 3 }),
+        makeItem({ id: 'a2', due: TODAY, priority: 3 }),
         makeItem({ id: 'u2', due: TODAY, order: 1 }),
         makeItem({ id: 'x2', due: PAST, order: 2 }),
         makeItem({ id: 'd2', done: true, doneAt: '2026-12-02T19:00:00.000Z' }),
       ],
     }),
-    makeProject({ id: 'arch', archivedAt: T1, items: [makeItem({ id: 'z', plannedFor: TODAY })] }),
+    makeProject({ id: 'arch', archivedAt: T1, items: [makeItem({ id: 'z', due: TODAY })] }),
   ]);
 
 const ids = (rows: { item: { id: string } }[]) => rows.map((r) => r.item.id);
@@ -73,9 +73,9 @@ describe('railModel (§8)', () => {
     const b = makeBoard([
       makeProject({
         items: [
-          makeItem({ id: 'n1', plannedFor: PAST, order: 1 }),
-          makeItem({ id: 'r', plannedFor: PAST, priority: 1, order: 2 }),
-          makeItem({ id: 'n2', plannedFor: PAST, order: 3 }),
+          makeItem({ id: 'n1', due: PAST, order: 1 }),
+          makeItem({ id: 'r', due: PAST, priority: 1, order: 2 }),
+          makeItem({ id: 'n2', due: PAST, order: 3 }),
         ],
       }),
     ]);
@@ -111,12 +111,12 @@ describe('railDrop (§8, D-20)', () => {
     const b = sample();
     expect(shown(drop(b, 'p1', 'u1', 'a2'))).toBe('x11 a12 u13 a24');
     const fromTomorrow = drop(b, 'p1', 'm1', 'a1');
-    expect(get(fromTomorrow, 'm1').plannedFor).toBe(TODAY);
+    expect(get(fromTomorrow, 'm1').due).toBe(TODAY);
     expect(shown(fromTomorrow)).toBe('x11 m12 a13 a24');
   });
 
   it('numbers into an empty numbered zone after Address numbers', () => {
-    const b = makeBoard([makeProject({ items: [makeItem({ id: 'x', plannedFor: PAST, priority: 1 }), makeItem({ id: 'u', plannedFor: TODAY })] })]);
+    const b = makeBoard([makeProject({ items: [makeItem({ id: 'x', due: PAST, priority: 1 }), makeItem({ id: 'u', due: TODAY })] })]);
     const order = ['x', MARK.today, 'u', MARK.divider, MARK.tomorrow];
     expect(shown(railDrop(b, { projectId: 'p1', itemId: 'u' }, order, ctx, T1))).toBe('x1 u2');
   });
@@ -124,12 +124,12 @@ describe('railDrop (§8, D-20)', () => {
   it('clears the number below the divider, and re-plans Today ↔ Tomorrow', () => {
     const b = sample();
     const below = drop(b, 'p1', 'a1', 'u2');
-    expect(get(below, 'a1')).toMatchObject({ plannedFor: TODAY, priority: null });
+    expect(get(below, 'a1')).toMatchObject({ due: TODAY, priority: null });
     expect(shown(below)).toBe('x11 a22');
     const tomorrow = drop(b, 'p1', 'a1', null);
-    expect(get(tomorrow, 'a1')).toMatchObject({ plannedFor: NEXT, priority: null });
+    expect(get(tomorrow, 'a1')).toMatchObject({ due: NEXT, priority: null });
     const back = drop(b, 'p1', 'm1', 'u1');
-    expect(get(back, 'm1')).toMatchObject({ plannedFor: TODAY, priority: null });
+    expect(get(back, 'm1')).toMatchObject({ due: TODAY, priority: null });
   });
 
   it('re-plans an Address item dragged into Today (D-20)', () => {

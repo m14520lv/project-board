@@ -147,9 +147,9 @@ test.describe('cards (M1, demo board)', () => {
     await expect(site.locator('[data-level="warn"]')).toContainText('1d');
     await expect(card(page, 'Hiring: design systems lead').locator('[data-level="alert"]')).toContainText('3d');
 
-    const overdue = card(page, 'Vendor contract renewal').getByText('Overdue');
+    const overdue = card(page, 'Vendor contract renewal').getByRole('img', { name: 'Overdue' });
     await expect(overdue).toBeVisible();
-    await expect(overdue).toHaveAccessibleDescription('Status last updated 6 workdays ago. Weekly updates are due every 5 workdays.');
+    await expect(overdue).toHaveAccessibleDescription('Overdue. Status last updated 6 workdays ago. Weekly updates are due every 5 workdays.');
 
     await expect(card(page, 'Team offsite').getByText('4 open')).toBeVisible();
     await expect(card(page, 'Team offsite').getByRole('listitem')).toHaveCount(0);
@@ -181,15 +181,17 @@ test.describe('cards (M1, demo board)', () => {
       const article = (name: string) => [...document.querySelectorAll('article')].find((a) => a.getAttribute('aria-label')?.startsWith(name))!;
       const site = article('Website refresh');
       const vendor = article('Vendor contract renewal');
-      // Label, date, Overdue pill, and the status text itself (the icon buttons have no text baseline).
+      // Label, date, and the status text itself (the icon buttons and the Overdue icon have no text baseline).
       const row = vendor.querySelector('[class*="_row_"]')!;
-      const statusParts = [...row.querySelectorAll<HTMLElement>(':scope > span, :scope > time, [class*="textInner"]')].filter((e) => !e.hidden);
+      const statusParts = [...row.querySelectorAll<HTMLElement>(':scope > span, :scope > time, [class*="textInner"]')].filter(
+        (e) => !e.hidden && e.getAttribute('role') !== 'img',
+      );
       return {
         title: [site.querySelector('h2 span')!, site.querySelector('time')!, site.querySelector('[data-level] > span')!].map(baseline),
         status: statusParts.map(baseline),
       };
     });
-    expect(rows.status).toHaveLength(4);
+    expect(rows.status).toHaveLength(3);
     for (const ys of [rows.title, rows.status]) {
       expect(ys.length).toBeGreaterThanOrEqual(3);
       expect(Math.max(...ys) - Math.min(...ys), `baselines ${ys.join(', ')}`).toBeLessThanOrEqual(0.5);
@@ -200,6 +202,21 @@ test.describe('cards (M1, demo board)', () => {
     await openBoard(page);
     await card(page, 'Spring launch').getByText(/^1[12]m ago$/).hover();
     await expect(page.locator('[class*="bubble"]')).toHaveText(/^Edited Wed, Dec 2, 2026 at 9:1[78] AM$/);
+  });
+
+  test('the status Overdue mark is a triangle alone, named "Overdue", with a tooltip after the usual delay (D-130)', async ({ page }) => {
+    await openBoard(page);
+    const icon = card(page, 'Vendor contract renewal').getByRole('img', { name: 'Overdue' });
+    expect(await icon.textContent()).toBe('\u200b');
+    await expect(icon.locator('svg')).toHaveCount(1);
+    await expect(icon).toHaveAttribute('data-level', 'warn');
+    const bubble = page.locator('[class*="bubble"]');
+    await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
+    await icon.hover();
+    await page.clock.runFor(250);
+    await expect(bubble).toHaveCount(0);
+    await page.clock.runFor(200);
+    await expect(bubble).toHaveText('Overdue. Status last updated 6 workdays ago. Weekly updates are due every 5 workdays.');
   });
 
   test('lays out cards in shortest-column masonry with no overlap, in reading order', async ({ page }) => {

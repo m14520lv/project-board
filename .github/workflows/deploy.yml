@@ -35,7 +35,10 @@ jobs:
       - run: npm run check:secrets
       - run: npm run typecheck
       - run: npm test
+      # Pages serves the site at /<repo name>/, so a fork under any name gets working asset paths (D-131).
       - run: npx vite build
+        env:
+          BASE_PATH: /${{ github.event.repository.name }}/
 
       - uses: actions/upload-pages-artifact@v4
         if: github.event_name != 'pull_request'

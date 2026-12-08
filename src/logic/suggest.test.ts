@@ -130,7 +130,7 @@ describe('status', () => {
 });
 
 describe('overload', () => {
-  const today = (n: number, over = {}) => Array.from({ length: n }, (_, i) => makeItem({ id: `t${i}`, order: i, plannedFor: '2026-12-02', ...over }));
+  const today = (n: number, over = {}) => Array.from({ length: n }, (_, i) => makeItem({ id: `t${i}`, order: i, due: '2026-12-02', ...over }));
   const busy = [ev(10, 0, 420, { title: 'Offsite' })];
 
   it('offers to move the last unnumbered items when the day does not fit', () => {
@@ -150,7 +150,7 @@ describe('overload', () => {
     const none = (b: BoardData, c = ctx) => expect(suggestions(b, c, AI).filter((x) => x.kind === 'overload')).toEqual([]);
     none(board([makeProject({ items: today(3) })], busy));
     none(board([makeProject({ items: today(6) })], busy), planContext(d(2026, 12, 2, 18, 30), MON_FRI));
-    none(board([makeProject({ items: today(6, { plannedFor: null, due: '2026-12-02' }) })], busy));
+    none(board([makeProject({ items: today(6, { due: '2026-12-01' }) })], busy));
   });
 });
 

@@ -10,6 +10,20 @@ Live app: **https://m14520lv.github.io/project-board/** · Demo with fake data: 
   connect stays in step. Nothing is stored in this public repo, and there is no server, analytics, or third-party script.
 - The demo board (`?demo=1`) is generated fake data. It lives in memory only and never syncs.
 
+## Use it yourself
+
+The first time you open the app on a new browser, a short setup asks where your data lives (this browser only, or
+your own private GitHub repo), checks for the optional bridge, and lets you pick features. **Skip** is fine; it's
+always in **Settings → Run setup again**. Your token and the bridge pairing stay on each device. Nothing is shared
+with the owner of the site.
+
+- **Use the hosted link (no fork):** open the live app above. Your board is yours: it's saved in your browser, and
+  sync goes to a data repo you own with a token only you hold.
+- **Fork it:** fork this repo, then **Settings → Pages → Source: GitHub Actions**. The workflow builds for
+  `https://<you>.github.io/<repo name>/`, whatever you named the fork. If you use the bridge, add your fork's origin
+  once: `npm run bridge:install -- --origin https://<you>.github.io` (the setup screen shows this command with the
+  right origin).
+
 ## Turn on sync (once, about 5 minutes)
 
 You need a GitHub account. The app talks only to `api.github.com`, and only after you save a token in Settings.

@@ -23,8 +23,11 @@ function cspMeta(): Plugin {
   };
 }
 
+/** A fork's Pages site lives at /<its repo name>/; the deploy workflow sets BASE_PATH to match (D-131). */
+const BASE_PATH = process.env.BASE_PATH || '/project-board/';
+
 export default defineConfig(({ command, isPreview }) => ({
-  base: command === 'build' || isPreview ? '/project-board/' : '/',
+  base: command === 'build' || isPreview ? BASE_PATH : '/',
   plugins: [react(), cspMeta()],
   build: {
     target: 'es2022',

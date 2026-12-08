@@ -167,17 +167,22 @@
   white-space: nowrap;
 }
 
-/* The label carries the pill's baseline; the icon centers beside it. */
+/* The label carries the pill's baseline; the icon centers beside it.
+   D-130: the status-line Overdue mark is the triangle alone, colored by level, with the word in its tooltip and name. A
+   zero-width space in the pill font gives it the old pill's baseline, so the row's text stays on one line (§14.4). */
 .pill,
 .overdue {
   display: inline-flex;
   flex: none;
   align-items: baseline;
-  gap: 3px;
   height: 18px;
+  font: var(--font-pill);
+}
+
+.pill {
+  gap: 3px;
   padding: 0 5px;
   border-radius: var(--r-pill);
-  font: var(--font-pill);
   white-space: nowrap;
 }
 
@@ -191,16 +196,17 @@
   color: var(--warn-text);
 }
 
-.pill[data-level='alert'],
-.overdue[data-level='alert'] {
+.pill[data-level='alert'] {
   background: var(--alert-bg);
   color: var(--alert-text);
 }
 
-/* D-03: the 60% applies to the tint only; the text keeps full contrast. */
 .overdue[data-level='warn'] {
-  background: color-mix(in srgb, var(--warn-bg) 60%, transparent);
   color: var(--warn-text);
+}
+
+.overdue[data-level='alert'] {
+  color: var(--alert-text);
 }
 
 /* A collapsed card's summary reads as a subtitle of the header, so it has no divider (§5.6). */

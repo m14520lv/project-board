@@ -57,13 +57,13 @@ describe('projectSummary', () => {
   it('adds Today (with Address) and due-soon counts', () => {
     const p = makeProject({
       items: [
-        makeItem({ id: '1', plannedFor: '2026-12-02' }),
-        makeItem({ id: '2', plannedFor: '2026-12-01' }),
+        makeItem({ id: '1', due: '2026-12-02' }),
+        makeItem({ id: '2', due: '2026-12-01' }),
         makeItem({ id: '3', due: '2026-12-02' }),
         makeItem({ id: '4', due: '2026-12-04' }),
         makeItem({ id: '5', due: '2026-12-30' }),
       ],
     });
-    expect(projectSummary(p, CTX)).toBe('5 open · 3 today · 2 due soon');
+    expect(projectSummary(p, CTX)).toBe('5 open · 3 today · 1 due soon');
   });
 });

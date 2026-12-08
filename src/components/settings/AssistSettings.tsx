@@ -10,6 +10,13 @@ import trackerStyles from '../tracker/Tracker.module.css';
 import assist from '../assist/Assist.module.css';
 import styles from '../SettingsPanel.module.css';
 
+/** This section shows in Settings and in setup, so it never says "in Settings"; the pairing lives in the Tracker section. */
+const SECTION_TEXT: typeof AVAILABILITY_TEXT = {
+  ...AVAILABILITY_TEXT,
+  unpaired: 'AI runs through the bridge on your Mac. Connect it under Tracker.',
+  needs_login: 'The bridge needs you to sign in again before it can reach the AI. The command is under Tracker.',
+};
+
 const setFlag = (key: 'ai' | 'calendar', value: boolean) =>
   useBoard.getState().commit((b, at) => ({ ...b, settings: { ...b.settings, [key]: value, updatedAt: at } as Settings }));
 
@@ -53,7 +60,7 @@ export function AssistSettings() {
           <span>
             AI capture, drafts, and plans
             <span className={trackerStyles.toggleHint}>
-              {settings.ai && availability !== 'ready' ? AVAILABILITY_TEXT[availability] : 'Nothing is added until you approve it.'}
+              {settings.ai && availability !== 'ready' ? SECTION_TEXT[availability] : 'Nothing is added until you approve it.'}
             </span>
           </span>
         </label>

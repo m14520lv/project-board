@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { makeBoard, makeItem, makeProject, makeStatus, T0 } from '../test/factories';
-import { CURRENT_SCHEMA_VERSION, defaultSettings, emptyBoard, migrate, migrateV1, migrateV2, parseBoard } from './schema';
+import { CURRENT_SCHEMA_VERSION, defaultSettings, emptyBoard, migrate, migrateV1, migrateV2, migrateV3, parseBoard } from './schema';
 
 describe('parseBoard', () => {
   it('treats nullish and {} as not initialized (D-41)', () => {
@@ -34,6 +34,7 @@ describe('parseBoard', () => {
       suggestions: { enabled: true, off: [], mutedUntil: null, dismissed: {} },
       calendar: true,
       ai: true,
+      setupDone: false,
       updatedAt: T0,
     });
     expect(emptyBoard(T0)).toMatchObject({ schemaVersion: CURRENT_SCHEMA_VERSION, projects: [], calendar: null });
@@ -103,7 +104,7 @@ describe('v1 → v2 (D-108)', () => {
     const r = parseBoard(JSON.parse(JSON.stringify(v1)));
     expect(r.kind).toBe('ok');
     if (r.kind !== 'ok') return;
-    expect(r.data.schemaVersion).toBe(3);
+    expect(r.data.schemaVersion).toBe(CURRENT_SCHEMA_VERSION);
     expect(r.data.projects[0]).toMatchObject({ tracker: null, trackerUpdatedAt: '2026-11-01T00:00:00.000Z', keywords: [] });
     expect(r.data.projects[0]!.status.current!.source).toBeUndefined();
     expect(r.data.settings.tracker).toEqual({ name: 'Tracker', label: 'Tracker', autoPost: false });
@@ -121,7 +122,7 @@ describe('v2 → v3 (§18)', () => {
     const r = parseBoard(JSON.parse(JSON.stringify({ schemaVersion: 2, projects: [v2Project], settings: { updatedAt: T0 } })));
     expect(r.kind).toBe('ok');
     if (r.kind !== 'ok') return;
-    expect(r.data.schemaVersion).toBe(3);
+    expect(r.data.schemaVersion).toBe(CURRENT_SCHEMA_VERSION);
     expect(r.data.projects[0]!.keywords).toEqual([]);
     expect(r.data.calendar).toBeNull();
     expect(r.data.settings).toMatchObject({ calendar: true, ai: true, suggestions: { enabled: true, off: [] } });
@@ -138,6 +139,34 @@ describe('v2 → v3 (§18)', () => {
     expect(parseBoard(JSON.parse(JSON.stringify(board)))).toMatchObject({ kind: 'ok', data: { calendar: { events: [event] } } });
     const bad = { ...board, calendar: { events: [{ ...event, attendees: -1 }], fetchedAt: T0 } };
     expect(parseBoard(bad).kind).toBe('error');
+  });
+});
+
+describe('v3 → v4 (D-128)', () => {
+  const v3 = (items: object[]) => ({ ...makeBoard([makeProject({ items: [] })]), schemaVersion: 3, projects: [{ ...makeProject(), items }] });
+
+  it('folds plannedFor into due (the do-day wins) and keeps dismissed items dated', () => {
+    const items = [
+      makeItem({ id: 'p', plannedFor: '2026-12-03', due: '2026-12-10' }),
+      makeItem({ id: 'o', plannedFor: '2026-12-03' }),
+      makeItem({ id: 'd', due: '2026-12-02', autoPlanDismissed: true }),
+      makeItem({ id: 'n' }),
+    ];
+    const r = parseBoard(JSON.parse(JSON.stringify(v3(items))));
+    expect(r.kind).toBe('ok');
+    if (r.kind !== 'ok') return;
+    expect(r.data.schemaVersion).toBe(4);
+    expect(r.data.projects[0]!.items.map((i) => [i.id, i.due, i.plannedFor, i.autoPlanDismissed])).toEqual([
+      ['p', '2026-12-03', null, false],
+      ['o', '2026-12-03', null, false],
+      ['d', '2026-12-02', null, false],
+      ['n', null, null, false],
+    ]);
+  });
+
+  it('tolerates odd shapes', () => {
+    expect(migrateV3({ projects: 'nope' })).toEqual({ projects: 'nope' });
+    expect(migrateV3({ projects: [3, { items: 'x' }, { items: [7] }] })).toEqual({ projects: [3, { items: 'x' }, { items: [7] }] });
   });
 });
 

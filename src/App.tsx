@@ -10,14 +10,16 @@ import { MOBILE_QUERY, useMediaQuery } from './hooks/useMediaQuery';
 import { useNow } from './hooks/useNow';
 import { PlanCtx } from './hooks/usePlan';
 import { useGlobalShortcuts } from './hooks/useShortcuts';
-import { AssistSheets, CommandPalette, Deferred, loadDateParser, preloadDeferred, SettingsPanel } from './lazy';
+import { AssistSheets, CommandPalette, Deferred, loadDateParser, preloadDeferred, SettingsPanel, SetupSheet } from './lazy';
 import { liveProjects } from './logic/ops';
 import { newProject, openSettings } from './store/actions';
 import { planContext } from './logic/plan';
+import { needsSetup } from './logic/setup';
 import { startBoard, useBoard } from './store/board';
-import { startSync } from './sync/engine';
+import { setupDoneOnDevice } from './store/setup';
+import { startSync, useSync } from './sync/engine';
 import { LoginBanner } from './components/tracker/LoginBanner';
-import { startTracker } from './tracker/engine';
+import { startTracker, useTracker } from './tracker/engine';
 import { useUi } from './store/ui';
 import styles from './App.module.css';
 
@@ -36,6 +38,7 @@ export function App() {
   const settingsOpen = useUi((s) => s.settingsOpen);
   const paletteOpen = useUi((s) => s.paletteOpen);
   const sheetOpen = useUi((s) => s.sheet !== null);
+  const setupOpen = useUi((s) => s.setupOpen);
   const settings = useBoard((s) => s.board?.settings);
   const hasProjects = useBoard((s) => !!s.board && liveProjects(s.board).length > 0);
   const theme = settings?.theme ?? 'auto';
@@ -60,6 +63,21 @@ export function App() {
   // §17.5: with no bridge paired on this device the tracker engine makes no requests; linked cards show cached data.
   useEffect(() => {
     if (mode === 'local') startTracker();
+  }, [mode]);
+
+  // §19: decided once, after sync and the bridge have read this device's saved connections (the effects above).
+  useEffect(() => {
+    if (mode !== 'local') return;
+    const { board } = useBoard.getState();
+    const gate = {
+      mode,
+      setupDone: board?.settings.setupDone ?? true,
+      deviceDone: setupDoneOnDevice(),
+      hasProjects: !!board && liveProjects(board).length > 0,
+      syncConfigured: useSync.getState().tokenHint !== null,
+      bridgePaired: useTracker.getState().connection !== 'unpaired',
+    };
+    if (needsSetup(gate)) useUi.getState().setSetupOpen(true);
   }, [mode]);
 
   useEffect(() => {
@@ -93,6 +111,9 @@ export function App() {
         </Deferred>
         <Deferred when={sheetOpen}>
           <AssistSheets />
+        </Deferred>
+        <Deferred when={setupOpen}>
+          <SetupSheet />
         </Deferred>
         <Toaster />
       </div>

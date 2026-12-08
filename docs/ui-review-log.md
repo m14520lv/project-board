@@ -4,6 +4,45 @@ Screenshot review loop (SPEC §14.4), run after every milestone with at least 2 
 
 ---
 
+## One date per item, verified together with setup (2026-12-08, D-128–D-132)
+
+New script states: `overdue-tip` (the status-line triangle's tooltip) and `address-tip` (the Address pill's overdue count). The `date-picker` state now waits for the lazily loaded picker before typing, so on the dev server the text no longer lands in the row.
+
+### Pass 1
+States: board, row hover, card hover, status hover, both new tooltips, date picker, priority menu, tokens, rail done, mobile Today, and the slash menu, in light and dark at 1440 and 390.
+
+| # | Checklist item | Finding | Fix |
+|---|---|---|---|
+| 1 | Intentional details | The header's ship-date pills ("⏱ 1d", "⚠ 3d") lost their padding, gap, and rounding. When the status pill became an icon, its shared rule with `.pill` was trimmed, so the header pills read as cramped, square-cornered boxes. | `.pill` gets its own padding, 3 px gap, `--r-pill` radius, and nowrap back; the icon-only `.overdue` keeps only the shared baseline rules. |
+| 2 | Empty states look intentional | The empty rail still said "Hover any task and tap ☀", and an empty Plan my day said "Plan a few items with the sun". Neither button exists any more. | "Hover any task and tap 📅 and pick Today" (touch: "Tap any task, then 📅…"), and "Give a few items today's date, then come back." SPEC §8 updated (D-132). |
+| 3 | Copy reads naturally | In setup's Features step and in Settings, the AI hint said "Connect it in Settings first" (left over from §19 pass 2). | The Assist section says "Connect it under Tracker", where the pairing button is; the capture sheet keeps the Settings wording. |
+
+Checked and fine: the date chip and the plan pills share one baseline (within 0.4 px in Chromium and WebKit, measured), every leading slot sits 8 px before its checkbox, "soon" chips use `--text-2` and later ones `--text-3`, and the triangle's tooltip reads "Overdue. Status last updated 6 workdays ago…" after the tooltip delay. The history popover's missing blur in WebKit snapshots is headless WebKit not compositing `backdrop-filter` (see M2).
+
+### Pass 2
+Re-shot board, both tooltips, date picker, mobile Today and row actions, collapsed, setup steps 1–4, and the empty rail, in light and dark at 1440 and 390.
+- Header pills have their padding and rounding back in both modes, and "DO TMRW" stays legible in dark.
+- The empty rail copy fits in two lines at 1440 and on a phone, with the calendar icon inline.
+- Tried and reverted: keeping "· Plan my day" together in the rail's load line. The dot just moved to the start of the second line, which read no better.
+- No further issues.
+
+## §19 first-run setup (2026-12-07, D-131)
+
+### Pass 1
+States: each of the four setup steps (welcome, your data, connections with no bridge, features), in light and dark at 1440 and 390.
+
+| # | Checklist item | Finding | Fix |
+|---|---|---|---|
+| 1 | Consistent controls | "Try the demo" is a link styled as a button, and it kept the browser's underline, unlike every other button. | No underline on that link. |
+| 2 | Nothing that isn't essential | The data step's intro and the reused Sync section both said "keep it in a private GitHub repo". | The intro now says only that the browser is enough for one device and sync is for more; the Sync section explains the repo. |
+| 3 | 4 px rhythm | In the sheet the reused sections (Assist, Tracker) were 12 px apart, tighter than in Settings, so "Tracker" crowded the suggestion kinds. | They sit in a wrapper with the Settings panel's `--space-4` gap. |
+
+### Pass 2
+- Welcome: the demo link reads as a quiet button; the primary "Get started" is the only ink-filled control.
+- Data, connections, features: section spacing matches Settings; the install command wraps cleanly at 390 px in its `--surface-2` well, with Copy beside it; "Bridge: Not found on this Mac" pairs an icon with the words.
+- The plan pills stay the most noticeable elements on the board; the sheet uses gray text except titles and the primary button.
+- Leftover, not changed here: the reused AI hint says "Connect it in Settings first", which reads oddly inside setup. It's the Settings copy and is shared on purpose.
+
 ## M11: assist (AI, calendar, suggestions)
 
 New script states: capture, plan-day, digest, keywords, suggestion-menu, and settings-assist. The demo seed now has a

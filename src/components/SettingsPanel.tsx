@@ -6,6 +6,7 @@ import { describeImport, readImport, replaceBoard, type ImportSummary } from '..
 import { exportBoard } from '../store/actions';
 import type { BoardData } from '../logic/schema';
 import { useBoard } from '../store/board';
+import { runSetupAgain } from '../store/setup';
 import { useToasts } from '../store/toasts';
 import { useUi } from '../store/ui';
 import { dur, easeIos, easeOut } from '../styles/motion';
@@ -32,6 +33,7 @@ function Panel() {
   const file = useRef<HTMLInputElement>(null);
   const importButton = useRef<HTMLButtonElement>(null);
   const [pending, setPending] = useState<Pending>(null);
+  const demo = useBoard((s) => s.mode === 'demo');
   const close = () => useUi.getState().setSettingsOpen(false);
 
   useEffect(() => {
@@ -46,7 +48,11 @@ function Panel() {
     } else {
       ref.current?.querySelector<HTMLElement>(FOCUSABLE)?.focus({ preventScroll: true });
     }
-    return () => opener?.focus({ preventScroll: true });
+    // Only when focus went down with the panel: a dialog opened from here (Run setup again) keeps it.
+    return () => {
+      const now = document.activeElement;
+      if (!now || now === document.body) opener?.focus({ preventScroll: true });
+    };
   }, []);
 
   useEffect(() => {
@@ -174,6 +180,18 @@ function Panel() {
             </div>
           )}
         </section>
+
+        {!demo && (
+          <section className={styles.section} aria-labelledby="settings-setup" data-settings-section="setup">
+            <h3 id="settings-setup" className={styles.heading}>
+              Setup
+            </h3>
+            <p className={styles.hint}>Walk through your data, connections, and features again.</p>
+            <button type="button" className={styles.linkButton} onClick={runSetupAgain}>
+              Run setup again
+            </button>
+          </section>
+        )}
       </motion.aside>
     </>
   );

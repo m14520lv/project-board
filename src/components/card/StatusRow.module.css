@@ -1,4 +1,4 @@
-/* §5.3 status row. Everything here is gray on purpose; only the Overdue pill carries color. */
+/* §5.3 status row. Everything here is gray on purpose; only the Overdue icon carries color. */
 .row {
   position: relative;
   display: flex;

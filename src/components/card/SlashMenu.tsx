@@ -19,8 +19,8 @@ const OPTIONS: SlashOption[] = [
   { id: 'check', label: 'Checklist', hint: '[ ]', kind: 'check' },
   { id: 'bullet', label: 'Bullet', hint: '-', kind: 'bullet' },
   { id: 'text', label: 'Text', hint: '', kind: 'text' },
-  { id: 'today', label: 'Do today', hint: '⌥T', plan: 'today' },
-  { id: 'tomorrow', label: 'Do tomorrow', hint: '⌥M', plan: 'tomorrow' },
+  { id: 'today', label: 'Do today', hint: '!t', plan: 'today' },
+  { id: 'tomorrow', label: 'Do tomorrow', hint: '!tm', plan: 'tomorrow' },
   { id: 'due', label: 'Due date…', hint: '⌥D', due: true },
 ];
 

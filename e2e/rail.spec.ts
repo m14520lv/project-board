@@ -121,12 +121,15 @@ test.describe('card and rail agree (M5)', () => {
     await expectInSync(page);
     await expect(rail(page).getByRole('button', { name: /Done today · 2/ })).toBeVisible();
 
-    // Card: clicking a pill unplans; the sun re-plans, unnumbered.
-    await rowOf(page, 'Compare the two renewal quotes').getByRole('button', { name: 'Do today. Remove plan' }).click();
+    // Card: the pill opens the date picker; clearing the date unplans, and Today re-plans, unnumbered (D-128).
+    const picker = page.getByRole('dialog', { name: 'Due date' });
+    await rowOf(page, 'Compare the two renewal quotes').getByRole('button', { name: 'Do today. Change date' }).click();
+    await picker.getByRole('button', { name: 'Clear' }).click();
     await expectInSync(page);
     await expect(railRow(page, 'Compare the two renewal quotes')).toHaveCount(0);
     await rowOf(page, 'Compare the two renewal quotes').hover();
-    await rowOf(page, 'Compare the two renewal quotes').locator('[data-action="today"]').click();
+    await rowOf(page, 'Compare the two renewal quotes').locator('[data-action="due"]').click();
+    await picker.getByRole('button', { name: /^Today/ }).click();
     await expectInSync(page);
     await expect(railRow(page, 'Compare the two renewal quotes')).toHaveAttribute('aria-label', /^Compare/);
 
@@ -200,13 +203,13 @@ test.describe('rail drag (M5, §8)', () => {
     await keyDrag(page, 'Send the beta invite list to support', -1);
     await expectInSync(page);
     await expect(railRow(page, 'Send the beta invite list to support')).toHaveAttribute('data-plan', 'today');
-    await expect(rowOf(page, 'Send the beta invite list to support').getByRole('button', { name: 'Do today. Remove plan' })).toBeVisible();
+    await expect(rowOf(page, 'Send the beta invite list to support').getByRole('button', { name: 'Do today. Change date' })).toBeVisible();
 
     // Today → Tomorrow.
     await keyDrag(page, 'Chase legal for the redlines', 4);
     await expectInSync(page);
     await expect(railRow(page, 'Chase legal for the redlines')).toHaveAttribute('data-plan', 'tomorrow');
-    await expect(rowOf(page, 'Chase legal for the redlines').getByRole('button', { name: 'Do tomorrow. Remove plan' })).toBeVisible();
+    await expect(rowOf(page, 'Chase legal for the redlines').getByRole('button', { name: 'Do tmrw. Change date' })).toBeVisible();
   });
 
   test('dropping back in the same place changes nothing and adds no undo step', async ({ page }) => {
@@ -273,7 +276,7 @@ test.describe('jump to item (M5, §8)', () => {
     await importBoard(
       page,
       boardOf([
-        project('p1', 'Garden', [item('g1', 'Order the seed potatoes', { plannedFor: '2026-12-02' })], { collapsed: true }),
+        project('p1', 'Garden', [item('g1', 'Order the seed potatoes', { due: '2026-12-02' })], { collapsed: true }),
         project('p2', 'House', [item('h1', 'Fix the gate'), item('h2', 'Clean the gutters')]),
       ]),
     );
@@ -314,7 +317,7 @@ test.describe('a long rail (M5, §8)', () => {
     const long = 'A very long project name that keeps going well past the width of the rail';
     const items = Array.from({ length: 28 }, (_, i) =>
       item(`t${i}`, i === 3 ? 'An item whose text is long enough to need three lines in the rail, and maybe even four of them' : `Task number ${i + 1}`, {
-        plannedFor: '2026-12-02',
+        due: '2026-12-02',
         priority: i < 5 ? i + 1 : null,
       }),
     );
@@ -354,7 +357,7 @@ test.describe('a long rail (M5, §8)', () => {
 
   test('dragging near the bottom edge auto-scrolls the rail', async ({ page }) => {
     await openBoard(page, '');
-    const items = Array.from({ length: 30 }, (_, i) => item(`t${i}`, `Task number ${i + 1}`, { plannedFor: '2026-12-02' }));
+    const items = Array.from({ length: 30 }, (_, i) => item(`t${i}`, `Task number ${i + 1}`, { due: '2026-12-02' }));
     await importBoard(page, boardOf([project('p1', 'Big list', items)]));
     const aside = rail(page);
     const box = (await aside.boundingBox())!;
@@ -393,7 +396,7 @@ test.describe('Settings: export and import JSON (M5, pulled from M6)', () => {
     const file = await download;
     expect(file.suggestedFilename()).toBe('project-board-2026-12-02.json');
     const data = JSON.parse(await readFile((await file.path())!, 'utf8'));
-    expect(data.schemaVersion).toBe(3);
+    expect(data.schemaVersion).toBe(4);
     expect(data.projects.map((p: { title: string }) => p.title)).toContain('Spring launch');
   });
 

@@ -87,7 +87,12 @@ export function TrackerPill({ project, settings }: { project: Project; settings:
   );
 }
 
-type SearchState = { kind: 'idle' } | { kind: 'loading' } | { kind: 'done'; items: BridgeItem[] } | { kind: 'error'; offline: boolean };
+/** `query` is the search a result answers: right after typing, the state still holds the previous one for a render. */
+type SearchState =
+  | { kind: 'idle' }
+  | { kind: 'loading' }
+  | { kind: 'done'; query: string; items: BridgeItem[] }
+  | { kind: 'error'; query: string; offline: boolean };
 
 /** Search by name as you type, or paste #2062, 2062, or an item link; the bridge resolves all of them (D-111). */
 function LinkPanel({ project, settings, onDone }: { project: Project; settings: Settings; onDone: () => void }) {
@@ -118,14 +123,14 @@ function LinkPanel({ project, settings, onDone }: { project: Project; settings: 
       searchItems(query, ctrl.signal).then(
         (items) => {
           setActive(0);
-          setState({ kind: 'done', items });
+          setState({ kind: 'done', query, items });
           if (pickFirst.current && items[0]) chooseRef.current(items[0]);
           pickFirst.current = false;
         },
         (err: unknown) => {
           if (ctrl.signal.aborted) return;
           pickFirst.current = false;
-          setState({ kind: 'error', offline: err instanceof Error && err.message === 'offline' });
+          setState({ kind: 'error', query, offline: err instanceof Error && err.message === 'offline' });
         },
       );
     }, SEARCH_DEBOUNCE_MS);
@@ -143,9 +148,11 @@ function LinkPanel({ project, settings, onDone }: { project: Project; settings: 
       if (items.length) setActive((a) => (a + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length);
     } else if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
       e.preventDefault();
-      const item = items[active];
+      const query = q.trim();
+      const answered = (state.kind === 'done' || state.kind === 'error') && state.query === query;
+      const item = answered ? items[active] : undefined;
       if (item) choose(item);
-      else if (q.trim() && state.kind === 'loading') pickFirst.current = true;
+      else if (query && !answered) pickFirst.current = true;
     }
   };
 

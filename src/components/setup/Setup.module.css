@@ -1,0 +1,36 @@
+/* §19 first-run setup. The sheet and the sections come from the assist sheet and Settings. */
+.lead {
+  color: var(--text);
+  font: var(--font-body);
+}
+
+.command {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--r-button);
+  background-color: var(--surface-2);
+}
+
+/* No monospace: one family everywhere, so the command is set apart by weight and its well. */
+.code {
+  flex: 1;
+  min-width: 0;
+  color: var(--text-2);
+  font: var(--font-control);
+  font-weight: var(--fw-semibold);
+  overflow-wrap: anywhere;
+}
+
+/* The same rhythm as the Settings panel's sections. */
+.sections {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.demo {
+  text-decoration: none;
+}

@@ -1,6 +1,6 @@
 import { Buffer } from 'node:buffer';
 import { expect, type Page } from '@playwright/test';
-import { defaultSettings, type BoardData, type Item, type Project } from '../src/logic/schema';
+import { CURRENT_SCHEMA_VERSION, defaultSettings, type BoardData, type Item, type Project } from '../src/logic/schema';
 
 /** Small fake boards for E2E, loaded through Settings → Import JSON so tests exercise the real import path. */
 
@@ -46,7 +46,7 @@ export function project(id: string, title: string, items: Item[], over: Partial<
 }
 
 export function boardOf(projects: Project[], settings: Partial<BoardData['settings']> = {}): BoardData {
-  return { schemaVersion: 3, projects: projects.map((p, n) => ({ ...p, order: n })), settings: { ...defaultSettings(STAMP), ...settings }, calendar: null };
+  return { schemaVersion: CURRENT_SCHEMA_VERSION, projects: projects.map((p, n) => ({ ...p, order: n })), settings: { ...defaultSettings(STAMP), ...settings }, calendar: null };
 }
 
 export async function openSettings(page: Page) {

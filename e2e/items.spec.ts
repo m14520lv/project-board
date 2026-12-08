@@ -199,11 +199,12 @@ test.describe('items editor (M3)', () => {
     await page.keyboard.press('ControlOrMeta+Shift+KeyL');
     await expect.poll(() => kinds(c)).toEqual(['check', 'check', 'check', 'bullet', 'bullet', 'bullet', 'check', 'check']);
 
+    // ⌥T and ⌥M no longer plan anything; the date is the plan (D-128).
     await page.keyboard.press('Alt+KeyT');
-    await expect(rows(c).nth(3).getByText('Do today', { exact: true })).toBeVisible();
-    await expect(rows(c).nth(4).getByText('Do today', { exact: true })).toBeVisible();
     await page.keyboard.press('Alt+KeyM');
-    await expect(rows(c).nth(4).getByText('Do tomorrow', { exact: true })).toBeVisible();
+    await page.waitForTimeout(100);
+    expect(await kinds(c)).toEqual(['check', 'check', 'check', 'bullet', 'bullet', 'bullet', 'check', 'check']);
+    await expect(rows(c).nth(4).getByRole('button', { name: /\. Change date$/ })).toHaveCount(0);
 
     await page.keyboard.press(MOVE_UP);
     await expect.poll(() => values(c)).toEqual([

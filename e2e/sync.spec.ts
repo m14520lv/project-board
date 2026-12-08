@@ -1,6 +1,6 @@
 import type { Browser, Page } from '@playwright/test';
 import { boardOf, importBoard, item, openSettings, project } from './boards';
-import { expect, FIXED_NOW, openBoard, settle, test } from './fixtures';
+import { expect, FIXED_NOW, openBoard, settle, skipSetup, test } from './fixtures';
 import { FakeGitHub, OWNER, REPO, TOKEN } from './github';
 import type { BoardData } from '../src/logic/schema';
 
@@ -48,6 +48,7 @@ const remoteItem = (b: BoardData, id: string) => b.projects.flatMap((p) => p.ite
 async function secondDevice(browser: Browser, gh: FakeGitHub, offsetMs = 60_000) {
   const context = await browser.newContext({ baseURL: test.info().project.use.baseURL, viewport: { width: 1440, height: 900 } });
   await gh.attach(context);
+  await skipSetup(context);
   const page = await context.newPage();
   await openBoard(page, '', new Date(FIXED_NOW.getTime() + offsetMs));
   return { context, page };

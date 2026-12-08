@@ -13,7 +13,7 @@ const board = makeBoard([
     id: 'a',
     title: 'Spring launch',
     items: [
-      makeItem({ id: 'faq', text: 'Write the pricing FAQ', plannedFor: '2026-12-02', priority: 1 }),
+      makeItem({ id: 'faq', text: 'Write the pricing FAQ', due: '2026-12-02', priority: 1 }),
       makeItem({ id: 'mail', text: 'Email Sam', order: 1, due: '2026-12-08' }),
       makeItem({ id: 'shut', text: 'Closed', done: true, doneAt: T }),
       makeItem({ id: 'note', text: 'A note', kind: 'bullet' }),
@@ -28,7 +28,7 @@ describe('commandRequest (§18.6)', () => {
   it('lists open check items by ref, and only live projects', () => {
     const r = commandRequest(board, ctx, '  move pricing to tomorrow ');
     expect(r.user).toBe('move pricing to tomorrow');
-    expect(r.system).toContain('{"ref":"a/faq","project":"Spring launch","text":"Write the pricing FAQ","plan":"today","due":null,"priority":1}');
+    expect(r.system).toContain('{"ref":"a/faq","project":"Spring launch","text":"Write the pricing FAQ","plan":"today","due":"2026-12-02","priority":1}');
     expect(r.system).toContain('{"ref":"b/x","project":"Untitled","text":"","plan":"none","due":null,"priority":null}');
     for (const hidden of ['shut', 'note', 'gone', 'old']) expect(r.system).not.toContain(`/${hidden}"`);
   });
@@ -125,8 +125,8 @@ describe('applyOps', () => {
       T,
       () => `n${n++}`,
     );
-    expect(findItem(out, 'b', 'n0')).toMatchObject({ text: 'Book room', plannedFor: '2026-12-02' });
-    expect(findItem(out, 'b', 'n1')).toMatchObject({ text: 'Later', plannedFor: null });
+    expect(findItem(out, 'b', 'n0')).toMatchObject({ text: 'Book room', due: '2026-12-02' });
+    expect(findItem(out, 'b', 'n1')).toMatchObject({ text: 'Later', due: null });
     expect(effectivePlan(findItem(out, 'a', 'faq')!, ctx).plan).toBe('none');
     expect(findItem(out, 'a', 'mail')!.done).toBe(true);
     expect(ranks(out, ctx).get('x')).toBe(1);

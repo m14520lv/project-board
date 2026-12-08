@@ -13,14 +13,14 @@ import {
 } from '@dnd-kit/core';
 import { arrayMove, SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { ChevronRight, Sun } from 'lucide-react';
+import { CalendarDays, ChevronRight } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { memo, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type UIEvent } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { MOBILE_QUERY, useMediaQuery } from '../hooks/useMediaQuery';
 import { usePlanContext } from '../hooks/usePlan';
 import { formatLeftCount, formatRailDate } from '../logic/format';
-import { pillLabel, type PlanContext } from '../logic/plan';
+import { tomorrowName, type PlanContext } from '../logic/plan';
 import { MARK, railDrop, railModel, railOrder, zoneAt, type RailModel, type RailRow, type Zone } from '../logic/rail';
 import type { BoardData } from '../logic/schema';
 import { ranks } from '../logic/schedule';
@@ -78,7 +78,7 @@ export const TodayRail = memo(function TodayRail({ id, hidden, touch }: TodayRai
   const [doneOpen, setDoneOpen] = useState(false);
   const isMobile = useMediaQuery(MOBILE_QUERY);
   const reduced = useReducedMotion() ?? false;
-  const tomorrowLabel = pillLabel('tomorrow', ctx).replace(/^Do (.)/, (_, c: string) => c.toUpperCase());
+  const tomorrowLabel = tomorrowName(ctx);
 
   // A drop already shows rows where they land; skipping that render's layout animation avoids a second slide.
   const orderKey = order.join();
@@ -180,8 +180,8 @@ export const TodayRail = memo(function TodayRail({ id, hidden, touch }: TodayRai
           <SunriseIllustration />
           <p className={styles.emptyText}>
             Nothing planned yet. {touch ? 'Tap any task, then' : 'Hover any task and tap'}{' '}
-            <Sun size={13} strokeWidth={1.75} className={styles.inlineIcon} aria-hidden="true" />
-            <span className="sr-only">the sun</span>.
+            <CalendarDays size={13} strokeWidth={1.75} className={styles.inlineIcon} aria-hidden="true" />
+            <span className="sr-only">the calendar</span> and pick Today.
           </p>
         </div>
       ) : (

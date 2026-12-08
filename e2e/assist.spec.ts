@@ -21,8 +21,8 @@ const meeting = (id: string, title: string, start: string, end: string, over: Pa
 });
 
 const launch = (over: Partial<Project> = {}) =>
-  project('p1', 'Spring launch', [item('i1', 'Finalize pricing page copy', { plannedFor: '2026-12-02' }), item('i2', 'Draft the checklist')], over);
-const mobile = (over: Partial<Project> = {}) => project('p2', 'Mobile app', [item('m1', 'Fix the crash on cold start', { plannedFor: '2026-12-02' })], over);
+  project('p1', 'Spring launch', [item('i1', 'Finalize pricing page copy', { due: '2026-12-02' }), item('i2', 'Draft the checklist')], over);
+const mobile = (over: Partial<Project> = {}) => project('p2', 'Mobile app', [item('m1', 'Fix the crash on cold start', { due: '2026-12-02' })], over);
 
 function withCalendar(data: BoardData, events: FakeEvent[]): BoardData {
   return { ...data, calendar: { events, fetchedAt: new Date(at(9)).toISOString() } };

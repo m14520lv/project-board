@@ -1,4 +1,4 @@
-import { AlertTriangle, CalendarDays, Hash, Sun, Sunrise } from 'lucide-react';
+import { CalendarDays, Hash } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   memo,
@@ -36,8 +36,6 @@ export interface RowApi {
   onRowPointerDown: (e: PointerEvent<HTMLElement>, item: Item) => void;
   onToggle: (item: Item) => void;
   onKind: (item: Item, kind: ItemKind) => void;
-  onPlan: (item: Item, plan: 'today' | 'tomorrow') => void;
-  onPill: (item: Item) => void;
   onDue: (item: Item) => void;
   onBadge: (item: Item, el: HTMLElement) => void;
 }
@@ -63,27 +61,20 @@ interface RowProps {
   selected: boolean;
   /** On a done row this is the pill it had when checked, fading out during the sink hold. */
   plan: PlanView | null;
-  /** A manual plan past the next workday: "Planned Mon" (§6). */
-  later: string | null;
+  /** On an Address row: how long ago its date was, for the pill's tooltip, e.g. "2 days overdue". */
+  overdue: string | null;
+  /** The date chip, shown in the pill slot when the row's date maps to no plan (D-129). */
   dueTone: DueTone | null;
   dueLabel: string | null;
   rank: number | null;
   /** Today and Address rows without a number offer "Set priority" in their hover actions (§7). */
   prioritized: boolean;
-  tomorrowLabel: string;
   ctx: PlanContext;
   /** Tokens (lowercased) the user kept as plain words; they don't highlight. */
   kept: ReadonlySet<string> | undefined;
   /** Changes only when rows are added, removed, or reordered; typing never triggers a layout animation (D-70). */
   layoutKey: string;
 }
-
-const DUE_ARIA: Record<DueTone, (label: string) => string> = {
-  later: (l) => `Due ${l}`,
-  soon: (l) => `Due ${l}, soon`,
-  today: () => 'Due today',
-  overdue: (l) => `Due ${l} (${l.replace('d overdue', ' workdays')})`,
-};
 
 /** The text with inline tokens wrapped for the highlight layer (§5.4, D-27). */
 function mirrorText(text: string, ctx: PlanContext, kept: ReadonlySet<string> | undefined, done: boolean): ReactNode {
@@ -101,11 +92,11 @@ function mirrorText(text: string, ctx: PlanContext, kept: ReadonlySet<string> | 
 }
 
 /**
- * One row of the items document (§5.4): priority badge, plan pill, marker, the text as a textarea over its mirror
- * (D-27), the due chip, and the hover actions.
+ * One row of the items document (§5.4): priority badge, the plan pill or date chip, marker, the text as a textarea over
+ * its mirror (D-27), and the hover actions.
  */
 export const ItemRow = memo(function ItemRow(props: RowProps) {
-  const { item, api, selected, plan, later, dueTone, dueLabel, rank, prioritized, tomorrowLabel, ctx, kept, layoutKey } = props;
+  const { item, api, selected, plan, overdue, dueTone, dueLabel, rank, prioritized, ctx, kept, layoutKey } = props;
   const mirror = useMemo(() => mirrorText(item.text, ctx, kept, item.done), [item.text, ctx, kept, item.done]);
   const open = !item.done;
 
@@ -130,8 +121,9 @@ export const ItemRow = memo(function ItemRow(props: RowProps) {
     >
       {open && plan?.plan === 'address' && <span className={planStyles.addressBar} aria-hidden="true" />}
       {open && rank !== null && <PriorityBadge rank={rank} onClick={(e) => api.onBadge(item, e.currentTarget)} />}
+      {/* The leading slot shows the plan pill or the date chip, never both (D-129). Either one opens the date picker. */}
       <AnimatePresence initial={false} mode="popLayout">
-        {plan && (
+        {plan ? (
           <motion.span
             key={plan.plan + plan.label}
             className={styles.pillSlot}
@@ -139,8 +131,33 @@ export const ItemRow = memo(function ItemRow(props: RowProps) {
             animate={{ opacity: 1, scale: 1, transition: springPop }}
             exit={{ opacity: 0, scale: 0.9, transition: { duration: dur.pillOut, ease: easeOut } }}
           >
-            <PlanPill plan={plan.plan} label={plan.label} hidden={item.done} onClick={() => api.onPill(item)} />
+            <PlanPill plan={plan.plan} label={plan.label} detail={overdue} hidden={item.done} onClick={() => api.onDue(item)} />
           </motion.span>
+        ) : (
+          open &&
+          dueTone &&
+          dueLabel && (
+            <motion.span
+              key={`date:${dueLabel}`}
+              className={styles.pillSlot}
+              initial={{ opacity: 0, scale: 0.8 }}
+              animate={{ opacity: 1, scale: 1, transition: springPop }}
+              exit={{ opacity: 0, scale: 0.9, transition: { duration: dur.pillOut, ease: easeOut } }}
+            >
+              <button
+                type="button"
+                tabIndex={-1}
+                className={styles.due}
+                data-tone={dueTone}
+                aria-label={`Due ${dueLabel}${dueTone === 'soon' ? ', soon' : ''}. Change due date`}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => api.onDue(item)}
+              >
+                <CalendarDays size={12} strokeWidth={1.75} aria-hidden="true" />
+                <span className="tabular">{dueLabel}</span>
+              </button>
+            </motion.span>
+          )
         )}
       </AnimatePresence>
       {item.kind !== 'text' && (
@@ -212,27 +229,6 @@ export const ItemRow = memo(function ItemRow(props: RowProps) {
       </div>
       {open && (
         <span className={styles.trail}>
-          {later && <span className={styles.later}>{later}</span>}
-          {dueTone && dueLabel && (
-            <button
-              type="button"
-              tabIndex={-1}
-              className={styles.due}
-              data-tone={dueTone}
-              aria-label={`${DUE_ARIA[dueTone](dueLabel)}. Change due date`}
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => api.onDue(item)}
-            >
-              {dueTone === 'overdue' ? (
-                <AlertTriangle size={12} strokeWidth={2} aria-hidden="true" />
-              ) : dueTone === 'later' ? (
-                <CalendarDays size={12} strokeWidth={1.75} aria-hidden="true" />
-              ) : (
-                <span className={styles.dueDot} aria-hidden="true" />
-              )}
-              <span className="tabular">{dueLabel}</span>
-            </button>
-          )}
           <span
             className={styles.actions}
             onMouseDown={(e) => {
@@ -259,34 +255,6 @@ export const ItemRow = memo(function ItemRow(props: RowProps) {
                 </button>
               </Tooltip>
             )}
-            <Tooltip content="Do today · ⌥T">
-              <button
-                type="button"
-                tabIndex={-1}
-                className={styles.action}
-                data-action="today"
-                aria-label="Do today"
-                aria-pressed={plan?.plan === 'today'}
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => api.onPlan(item, 'today')}
-              >
-                <Sun size={14} strokeWidth={1.75} aria-hidden="true" />
-              </button>
-            </Tooltip>
-            <Tooltip content={`${tomorrowLabel} · ⌥M`}>
-              <button
-                type="button"
-                tabIndex={-1}
-                className={styles.action}
-                data-action="tomorrow"
-                aria-label={tomorrowLabel}
-                aria-pressed={plan?.plan === 'tomorrow'}
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => api.onPlan(item, 'tomorrow')}
-              >
-                <Sunrise size={14} strokeWidth={1.75} aria-hidden="true" />
-              </button>
-            </Tooltip>
             <Tooltip content="Due date · ⌥D">
               <button
                 type="button"

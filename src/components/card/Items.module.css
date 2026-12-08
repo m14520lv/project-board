@@ -302,7 +302,8 @@
   font: var(--font-meta);
 }
 
-/* §6 plan pill slot: centered on the 20 px first line. The pill itself lives in plan/Plan.module.css. */
+/* §6 plan pill slot: centered on the 20 px first line. The pill itself lives in plan/Plan.module.css. It holds the date
+   chip instead when the date maps to no plan (D-129). */
 .pillSlot {
   display: inline-flex;
   flex: none;
@@ -313,14 +314,16 @@
   opacity: 0;
 }
 
-/* §5.5 due chip: color on the chip text and icon only, never the row. Every tone pairs color with a word or icon. */
+/* §5.5 date chip: the pill's height and spot, but gray and unfilled, so it never competes with a plan pill (D-129). The
+   calendar icon pairs with the date; "soon" steps one shade up the gray ramp. */
 .due {
   display: inline-flex;
   flex: none;
   align-items: center;
-  gap: var(--space-1);
-  height: 20px;
-  padding: 0 2px;
+  gap: 3px;
+  height: 18px;
+  margin-top: 1px;
+  padding: 0 4px 0 2px;
   border: 0;
   border-radius: var(--r-pill);
   background-color: transparent;
@@ -336,48 +339,21 @@
 }
 
 .due[data-tone='soon'] {
-  color: var(--due-soon-text);
+  color: var(--text-2);
 }
 
-.due[data-tone='today'] {
-  color: var(--due-today-text);
-  font-weight: var(--fw-medium);
+.due:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
 }
 
-.due[data-tone='overdue'] {
-  color: var(--due-overdue-text);
-  font-weight: var(--fw-medium);
-}
-
-.dueDot {
-  width: 5px;
-  height: 5px;
-  border-radius: var(--r-round);
-  background-color: currentColor;
-}
-
-/* §6 "Planned Mon": a quiet manual plan past the next workday. */
-.later {
-  flex: none;
-  height: 20px;
-  color: var(--text-3);
-  font: var(--font-meta);
-  line-height: 20px;
-  white-space: nowrap;
-}
-
-/* The row's right end: "Planned Mon", the due chip, and the hover actions, which open to the left of the chip so it stays clickable. */
+/* The row's right end: only the hover actions' anchor, so it takes no room (D-129). */
 .trail {
   position: relative;
   display: flex;
   flex: none;
   align-items: center;
-  gap: var(--space-1);
   min-height: 20px;
-}
-
-/* Without a chip the trail is only the actions' anchor at the row's right edge, and takes no room. */
-.trail:not(:has(> .due, > .later)) {
   margin-left: calc(-1 * var(--space-2));
 }
 
@@ -444,17 +420,7 @@
   transform: scale(var(--scale-press));
 }
 
-/* The matching icon shows that the row already has this plan or a due date, in its pill's colors. */
-.action[data-action='today'][aria-pressed='true'] {
-  background-color: var(--pill-today-bg);
-  color: var(--pill-today-text);
-}
-
-.action[data-action='tomorrow'][aria-pressed='true'] {
-  background-color: var(--pill-tomorrow-bg);
-  color: var(--pill-tomorrow-text);
-}
-
+/* The calendar shows that the row already has a date. */
 .action[data-action='due'][aria-pressed='true'] {
   background-color: var(--hover);
   color: var(--text);

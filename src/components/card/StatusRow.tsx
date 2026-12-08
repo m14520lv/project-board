@@ -26,7 +26,7 @@ interface StatusRowProps {
 /** 'compose' writes a new status (the archive flow); 'fix' edits the current one in place (D-17). */
 type Mode = 'view' | 'compose' | 'fix';
 
-/** §5.3 status row: history chevron, date, Overdue pill, the status itself, and the archive-and-write-new flow. */
+/** §5.3 status row: history chevron, date, Overdue icon, the status itself, and the archive-and-write-new flow. */
 export const StatusRow = memo(
   StatusRowView,
   (a, b) => a.settings === b.settings && a.now === b.now && sameFields(a.project, b.project, ['id', 'title', 'status', 'tracker']),
@@ -107,9 +107,9 @@ function StatusRowView({ project, settings, now }: StatusRowProps) {
         </time>
       )}
       {current?.source === 'tracker' && <ImportedPill project={project} settings={settings} />}
-      {/* popLayout: a leaving pill stops taking space at once, so the new status lands in its final place. */}
+      {/* popLayout: a leaving icon stops taking space at once, so the new status lands in its final place. */}
       <AnimatePresence initial={false} mode="popLayout">
-        {overdue && <OverduePill key="overdue" warning={overdue} exitDuration={fade(dur.pillOut)} />}
+        {overdue && <OverdueIcon key="overdue" warning={overdue} exitDuration={fade(dur.pillOut)} />}
       </AnimatePresence>
 
       <div className={styles.slot}>
@@ -270,19 +270,22 @@ function useTruncated(text: string | undefined) {
   return [ref, truncated] as const;
 }
 
-function OverduePill({ warning, exitDuration, ref }: { warning: Warning; exitDuration: number; ref?: Ref<HTMLSpanElement> }) {
+/** Icon only (D-130): the triangle pairs with the word "Overdue" in its accessible name and its tooltip. */
+function OverdueIcon({ warning, exitDuration, ref }: { warning: Warning; exitDuration: number; ref?: Ref<HTMLSpanElement> }) {
   return (
-    <Tooltip content={warning.tooltip}>
+    <Tooltip content={`${warning.label}. ${warning.tooltip}`}>
       <motion.span
         ref={ref}
+        role="img"
+        aria-label={warning.label}
         className={cardStyles.overdue}
         data-level={warning.level}
         initial={{ opacity: 0, scale: 0.9 }}
         animate={{ opacity: 1, scale: 1, transition: springPop }}
         exit={{ opacity: 0, scale: 0.9, transition: { duration: exitDuration, ease: easeOut } }}
       >
-        <AlertTriangle size={11} strokeWidth={2.25} aria-hidden="true" />
-        {warning.label}
+        <AlertTriangle size={14} strokeWidth={2} aria-hidden="true" />
+        {'\u200b'}
       </motion.span>
     </Tooltip>
   );

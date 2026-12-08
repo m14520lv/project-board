@@ -71,7 +71,7 @@ for (const vp of [
     test('tapping a row shows its action bar, and an action works', async ({ page }) => {
       await openBoard(page);
       const row = board(page).getByRole('article', { name: 'Spring launch' }).locator('[data-item-id]').filter({ hasText: 'Draft the launch-day checklist' });
-      const actions = row.getByRole('button', { name: 'Do today' });
+      const actions = row.getByRole('button', { name: 'Due date', exact: true });
       /** What you actually see: the product of every ancestor's opacity. */
       const seen = () =>
         actions.evaluate((el) => {
@@ -83,7 +83,7 @@ for (const vp of [
       await row.locator('textarea').tap();
       await expect.poll(seen).toBe(1);
       await actions.tap();
-      await expect(row).toHaveAttribute('data-plan', 'today');
+      await expect(page.getByRole('dialog', { name: 'Due date' })).toBeVisible();
     });
 
     test('a long-press on a row opens its menu, and doesn’t start editing', async ({ page }) => {
@@ -117,7 +117,7 @@ for (const vp of [
       await expectTouchTargets(card.getByRole('button', { name: /^(More for|Status history for|Archive status for|Add item)/ }));
       await expectTouchTargets(card.getByRole('checkbox'));
       await card.locator('[data-item-id] textarea').first().tap();
-      await expectTouchTargets(card.locator('[data-item-id]').first().getByRole('button', { name: /^(Do |Due date)/ }));
+      await expectTouchTargets(card.locator('[data-item-id]').first().getByRole('button', { name: /^(Do |Address|Due )/ }));
     });
 
     test('⌘K and Settings fit the screen', async ({ page }) => {
