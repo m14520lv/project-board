@@ -65,15 +65,22 @@ export async function settle(page: Page, steps = 30): Promise<void> {
 
 /** Zero serious or critical axe violations (§14.3). */
 export async function expectNoSeriousA11yViolations(page: Page): Promise<void> {
-  // Scan settled toasts: mid-fade, a toast is deliberately low-contrast, which axe reads as a violation.
-  await expect
-    .poll(() =>
-      page.getByRole('status').locator('> *').evaluateAll((els) => els.every((e) => getComputedStyle(e).opacity === '1')),
-    )
-    .toBe(true);
-  const results = await new AxeBuilder({ page }).analyze();
-  const serious = results.violations
-    .filter((v) => v.impact === 'serious' || v.impact === 'critical')
-    .map((v) => `${v.id}: ${v.help} (${v.nodes.map((n) => n.target.join(' ')).join(', ')})`);
+  // Scan settled toasts: mid-fade, a toast is deliberately low-contrast, which axe reads as a violation. A toast that
+  // starts fading out during the scan (its timer ran out) makes that scan unreliable, so it's taken again.
+  const toasts = () =>
+    page.getByRole('status').locator('> *').evaluateAll((els) => els.map((e) => `${e.textContent}|${getComputedStyle(e).opacity}`).join('\n'));
+  const settled = async () => {
+    await expect.poll(async () => (await toasts()).split('\n').every((t) => t === '' || t.endsWith('|1'))).toBe(true);
+    return toasts();
+  };
+  let serious: string[] = [];
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const before = await settled();
+    const results = await new AxeBuilder({ page }).analyze();
+    serious = results.violations
+      .filter((v) => v.impact === 'serious' || v.impact === 'critical')
+      .map((v) => `${v.id}: ${v.help} (${v.nodes.map((n) => n.target.join(' ')).join(', ')})`);
+    if ((await toasts()) === before) break;
+  }
   expect(serious, 'serious/critical axe violations').toEqual([]);
 }
