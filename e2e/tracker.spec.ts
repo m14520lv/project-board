@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import type { Project, StatusEntry } from '../src/logic/schema';
 import { boardOf, importBoard, item, openSettings, project } from './boards';
-import { BRIDGE_TOKEN, FakeBridge, ITEMS, TOKEN_KEY } from './bridge';
+import { BRIDGE, BRIDGE_TOKEN, FakeBridge, ITEMS, TOKEN_KEY } from './bridge';
 import { expect, expectNoSeriousA11yViolations, openBoard, test } from './fixtures';
 
 /** §17 linked tracker items, against a fake bridge. Nothing here can reach a real bridge or tracker. */
@@ -429,6 +429,108 @@ test.describe('pairing', () => {
     await popup.getByRole('button', { name: 'Cancel' }).click();
     await expect(page.getByText('Not connected.')).toBeVisible();
     expect(await page.evaluate((k) => localStorage.getItem(k), TOKEN_KEY)).toBeNull();
+  });
+
+  test('without an opener (the page opened as a plain tab), Allow still connects on its own', async ({ page, context }) => {
+    await setup(page, [checkout()], { paired: false });
+    await openSettings(page);
+    const settings = page.getByRole('dialog', { name: 'Settings' });
+    const popupPromise = context.waitForEvent('page');
+    await settings.getByRole('button', { name: 'Connect Work tracker' }).click();
+    const popup = await popupPromise;
+    await expect(settings.getByText(/Bridge: Waiting for Allow…/)).toBeVisible();
+    await expect(settings.getByText(/This connects on its own/)).toBeVisible();
+    await popup.evaluate(() => {
+      window.opener = null;
+    });
+    await popup.getByRole('button', { name: 'Allow' }).click();
+    await expect(popup.getByText('Connected. You can close this tab and return to Project Board.')).toBeVisible();
+    await expect(settings.getByText(/Bridge: Connected/)).toBeVisible();
+    expect(await page.evaluate((k) => localStorage.getItem(k), TOKEN_KEY)).toBe(BRIDGE_TOKEN);
+    await expect(settings.getByText(/Waiting for Allow|This connects on its own/)).toHaveCount(0);
+  });
+
+  test('if the browser shows nothing, the in-app link opens the Allow page, and that connects too', async ({ page, context }) => {
+    await setup(page, [checkout()], { paired: false });
+    await openSettings(page);
+    const settings = page.getByRole('dialog', { name: 'Settings' });
+    const first = context.waitForEvent('page');
+    await settings.getByRole('button', { name: 'Connect Work tracker' }).click();
+    await (await first).close();
+    const second = context.waitForEvent('page');
+    await settings.getByRole('link', { name: 'Open the Allow page' }).click();
+    const tab = await second;
+    expect(await tab.evaluate(() => window.opener)).toBeNull();
+    await tab.getByRole('button', { name: 'Allow' }).click();
+    await expect(settings.getByText(/Bridge: Connected/)).toBeVisible();
+  });
+
+  test('a pairing claim works once, and only from the app’s origin', async ({ page, context }) => {
+    const bridge = await setup(page, [checkout()], { paired: false });
+    await openSettings(page);
+    const popupPromise = context.waitForEvent('page');
+    await page.getByRole('button', { name: 'Connect Work tracker' }).click();
+    const popup = await popupPromise;
+    await expect.poll(() => bridge.claims.length).toBeGreaterThan(0);
+    const verifier = bridge.claims[0];
+    expect(verifier).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(popup.url()).not.toContain(verifier);
+    const claimFrom = (p: typeof page) =>
+      p.evaluate(
+        async ([url, v]) => {
+          try {
+            const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ verifier: v }) });
+            return r.status === 200 ? ((await r.json()) as { status: string }).status : r.status;
+          } catch {
+            return 'blocked';
+          }
+        },
+        [`${BRIDGE}/pair/claim`, verifier] as const,
+      );
+    expect(await claimFrom(popup)).toBe(403);
+
+    await popup.getByRole('button', { name: 'Allow' }).click();
+    await expect(page.getByText(/Bridge: Connected/)).toBeVisible();
+    expect(await claimFrom(page)).toBe('expired');
+  });
+
+  test('an Allow page left too long says it expired, and so does the app', async ({ page, context }) => {
+    const bridge = await setup(page, [checkout()], { paired: false });
+    await openSettings(page);
+    const popupPromise = context.waitForEvent('page');
+    await page.getByRole('button', { name: 'Connect Work tracker' }).click();
+    const popup = await popupPromise;
+    bridge.expirePairings();
+    await popup.getByRole('button', { name: 'Allow' }).click();
+    await expect(popup.getByText('This request expired.')).toBeVisible();
+    await expect(page.getByText('Not connected: the Allow page timed out. Click Connect to try again.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Connect Work tracker' })).toBeVisible();
+    expect(bridge.tokens.size).toBe(0);
+  });
+
+  test('Cancel in Settings stops waiting for Allow', async ({ page, context }) => {
+    await setup(page, [checkout()], { paired: false });
+    await openSettings(page);
+    const settings = page.getByRole('dialog', { name: 'Settings' });
+    const popupPromise = context.waitForEvent('page');
+    await settings.getByRole('button', { name: 'Connect Work tracker' }).click();
+    await popupPromise;
+    await expect(settings.getByRole('link', { name: 'Open the Allow page' })).toBeVisible();
+    await expectNoSeriousA11yViolations(page);
+    await settings.getByRole('button', { name: 'Cancel' }).click();
+    await expect(settings.getByText('Not connected.')).toBeVisible();
+    await expect(settings.getByRole('button', { name: 'Connect Work tracker' })).toBeVisible();
+  });
+
+  test('a bridge from before claims still pairs through the opener', async ({ page, context }) => {
+    await setup(page, [checkout()], { paired: false, legacyPairing: true });
+    await openSettings(page);
+    const popupPromise = context.waitForEvent('page');
+    await page.getByRole('button', { name: 'Connect Work tracker' }).click();
+    const popup = await popupPromise;
+    await popup.getByRole('button', { name: 'Allow' }).click();
+    await expect(page.getByText(/Bridge: Connected/)).toBeVisible();
+    expect(await page.evaluate((k) => localStorage.getItem(k), TOKEN_KEY)).toBe(BRIDGE_TOKEN);
   });
 
   test('revoked on the bridge: the next sync notices and offers Connect again', async ({ page }) => {

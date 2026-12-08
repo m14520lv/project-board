@@ -4,6 +4,22 @@ Screenshot review loop (SPEC §14.4), run after every milestone with at least 2 
 
 ---
 
+## Pairing without an opener (2026-12-08, D-135)
+
+New state: Settings → Tracker while waiting for Allow. The demo's Settings is inert, so these shots come from a one-off script against the E2E fake bridge, in light and dark at 1440 and 390.
+
+### Pass 1
+| # | Checklist item | Finding | Fix |
+|---|---|---|---|
+| 1 | Copy reads naturally | The status line still said "Bridge: Not connected on this device" while the hint under it said "Waiting for Allow…", so the two contradicted each other. | The status line itself reads "Bridge: Waiting for Allow…" while a pairing is open. |
+| 2 | Intentional details | **Open the Allow page** is a link styled as a button, and it kept the browser's underline, unlike every other Settings button (the calendar's Connect link had the same flaw). | `.button` sets `text-decoration: none`. |
+| 3 | 4 px rhythm | The waiting hint sat tight between the status line and the buttons, which made the block read as one dense paragraph. | The hint moved below the buttons, where Settings' other notes already sit. |
+
+### Pass 2
+Re-shot waiting and connected, light and dark, at 1440 and 390. The status line, buttons, and hint read in that order. The link button matches Sync now and Disconnect. Nothing wraps badly at 390. No further issues.
+
+The usual end-of-session pass on the demo board wasn't run with this change: nothing on the board changed, and the board snapshots are untouched.
+
 ## One date per item, verified together with setup (2026-12-08, D-128–D-132)
 
 New script states: `overdue-tip` (the status-line triangle's tooltip) and `address-tip` (the Address pill's overdue count). The `date-picker` state now waits for the lazily loaded picker before typing, so on the dev server the text no longer lands in the row.

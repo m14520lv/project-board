@@ -194,32 +194,97 @@ export interface PairResult {
   info: Pick<BridgeInfo, 'name' | 'label' | 'loginCommand' | 'loginHint'>;
 }
 
+export type PairOutcome = PairResult | 'cancelled' | 'expired';
+
+/** The bridge keeps an Allow page claimable for 5 minutes. */
+export const PAIR_TTL_MS = 5 * 60_000;
+const PAIR_POLL_MS = 1500;
+
+const base64url = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+
+/** What `POST /pair/claim` answers. Anything unreadable counts as still waiting. */
+export function readClaim(raw: unknown): PairOutcome | 'waiting' {
+  const r = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+  if (r.status === 'cancelled' || r.status === 'expired') return r.status;
+  if (r.status !== 'paired' || typeof r.token !== 'string' || !r.token) return 'waiting';
+  const info = readInfo({ ok: true, ...(r.bridge && typeof r.bridge === 'object' ? r.bridge : {}) });
+  return info ? { token: r.token, info } : 'waiting';
+}
+
+export interface PairSession {
+  /** The Allow page, for when the browser didn't show it. */
+  url: string;
+  done: Promise<PairOutcome>;
+  /** Stops waiting, as if cancelled. */
+  stop(): void;
+}
+
 /**
- * Opens the bridge's Allow page and waits for its answer. Only a message from the bridge origin, from the window we
- * opened, is accepted; the page itself posts only to our exact origin.
+ * §17.5 pairing. Opens the bridge's Allow page with the SHA-256 of a one-time verifier that never leaves this page, then
+ * claims the token from the bridge with that verifier once the user allows. That needs no `window.opener`, which some
+ * browsers drop (they open the page as a plain tab). The claim repeats every 1.5 s, at once on focus or when the tab
+ * shows again, and when the page nudges us. Only the bridge origin's messages count; an older bridge still posts the
+ * token itself, which is accepted only from the window we opened.
  */
-export function pair(): Promise<PairResult | null> {
-  const url = `${BRIDGE_ORIGIN}/pair?origin=${encodeURIComponent(window.location.origin)}`;
+export async function startPairing(): Promise<PairSession> {
+  const verifier = base64url(crypto.getRandomValues(new Uint8Array(32)));
+  const challenge = base64url(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))));
+  const url = `${BRIDGE_ORIGIN}/pair?origin=${encodeURIComponent(window.location.origin)}&challenge=${challenge}`;
   const popup = window.open(url, 'project-board-bridge', 'popup,width=460,height=600');
-  if (!popup) return Promise.reject(new BridgeError('error'));
-  return new Promise((resolve) => {
-    const done = (value: PairResult | null) => {
-      window.removeEventListener('message', onMessage);
-      window.clearInterval(closed);
-      resolve(value);
-    };
-    const onMessage = (e: MessageEvent) => {
-      if (e.origin !== BRIDGE_ORIGIN || e.source !== popup) return;
-      const data = e.data as { type?: unknown; token?: unknown; bridge?: unknown } | null;
-      if (data?.type === 'project-board-bridge:cancel') return done(null);
-      if (data?.type !== 'project-board-bridge:paired' || typeof data.token !== 'string' || !data.token) return;
-      const info = readInfo({ ok: true, ...(data.bridge as object) });
-      if (!info) return;
-      done({ token: data.token, info });
-    };
-    window.addEventListener('message', onMessage);
-    const closed = window.setInterval(() => {
-      if (popup.closed) done(null);
-    }, 500);
-  });
+
+  let finish: (value: PairOutcome) => void = () => undefined;
+  const done = new Promise<PairOutcome>((resolve) => (finish = resolve));
+  let over = false;
+  let claiming = false;
+  let claims = true;
+  const deadline = Date.now() + PAIR_TTL_MS;
+
+  const end = (value: PairOutcome) => {
+    if (over) return;
+    over = true;
+    window.clearInterval(poll);
+    window.removeEventListener('message', onMessage);
+    window.removeEventListener('focus', check);
+    document.removeEventListener('visibilitychange', onVisible);
+    finish(value);
+  };
+
+  async function check() {
+    if (over || claiming || !claims) return;
+    if (Date.now() > deadline) return end('expired');
+    claiming = true;
+    try {
+      const answer = readClaim(
+        await call('/pair/claim', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ verifier }) }, 4000),
+      );
+      if (answer !== 'waiting') end(answer);
+    } catch (err) {
+      // A bridge from before claims: its page posts the token to us instead.
+      if (err instanceof BridgeError && err.kind === 'not_found') claims = false;
+    } finally {
+      claiming = false;
+    }
+  }
+
+  const onVisible = () => {
+    if (document.visibilityState === 'visible') void check();
+  };
+  const onMessage = (e: MessageEvent) => {
+    if (e.origin !== BRIDGE_ORIGIN) return;
+    const data = e.data as { type?: unknown; token?: unknown; bridge?: unknown } | null;
+    if (data?.type === 'project-board-bridge:cancel' && !claims && e.source === popup) return end('cancelled');
+    if (data?.type === 'project-board-bridge:approved' || data?.type === 'project-board-bridge:cancel') return void check();
+    if (data?.type !== 'project-board-bridge:paired' || !popup || e.source !== popup) return;
+    const answer = readClaim({ ...data, status: 'paired' });
+    if (answer !== 'waiting') end(answer);
+  };
+
+  window.addEventListener('message', onMessage);
+  window.addEventListener('focus', check);
+  document.addEventListener('visibilitychange', onVisible);
+  const poll = window.setInterval(() => {
+    if (!claims && Date.now() > deadline) end('expired');
+    void check();
+  }, PAIR_POLL_MS);
+  return { url, done, stop: () => end('cancelled') };
 }

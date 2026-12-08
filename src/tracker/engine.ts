@@ -40,10 +40,13 @@ export interface TrackerState {
   syncing: boolean;
   failures: number;
   sends: Record<string, SendState>;
+  /** While waiting for Allow: the bridge's Allow page, never a secret. */
+  pairingUrl: string | null;
 }
 
 export const useTracker = create<TrackerState>(() => ({
   connection: bridge.getToken() ? 'checking' : 'unpaired',
+  pairingUrl: null,
   info: null,
   lastSyncAt: null,
   syncing: false,
@@ -157,21 +160,37 @@ export async function probeBridge(): Promise<void> {
   }
 }
 
-/** Settings → Connect: the bridge's Allow page hands back a per-browser token. */
-export async function connectBridge(): Promise<'paired' | 'cancelled' | 'not_running'> {
+let pairing: bridge.PairSession | null = null;
+
+/** Settings → Connect: after Allow on the bridge's page, the app claims a per-browser token from the bridge. */
+export async function connectBridge(): Promise<'paired' | 'cancelled' | 'expired' | 'not_running'> {
   try {
     await bridge.health();
   } catch {
     set({ connection: bridge.getToken() ? 'offline' : 'unpaired' });
     return 'not_running';
   }
-  const result = await bridge.pair().catch(() => null);
-  if (!result) return 'cancelled';
+  pairing?.stop();
+  const session = await bridge.startPairing().catch(() => null);
+  if (!session) return 'cancelled';
+  pairing = session;
+  set({ pairingUrl: session.url });
+  const result = await session.done;
+  if (pairing === session) {
+    pairing = null;
+    set({ pairingUrl: null });
+  }
+  if (result === 'cancelled' || result === 'expired') return result;
   bridge.setToken(result.token);
   adoptInfo(result.info);
   set({ connection: 'checking', failures: 0 });
   void syncTracker();
   return 'paired';
+}
+
+/** Settings → Cancel while waiting for Allow. The bridge forgets the request on its own. */
+export function cancelPairing(): void {
+  pairing?.stop();
 }
 
 /** Settings → Disconnect: revokes this browser's token on the bridge too, when it's reachable. */

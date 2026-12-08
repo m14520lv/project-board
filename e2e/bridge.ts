@@ -3,7 +3,8 @@ import type { BrowserContext, Page, Route } from '@playwright/test';
 /**
  * A fake local tracker bridge for E2E (§17.6), served through Playwright routes on the real bridge URL. All data is
  * made up. It mirrors the real bridge's contract: exact-Origin CORS with the Private Network Access header, bearer
- * tokens, needs_login, idempotent posts, and the pairing page that posts the token back to the opener.
+ * tokens, needs_login, idempotent posts, and pairing: the Allow page records consent for the app's challenge, and the
+ * app claims its token once with the verifier (`POST /pair/claim`), with or without an opener.
  */
 export const BRIDGE = 'http://127.0.0.1:47321';
 export const BRIDGE_TOKEN = 'fake-bridge-token-e2e';
@@ -83,6 +84,13 @@ export interface FakeBridgeOptions {
   ai?: 'off' | 'ready' | 'needs_login';
   calendar?: 'off' | 'ready' | 'needs_connect';
   events?: FakeEvent[];
+  /** Answer like a bridge from before claims: 404 on /pair/claim, and the page posts the token to its opener. */
+  legacyPairing?: boolean;
+}
+
+interface FakePairing {
+  origin: string;
+  state: 'waiting' | 'approved' | 'cancelled';
 }
 
 /** The bridge's calendar event shape (D-119): titles and times only. */
@@ -121,6 +129,11 @@ export class FakeBridge {
   /** What /ai/json answers, in order. A function sees the request. An empty queue answers 500. */
   readonly aiAnswers: (unknown | ((req: AiCall) => unknown))[] = [];
   readonly aiCalls: AiCall[] = [];
+  /** Open Allow pages by challenge, like the real bridge's. `expirePairings()` forgets them all. */
+  readonly pairings = new Map<string, FakePairing>();
+  /** Every verifier the app has claimed with, in order. */
+  readonly claims: string[] = [];
+  legacyPairing: boolean;
 
   private constructor(appOrigin: string, opts: FakeBridgeOptions) {
     this.allowedOrigin = opts.allowedOrigin ?? appOrigin;
@@ -129,6 +142,7 @@ export class FakeBridge {
     this.ai = opts.ai ?? 'off';
     this.calendar = opts.calendar ?? 'off';
     this.events = opts.events ?? [];
+    this.legacyPairing = opts.legacyPairing ?? false;
     if (opts.paired) this.tokens.add(BRIDGE_TOKEN);
   }
 
@@ -142,6 +156,10 @@ export class FakeBridge {
       }, [TOKEN_KEY, BRIDGE_TOKEN] as const);
     }
     return bridge;
+  }
+
+  expirePairings(): void {
+    this.pairings.clear();
   }
 
   itemRequests(): Logged[] {
@@ -171,9 +189,17 @@ export class FakeBridge {
     if (this.offline) return route.abort('connectionrefused');
 
     if (url.pathname === '/pair' && req.method() === 'GET') return this.pairPage(route, url);
-    if (url.pathname === '/pair/approve' && req.method() === 'POST') {
-      this.tokens.add(BRIDGE_TOKEN);
-      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ token: BRIDGE_TOKEN }) });
+    if ((url.pathname === '/pair/approve' || url.pathname === '/pair/cancel') && req.method() === 'POST') {
+      const { challenge } = JSON.parse(req.postData() ?? '{}') as { challenge?: string };
+      const approve = url.pathname === '/pair/approve';
+      if (this.legacyPairing || !challenge) {
+        if (approve) this.tokens.add(BRIDGE_TOKEN);
+        return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(approve ? { token: BRIDGE_TOKEN } : { ok: true }) });
+      }
+      const pairing = this.pairings.get(challenge);
+      if (!pairing) return route.fulfill({ status: 410, contentType: 'application/json', body: '{"error":"expired"}' });
+      pairing.state = approve ? 'approved' : 'cancelled';
+      return route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"claim":true}' });
     }
 
     if (req.method() === 'OPTIONS') {
@@ -193,6 +219,20 @@ export class FakeBridge {
     const info = { name: 'Work tracker', label: 'WT', loginCommand: 'tracker login', loginHint: 'Sign in to the tracker' };
     const capabilities = { ai: this.ai, calendar: this.calendar };
     if (url.pathname === '/health') return this.json(route, 200, { ok: true, version: '1.1.0', ...info, state: this.state, paired: authorized, capabilities }, origin);
+    if (url.pathname === '/pair/claim' && req.method() === 'POST') {
+      if (this.legacyPairing) return this.json(route, 404, { error: 'not_found' }, origin);
+      const { verifier } = JSON.parse(req.postData() ?? '{}') as { verifier: string };
+      this.claims.push(verifier);
+      const challenge = await sha256(verifier);
+      const pairing = this.pairings.get(challenge);
+      if (!pairing) return this.json(route, 200, { status: 'expired' }, origin);
+      if (pairing.origin !== origin) return route.fulfill({ status: 403, contentType: 'application/json', body: '{"error":"forbidden_origin"}' });
+      if (pairing.state === 'waiting') return this.json(route, 200, { status: 'waiting' }, origin);
+      this.pairings.delete(challenge);
+      if (pairing.state === 'cancelled') return this.json(route, 200, { status: 'cancelled' }, origin);
+      this.tokens.add(BRIDGE_TOKEN);
+      return this.json(route, 200, { status: 'paired', token: BRIDGE_TOKEN, bridge: info }, origin);
+    }
     if (!authorized) return this.json(route, 401, { error: 'unpaired' }, origin);
     if (url.pathname === '/pair' && req.method() === 'DELETE') {
       this.tokens.delete(token!);
@@ -238,26 +278,47 @@ export class FakeBridge {
     return this.json(route, 200, { tldr: update }, origin);
   }
 
-  /** The Allow page. Like the real one, it posts the token only to the exact app origin it was opened for. */
+  /**
+   * The Allow page. Like the real one, it registers the app's challenge for that exact origin and only records consent;
+   * the app claims the token itself. A legacy bridge's page posts the token to the opener instead.
+   */
   private pairPage(route: Route, url: URL) {
     const origin = url.searchParams.get('origin') ?? '';
     const ok = origin === this.allowedOrigin;
+    const raw = url.searchParams.get('challenge');
+    const challenge = ok && !this.legacyPairing && raw && /^[A-Za-z0-9_-]{43}$/.test(raw) ? raw : null;
+    if (challenge && !this.pairings.has(challenge)) this.pairings.set(challenge, { origin, state: 'waiting' });
     const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Allow</title></head><body>
 <main><h1>Allow Project Board to use Work tracker?</h1>
-${ok ? '<button id="allow" type="button">Allow</button><button id="cancel" type="button">Cancel</button>' : '<p>Not allowed.</p>'}</main>
+${ok ? '<button id="allow" type="button">Allow</button><button id="cancel" type="button">Cancel</button>' : '<p>Not allowed.</p>'}
+<p id="status" role="status"></p></main>
 <script>
 const origin = ${JSON.stringify(origin)};
+const challenge = ${JSON.stringify(challenge)};
+const status = document.getElementById('status');
+const tell = (m) => { if (window.opener) window.opener.postMessage(m, origin); };
+const post = (path) => fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ challenge }) });
 document.getElementById('allow')?.addEventListener('click', async () => {
-  const { token } = await (await fetch('/pair/approve', { method: 'POST' })).json();
-  window.opener.postMessage({ type: 'project-board-bridge:paired', token,
-    bridge: { name: 'Work tracker', label: 'WT', loginCommand: 'tracker login', loginHint: 'Sign in to the tracker' } }, origin);
-  setTimeout(() => window.close(), 50);
+  const r = await post('/pair/approve');
+  if (r.status === 410) { status.textContent = 'This request expired.'; return; }
+  const answer = await r.json();
+  if (challenge) tell({ type: 'project-board-bridge:approved' });
+  else tell({ type: 'project-board-bridge:paired', token: answer.token,
+    bridge: { name: 'Work tracker', label: 'WT', loginCommand: 'tracker login', loginHint: 'Sign in to the tracker' } });
+  status.textContent = 'Connected. You can close this tab and return to Project Board.';
+  if (window.opener) setTimeout(() => window.close(), 50);
 });
-document.getElementById('cancel')?.addEventListener('click', () => {
-  window.opener.postMessage({ type: 'project-board-bridge:cancel' }, origin);
+document.getElementById('cancel')?.addEventListener('click', async () => {
+  if (challenge) await post('/pair/cancel');
+  tell({ type: 'project-board-bridge:cancel' });
   window.close();
 });
 </script></body></html>`;
     return route.fulfill({ status: 200, contentType: 'text/html', body: html });
   }
+}
+
+async function sha256(text: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return Buffer.from(digest).toString('base64url');
 }

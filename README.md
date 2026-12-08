@@ -139,7 +139,7 @@ Copy button.
 
 ### 3. Connect this browser
 
-In **Settings**, the tracker section (the bridge gives it its name) has **Connect**. It opens the bridge's Allow page. Click **Allow**. Do this once in each browser
+In **Settings**, the tracker section (the bridge gives it its name) has **Connect**. It opens the bridge's Allow page, as a popup or a new tab. Click **Allow**, and the app connects on its own; you can close that tab. If no page appeared, use **Open the Allow page** in Settings. Do this once in each browser
 on that Mac. Then hover a card and click **+ WT** to link it: search by name, or paste `#2062` or the item's link.
 
 - **Auto-post:** "Auto-post new statuses to linked … items" in the same Settings section posts each new status after

@@ -1,9 +1,9 @@
-import { AlertTriangle, CloudOff, Plug, RefreshCw, Unplug } from 'lucide-react';
+import { AlertTriangle, CloudOff, ExternalLink, Plug, RefreshCw, Unplug } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useNow } from '../../hooks/useNow';
 import { formatSynced } from '../../logic/tracker';
 import { useBoard } from '../../store/board';
-import { connectBridge, disconnectBridge, probeBridge, syncTracker, useTracker, type Connection } from '../../tracker/engine';
+import { cancelPairing, connectBridge, disconnectBridge, probeBridge, syncTracker, useTracker, type Connection } from '../../tracker/engine';
 import trackerStyles from '../tracker/Tracker.module.css';
 import styles from '../SettingsPanel.module.css';
 
@@ -46,6 +46,7 @@ export function TrackerSettings() {
     const r = await connectBridge();
     if (r === 'not_running') setNote('The bridge isn’t running on this Mac. Install it once with npm run bridge:install (see the README), then try again.');
     if (r === 'cancelled') setNote('Not connected.');
+    if (r === 'expired') setNote('Not connected: the Allow page timed out. Click Connect to try again.');
   };
 
   const setAutoPost = (autoPost: boolean) =>
@@ -71,7 +72,7 @@ export function TrackerSettings() {
           ) : (
             <span className={styles.syncDot} aria-hidden="true" />
           )}
-          Bridge: {connectionLabel(t.connection, name)}
+          Bridge: {t.pairingUrl ? 'Waiting for Allow…' : connectionLabel(t.connection, name)}
           {paired && t.lastSyncAt !== null && ` · ${formatSynced(t.lastSyncAt, now)}`}
         </p>
 
@@ -93,6 +94,16 @@ export function TrackerSettings() {
                 Disconnect
               </button>
             </>
+          ) : t.pairingUrl ? (
+            <>
+              <a className={styles.button} href={t.pairingUrl} target="_blank" rel="noopener noreferrer">
+                <ExternalLink size={14} strokeWidth={1.75} aria-hidden="true" />
+                Open the Allow page
+              </a>
+              <button type="button" className={styles.button} onClick={cancelPairing}>
+                Cancel
+              </button>
+            </>
           ) : (
             <button type="button" className={styles.button} onClick={() => void connect()}>
               <Plug size={14} strokeWidth={1.75} aria-hidden="true" />
@@ -100,6 +111,9 @@ export function TrackerSettings() {
             </button>
           )}
         </div>
+        {t.pairingUrl && (
+          <p className={styles.hint}>Click Allow on the bridge’s page, in a popup or a new tab. This connects on its own; then you can close that page.</p>
+        )}
         {note && (
           <p className={styles.hint} role="status">
             {note}
