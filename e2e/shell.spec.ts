@@ -23,7 +23,7 @@ test.describe('board shell (M0)', () => {
     await openBoard(page);
     const csp = await page.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute('content');
     expect(csp).toBe(
-      "default-src 'self'; connect-src 'self' https://api.github.com; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'",
+      "default-src 'self'; connect-src 'self' https://api.github.com http://127.0.0.1:47321; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'",
     );
   });
 

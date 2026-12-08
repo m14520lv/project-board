@@ -8,6 +8,8 @@ import type { Project, Settings } from '../../logic/schema';
 import { statusOverdue, type Warning } from '../../logic/stale';
 import { visibleHistory } from '../../logic/status';
 import { useBoard } from '../../store/board';
+import { autoPost } from '../../tracker/engine';
+import { ImportedPill, SendControl } from '../tracker/StatusExtras';
 import { dur, easeOut, springPop } from '../../styles/motion';
 import { Popover } from '../Popover';
 import { Tooltip } from '../Tooltip';
@@ -26,7 +28,7 @@ type Mode = 'view' | 'compose' | 'fix';
 /** §5.3 status row: history chevron, date, Overdue pill, the status itself, and the archive-and-write-new flow. */
 export const StatusRow = memo(
   StatusRowView,
-  (a, b) => a.settings === b.settings && a.now === b.now && sameFields(a.project, b.project, ['id', 'title', 'status']),
+  (a, b) => a.settings === b.settings && a.now === b.now && sameFields(a.project, b.project, ['id', 'title', 'status', 'tracker']),
 );
 
 function StatusRowView({ project, settings, now }: StatusRowProps) {
@@ -60,7 +62,10 @@ function StatusRowView({ project, settings, now }: StatusRowProps) {
   const write = (value: string, viaKey: boolean) => {
     const entryId = crypto.randomUUID();
     const step = useBoard.getState().commit((b, t) => addStatus(b, project.id, entryId, value, t));
-    if (step) setFlashId(entryId);
+    if (step) {
+      setFlashId(entryId);
+      autoPost(project.id, entryId);
+    }
     close(viaKey ? 'text' : null);
   };
 
@@ -93,6 +98,7 @@ function StatusRowView({ project, settings, now }: StatusRowProps) {
           {formatShortDate(current.createdAt, now)}
         </time>
       )}
+      {current?.source === 'tracker' && <ImportedPill project={project} settings={settings} />}
       {/* popLayout: a leaving pill stops taking space at once, so the new status lands in its final place. */}
       <AnimatePresence initial={false} mode="popLayout">
         {overdue && <OverduePill key="overdue" warning={overdue} exitDuration={fade(dur.pillOut)} />}
@@ -119,8 +125,14 @@ function StatusRowView({ project, settings, now }: StatusRowProps) {
                 animate="shown"
                 exit="out"
               >
-                <Tooltip content={truncated ? current.text : null}>
-                  <button ref={text} type="button" className={styles.text} onClick={() => setMode('fix')}>
+                {/* An imported update belongs to the tracker: it reads here, but a quick fix would only be overwritten. */}
+                <Tooltip content={truncated || current.source === 'tracker' ? current.text : null}>
+                  <button
+                    ref={text}
+                    type="button"
+                    className={current.source === 'tracker' ? `${styles.text} ${styles.readonly}` : styles.text}
+                    onClick={() => (current.source === 'tracker' ? setHistoryOpen(true) : setMode('fix'))}
+                  >
                     <span ref={measureText} className={styles.textInner}>
                       {current.text}
                     </span>
@@ -167,6 +179,8 @@ function StatusRowView({ project, settings, now }: StatusRowProps) {
         )}
       </div>
 
+      {current && mode === 'view' && <SendControl project={project} entry={current} settings={settings} className={styles.sendReveal} />}
+
       {current && (
         <Tooltip content="Archive and write a new status">
           <button
@@ -188,10 +202,17 @@ function StatusRowView({ project, settings, now }: StatusRowProps) {
           <ol className={styles.entries}>
             {history.map((e) => (
               <li key={e.id} className={styles.entry}>
-                <time className={`${styles.entryDate} tabular`} dateTime={e.createdAt}>
-                  {formatShortDate(e.createdAt, now)}
-                </time>
-                <p className={styles.entryText}>{e.text}</p>
+                <div className={styles.entryHead}>
+                  <time className={`${styles.entryDate} tabular`} dateTime={e.createdAt}>
+                    {formatShortDate(e.createdAt, now)}
+                  </time>
+                  {e.source === 'tracker' && <ImportedPill project={project} settings={settings} />}
+                  <span className={styles.spacer} />
+                  <SendControl project={project} entry={e} settings={settings} inline className={styles.sendReveal} />
+                </div>
+                <p className={styles.entryText} data-source={e.source}>
+                  {e.text}
+                </p>
               </li>
             ))}
           </ol>

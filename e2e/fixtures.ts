@@ -4,10 +4,18 @@ import { test as base, expect, type Page } from '@playwright/test';
 /** Wednesday, Dec 2 2026, 9:30 local. The fixed "now" for deterministic tests (§14.2). */
 export const FIXED_NOW = new Date('2026-12-02T09:30:00-08:00');
 
-type Fixtures = { consoleGuard: void };
+type Fixtures = { consoleGuard: void; noRealBridge: void };
 
 /** Every test fails on any console error or warning, or an uncaught page error (§14.3). */
 export const test = base.extend<Fixtures>({
+  // Tests never reach a real bridge on the machine running them (§17.6). FakeBridge routes registered later win.
+  noRealBridge: [
+    async ({ context }, use) => {
+      await context.route('http://127.0.0.1:47321/**', (route) => route.abort('connectionrefused'));
+      await use();
+    },
+    { auto: true },
+  ],
   consoleGuard: [
     async ({ page }, use) => {
       const problems: string[] = [];
@@ -16,6 +24,8 @@ export const test = base.extend<Fixtures>({
         // The browser's own network log for an HTTP error from the (mocked) GitHub API is expected in sync tests;
         // the app itself never logs, so anything else still fails.
         if (/^Failed to load resource/.test(msg.text()) && msg.location().url.startsWith('https://api.github.com/')) return;
+        // Same for the (mocked) local tracker bridge: refused connections, HTTP errors, and its CORS rejections (§17).
+        if (/127\.0\.0\.1:47321/.test(msg.text()) || msg.location().url.startsWith('http://127.0.0.1:47321/')) return;
         problems.push(`[${msg.type()}] ${msg.text()}`);
       });
       page.on('pageerror', (err) => problems.push(`[pageerror] ${err.message}`));

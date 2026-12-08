@@ -1,6 +1,6 @@
 import { addDays, startOfDay, subMinutes } from 'date-fns';
 import { toISODate } from '../logic/format';
-import { defaultSettings, type BoardData, type Item, type PastelKey, type Project, type StatusEntry } from '../logic/schema';
+import { CURRENT_SCHEMA_VERSION, defaultSettings, type BoardData, type Item, type PastelKey, type Project, type StatusEntry } from '../logic/schema';
 import { nextWorkday, workdayNAgo } from '../logic/workdays';
 
 /**
@@ -9,7 +9,8 @@ import { nextWorkday, workdayNAgo } from '../logic/workdays';
  * M4–M5 add an ADDRESS item with a number, an overdue due date, a due-today item, and numbered plus unnumbered Today items.
  */
 export function demoBoard(now: Date): BoardData {
-  const settings = defaultSettings(now.toISOString());
+  // §17: the demo shows one linked card with cached data only; it never talks to a bridge. All of it is made up.
+  const settings = { ...defaultSettings(now.toISOString()), tracker: { name: 'Work tracker', label: 'WT', autoPost: false } };
   const today = toISODate(now);
   const tomorrow = nextWorkday(now, settings);
 
@@ -76,6 +77,8 @@ export function demoBoard(now: Date): BoardData {
     lastTouchedAt,
     status: { current, history },
     items,
+    tracker: null,
+    trackerUpdatedAt: daysAgo(30),
     createdAt: daysAgo(30),
     updatedAt: lastTouchedAt,
     ...over,
@@ -184,7 +187,31 @@ export function demoBoard(now: Date): BoardData {
         done('Ship the 2.3.1 hotfix', daysAgo(1)),
         done('Update the crash reporter SDK', daysAgo(4)),
       ],
-      status('demo-s6', 'Beta is out to 200 testers. One crash left before we submit.', workdaysAgo(1)),
+      { ...status('demo-s6', 'Beta is out to 200 testers. One crash left before we submit.', workdaysAgo(1)), sentAt: workdaysAgo(1), sentExternalId: 'demo-u2' },
+      [
+        {
+          ...status('trk-demo-u1', 'This week:\n- Crash triage with QA\n- Beta build signed\n\nNext week:\n- Submit 2.4', workdaysAgo(4), workdaysAgo(1)),
+          source: 'tracker',
+          externalId: 'demo-u1',
+          externalVersion: 1,
+        },
+      ],
+      {
+        tracker: {
+          id: 2062,
+          orgId: 1,
+          url: 'https://tracker.example.com/items/2062',
+          cached: {
+            name: 'Mobile app 2.4 release',
+            status: 'at_risk',
+            statusLabel: 'At Risk',
+            dri: 'Alex Rivera',
+            shipDate: toISODate(addDays(now, 4)),
+            latestUpdate: { id: 'demo-u2', text: 'Beta is out to 200 testers. One crash left before we submit.', createdAt: workdaysAgo(1) },
+            fetchedAt: minutesAgo(30),
+          },
+        },
+      },
     ),
     project(
       'demo-reading',
@@ -200,5 +227,5 @@ export function demoBoard(now: Date): BoardData {
     ),
   ];
 
-  return { schemaVersion: 1, projects, settings };
+  return { schemaVersion: CURRENT_SCHEMA_VERSION, projects, settings };
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { makeBoard, makeItem, makeProject, makeStatus, T0 } from '../test/factories';
-import { CURRENT_SCHEMA_VERSION, defaultSettings, emptyBoard, migrate, parseBoard } from './schema';
+import { CURRENT_SCHEMA_VERSION, defaultSettings, emptyBoard, migrate, migrateV1, parseBoard } from './schema';
 
 describe('parseBoard', () => {
   it('treats nullish and {} as not initialized (D-41)', () => {
@@ -30,6 +30,7 @@ describe('parseBoard', () => {
       staleDays: { warn: 1, alert: 2 },
       statusDays: { warn: 5, alert: 10 },
       archiveDoneAfterDays: 7,
+      tracker: { name: 'Tracker', label: 'Tracker', autoPost: false },
       updatedAt: T0,
     });
     expect(emptyBoard(T0)).toMatchObject({ schemaVersion: CURRENT_SCHEMA_VERSION, projects: [] });
@@ -85,5 +86,57 @@ describe('migrate', () => {
 
   it('surfaces a missing migration step from parseBoard', () => {
     expect(parseBoard({ schemaVersion: 1 }, 2, {})).toEqual({ kind: 'error', message: 'No migration from schema v1.' });
+  });
+});
+
+describe('v1 → v2 (D-108)', () => {
+  const v1Project = () => {
+    const { tracker: _t, trackerUpdatedAt: _u, ...rest } = makeProject({ createdAt: '2026-11-01T00:00:00.000Z' });
+    return rest;
+  };
+
+  it('adds an empty link on a clock that starts at creation, and v1 status entries stay local', () => {
+    const v1 = { schemaVersion: 1, projects: [{ ...v1Project(), status: { current: makeStatus(), history: [] } }], settings: { updatedAt: T0 } };
+    const r = parseBoard(JSON.parse(JSON.stringify(v1)));
+    expect(r.kind).toBe('ok');
+    if (r.kind !== 'ok') return;
+    expect(r.data.schemaVersion).toBe(2);
+    expect(r.data.projects[0]).toMatchObject({ tracker: null, trackerUpdatedAt: '2026-11-01T00:00:00.000Z' });
+    expect(r.data.projects[0]!.status.current!.source).toBeUndefined();
+    expect(r.data.settings.tracker).toEqual({ name: 'Tracker', label: 'Tracker', autoPost: false });
+  });
+
+  it('keeps fields that are already there and tolerates odd shapes', () => {
+    expect(migrateV1({ projects: [{ tracker: 'x', trackerUpdatedAt: 'y' }, 3] })).toEqual({ projects: [{ tracker: 'x', trackerUpdatedAt: 'y' }, 3] });
+    expect(migrateV1({ projects: 'nope' })).toEqual({ projects: 'nope' });
+  });
+});
+
+describe('tracker link', () => {
+  const link = {
+    id: 2062,
+    orgId: 4242,
+    url: 'https://tracker.example.com/items/2062',
+    cached: { name: 'n', status: 'on_track', statusLabel: 'On Track', dri: null, shipDate: null, latestUpdate: null, fetchedAt: T0 },
+  };
+
+  it('round-trips a linked project with imported and sent entries', () => {
+    const board = makeBoard([
+      makeProject({
+        tracker: link as never,
+        status: {
+          current: makeStatus({ id: 'trk-u1', source: 'tracker', externalId: 'u1', externalVersion: 2 }),
+          history: [makeStatus({ id: 's0', archivedAt: T0, sentAt: T0, sentExternalId: 'u0' })],
+        },
+      }),
+    ]);
+    expect(parseBoard(JSON.parse(JSON.stringify(board)))).toEqual({ kind: 'ok', data: board });
+  });
+
+  it('accepts only https links, so nothing else is ever rendered as an href', () => {
+    for (const url of ['javascript:alert(1)', 'http://tracker.example.com/1', 'data:text/html,x', 'not a url']) {
+      const board = makeBoard([makeProject({ tracker: { ...link, url } as never })]);
+      expect(parseBoard(JSON.parse(JSON.stringify(board))).kind, url).toBe('error');
+    }
   });
 });

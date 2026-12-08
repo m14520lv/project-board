@@ -64,9 +64,17 @@
   gap: var(--space-2);
 }
 
-.title,
+/* The title sizes to its text so the tracker pill can sit right after it (§17.1); the meta stays right. */
+.title {
+  flex: 0 1 auto;
+}
+
 .titleInput {
   flex: 1;
+}
+
+.title,
+.titleInput {
   min-width: 0;
   font: var(--font-title);
   letter-spacing: var(--tracking-title);
@@ -119,6 +127,7 @@
 .meta {
   display: flex;
   flex: none;
+  margin-left: auto;
   align-items: baseline;
   gap: 6px;
 }

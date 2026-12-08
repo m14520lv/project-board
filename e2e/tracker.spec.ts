@@ -1,0 +1,437 @@
+import type { Page } from '@playwright/test';
+import type { Project, StatusEntry } from '../src/logic/schema';
+import { boardOf, importBoard, item, openSettings, project } from './boards';
+import { BRIDGE_TOKEN, FakeBridge, ITEMS, TOKEN_KEY } from './bridge';
+import { expect, expectNoSeriousA11yViolations, openBoard, test } from './fixtures';
+
+/** §17 linked tracker items, against a fake bridge. Nothing here can reach a real bridge or tracker. */
+
+const TRACKER = { name: 'Work tracker', label: 'WT', autoPost: false };
+
+const status = (id: string, text: string, createdAt: string, over: Partial<StatusEntry> = {}): StatusEntry => ({
+  id,
+  text,
+  createdAt,
+  updatedAt: createdAt,
+  ...over,
+});
+
+const link = (id = 2062, over: Partial<NonNullable<Project['tracker']>['cached']> = {}): NonNullable<Project['tracker']> => ({
+  id,
+  orgId: 7,
+  url: `https://tracker.example.com/items/${id}`,
+  cached: {
+    name: 'Old cached name',
+    status: 'unknown',
+    statusLabel: '',
+    dri: null,
+    shipDate: null,
+    latestUpdate: null,
+    fetchedAt: '2026-11-20T12:00:00.000Z',
+    ...over,
+  },
+});
+
+/** Unlinked, with a stale local status (Overdue) that an imported update will replace. */
+const checkout = (over: Partial<Project> = {}) =>
+  project('p1', 'Checkout', [item('i1', 'Write the brief')], {
+    status: { current: status('s-old', 'Old local status', '2026-11-20T18:00:00.000Z'), history: [] },
+    ...over,
+  });
+
+/** Linked, with my own status from this morning: newer than every update on the item. */
+const linkedCheckout = (over: Partial<Project> = {}) =>
+  checkout({ tracker: link(), status: { current: status('s-mine', 'Payment form is done', '2026-12-02T16:00:00.000Z'), history: [] }, ...over });
+
+async function setup(page: Page, projects: Project[], opts: Parameters<typeof FakeBridge.install>[1] = { paired: true }, settings = {}) {
+  const bridge = await FakeBridge.install(page, opts);
+  await openBoard(page, '');
+  await importBoard(page, boardOf(projects, { tracker: TRACKER, ...settings }));
+  return bridge;
+}
+
+const card = (page: Page, name = 'Checkout') => page.getByRole('article', { name });
+
+async function syncNow(page: Page) {
+  await openSettings(page);
+  const dialog = page.getByRole('dialog', { name: 'Settings' });
+  await dialog.getByRole('button', { name: 'Sync now' }).click();
+  await expect(dialog.getByText(/Bridge: Connected · Synced just now/)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+}
+
+async function openLink(page: Page, name = 'Checkout') {
+  await card(page, name).hover();
+  await card(page, name).getByRole('button', { name: `Link ${name} to a WT item` }).click();
+  const dialog = page.getByRole('dialog', { name: `Link ${name} to a Work tracker item` });
+  await expect(dialog).toHaveCSS('opacity', '1');
+  return dialog;
+}
+
+async function openPreview(page: Page, id = 2062) {
+  await card(page).getByRole('button', { name: new RegExp(`^WT ${id}: .*Show Work tracker details$`) }).click();
+  const dialog = page.getByRole('dialog', { name: `Work tracker #${id} details` });
+  await expect(dialog).toHaveCSS('opacity', '1');
+  return dialog;
+}
+
+const toast = (page: Page, text: string | RegExp) => page.getByRole('status').locator('> *', { hasText: text });
+
+test.describe('linking', () => {
+  test('by name: results show #id, name, status, and DRI; picking links, imports, and resets the overdue clock', async ({ page }) => {
+    await setup(page, [checkout()]);
+    const c = card(page);
+    await expect(c.getByText('Overdue')).toBeVisible();
+    const edited = await c.locator('time').first().textContent();
+
+    const dialog = await openLink(page);
+    await dialog.getByRole('combobox', { name: 'Search Work tracker' }).fill('checkout');
+    const options = dialog.getByRole('option');
+    await expect(options).toHaveCount(2);
+    await expect(options.first()).toContainText('#2062');
+    await expect(options.first()).toContainText('Checkout redesign');
+    await expect(options.first()).toContainText('On Track');
+    await expect(options.first()).toContainText('Jordan Example');
+    await expect(options.nth(1)).toContainText('At Risk');
+    await expectNoSeriousA11yViolations(page);
+    await options.first().click();
+
+    await expect(dialog).toBeHidden();
+    await expect(c.getByRole('button', { name: 'WT 2062: On Track. Show Work tracker details' })).toBeVisible();
+    await expect(c.getByRole('button', { name: 'WT 2062: On Track. Show Work tracker details' })).toHaveText('WT 2062');
+    // The newest imported update is now the status, and the overdue clock restarts from it.
+    await expect(c.getByText('Imported', { exact: true })).toHaveAccessibleDescription('Imported from Work tracker #2062');
+    await expect(c.getByRole('button', { name: /^This week:/ })).toBeVisible();
+    await expect(c.getByText('Overdue')).toHaveCount(0);
+    // Linking and importing are not edits.
+    await expect(c.locator('time').first()).toHaveText(edited!);
+  });
+
+  test('by number: Enter before results arrive links the match', async ({ page }) => {
+    await setup(page, [checkout()]);
+    const dialog = await openLink(page);
+    const input = dialog.getByRole('combobox');
+    await input.fill('#2063');
+    await input.press('Enter');
+    await expect(dialog).toBeHidden();
+    await expect(card(page).getByRole('button', { name: 'WT 2063: At Risk. Show Work tracker details' })).toBeVisible();
+  });
+
+  test('by pasted link', async ({ page }) => {
+    await setup(page, [checkout()]);
+    const dialog = await openLink(page);
+    const input = dialog.getByRole('combobox');
+    await input.fill('https://tracker.example.com/work-tracker?org=7&view=tracker&highlight=2062');
+    await expect(dialog.getByRole('option')).toHaveCount(1);
+    await input.press('ArrowDown');
+    await input.press('Enter');
+    await expect(card(page).getByRole('button', { name: /^WT 2062: / })).toBeVisible();
+  });
+
+  test('Esc cancels, and nothing matching says so', async ({ page }) => {
+    const bridge = await setup(page, [checkout()]);
+    const dialog = await openLink(page);
+    await dialog.getByRole('combobox').fill('no such thing');
+    await expect(dialog.getByText('No matches.')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(card(page).getByRole('button', { name: /^WT \d+: / })).toHaveCount(0);
+    expect(bridge.log.filter((l) => l.path.startsWith('/items/2')).length).toBe(0);
+  });
+
+  test('the + pill shows only on hover or focus while unlinked', async ({ page }) => {
+    await setup(page, [checkout()]);
+    const add = card(page).getByRole('button', { name: 'Link Checkout to a WT item' });
+    await page.mouse.move(5, 5);
+    await expect(add).toHaveCSS('opacity', '0');
+    await card(page).hover();
+    await expect(add).toHaveCSS('opacity', '1');
+    await expect(add).toHaveText('WT');
+  });
+});
+
+test.describe('preview', () => {
+  test('shows cached data, refreshes, clamps the latest update, and flags the ship date', async ({ page }) => {
+    await setup(page, [linkedCheckout()]);
+    let dialog = await openPreview(page);
+    await expect(dialog.getByText('Old cached name')).toBeVisible();
+    await dialog.getByRole('button', { name: 'Refresh' }).click();
+    await expect(dialog.getByText('Checkout redesign')).toBeVisible();
+    await expect(dialog.getByText('On Track')).toBeVisible();
+    await expect(dialog.getByText('Jordan Example')).toBeVisible();
+    // Dec 7 is 3 workdays out: amber, with a word.
+    await expect(dialog.getByText('· soon')).toBeVisible();
+    await expect(dialog.getByText('Synced just now')).toBeVisible();
+    await expect(dialog.getByRole('link', { name: 'Open in Work tracker' })).toHaveAttribute('href', ITEMS[0]!.url);
+    await expect(dialog.getByRole('link', { name: 'Open in Work tracker' })).toHaveAttribute('target', '_blank');
+    const text = dialog.locator('p', { hasText: 'This week:' });
+    const clamped = await text.evaluate((el) => el.scrollHeight > el.clientHeight);
+    expect(clamped).toBe(true);
+    await dialog.getByRole('button', { name: 'Show more' }).click();
+    await expect(dialog.getByRole('button', { name: 'Show less' })).toBeVisible();
+    await expectNoSeriousA11yViolations(page);
+    await page.keyboard.press('Escape');
+
+    dialog = await openPreview(page);
+    await dialog.getByRole('button', { name: 'Change link' }).click();
+    const change = page.getByRole('dialog', { name: 'Link Checkout to a Work tracker item' });
+    await expect(change.getByText('Linked to WT #2062. Pick another to change it.')).toBeVisible();
+    const input = change.getByRole('combobox');
+    await input.fill('#2063');
+    await input.press('Enter');
+    dialog = await openPreview(page, 2063);
+    await expect(dialog.getByText('· past')).toBeVisible();
+    await expect(dialog.getByText('No updates yet.')).toBeVisible();
+  });
+
+  test('unlink, with undo', async ({ page }) => {
+    await setup(page, [linkedCheckout()]);
+    const dialog = await openPreview(page);
+    await dialog.getByRole('button', { name: 'Unlink' }).click();
+    await expect(card(page).getByRole('button', { name: /^WT 2062: / })).toHaveCount(0);
+    await toast(page, 'Unlinked WT #2062').getByRole('button', { name: 'Undo' }).click();
+    await expect(card(page).getByRole('button', { name: /^WT 2062: / })).toBeVisible();
+  });
+});
+
+test.describe('import', () => {
+  test('de-duplicates across syncs, follows edits, and keeps my newer status current', async ({ page }) => {
+    const bridge = await setup(page, [linkedCheckout()]);
+    await syncNow(page);
+    await syncNow(page);
+    const c = card(page);
+    await expect(c.getByRole('button', { name: 'Payment form is done' })).toBeVisible();
+    await c.getByRole('button', { name: 'Status history for Checkout' }).click();
+    const history = page.getByRole('dialog', { name: 'Status history for Checkout' });
+    await expect(history.getByRole('listitem')).toHaveCount(3);
+    await expect(history.getByText('Imported', { exact: true })).toHaveCount(3);
+    await page.keyboard.press('Escape');
+
+    bridge.updates[2062]![1] = { ...bridge.updates[2062]![1]!, text: 'Design review done, edited', version: 2, updatedAt: '2026-11-25T18:00:00.000Z' };
+    await syncNow(page);
+    await c.getByRole('button', { name: 'Status history for Checkout' }).click();
+    await expect(history).toHaveCSS('opacity', '1');
+    await expect(history.getByRole('listitem')).toHaveCount(3);
+    await expect(history.getByText('Design review done, edited')).toBeVisible();
+    await page.waitForFunction(() => document.getAnimations().length === 0);
+    await expectNoSeriousA11yViolations(page);
+  });
+
+  test('the Imported pill explains itself', async ({ page }) => {
+    await setup(page, [checkout({ tracker: link() })]);
+    await syncNow(page);
+    const pill = card(page).getByText('Imported', { exact: true });
+    await pill.hover();
+    await expect(page.locator('[class*="bubble"]', { hasText: 'Imported' })).toHaveText('Imported from Work tracker #2062');
+  });
+});
+
+test.describe('sending', () => {
+  test('confirm, spinner, Sent; posted once; never re-imported as a duplicate', async ({ page }) => {
+    const bridge = await setup(page, [linkedCheckout()]);
+    const c = card(page);
+    await c.getByRole('button', { name: 'Payment form is done' }).hover();
+    await c.getByRole('button', { name: 'Post this status to WT #2062' }).click();
+    const confirm = page.getByRole('dialog', { name: 'Post to WT #2062?' });
+    await expect(confirm.getByText('Payment form is done')).toBeVisible();
+    await expectNoSeriousA11yViolations(page);
+    await confirm.getByRole('button', { name: 'Post' }).click();
+    await expect(c.getByText('Sent', { exact: true }).locator('..')).toHaveAccessibleDescription(/^Posted to WT #2062 · /);
+    await expect(c.getByRole('button', { name: 'Post this status to WT #2062' })).toHaveCount(0);
+    expect(bridge.posts).toHaveLength(1);
+    expect(bridge.posts[0]).toMatchObject({ id: 2062, text: 'Payment form is done' });
+    expect(bridge.posts[0]!.key).toMatch(/^pb-[A-Za-z0-9_-]+-[0-9a-f]{8}$/);
+
+    await syncNow(page);
+    await expect(c.getByRole('button', { name: 'Payment form is done' })).toBeVisible();
+    await c.getByRole('button', { name: 'Status history for Checkout' }).click();
+    const history = page.getByRole('dialog', { name: 'Status history for Checkout' });
+    await expect(history.getByRole('listitem')).toHaveCount(3);
+    await expect(history.getByText('Payment form is done')).toHaveCount(0);
+  });
+
+  test('older own entries can be posted from history', async ({ page }) => {
+    const bridge = await setup(page, [
+      linkedCheckout({
+        status: {
+          current: status('s-mine', 'Payment form is done', '2026-12-02T16:00:00.000Z'),
+          history: [status('s-older', 'Started the payment form', '2026-11-30T16:00:00.000Z', { archivedAt: '2026-12-02T16:00:00.000Z' })],
+        },
+      }),
+    ]);
+    await card(page).getByRole('button', { name: 'Status history for Checkout' }).click();
+    const history = page.getByRole('dialog', { name: 'Status history for Checkout' });
+    await history.getByRole('listitem').first().hover();
+    await history.getByRole('button', { name: 'Post this status to WT #2062' }).click();
+    await history.getByRole('button', { name: 'Post', exact: true }).click();
+    await expect(history.getByText('Sent', { exact: true }).locator('..')).toHaveAccessibleDescription(/^Posted to WT #2062 · /);
+    expect(bridge.posts.map((p) => p.text)).toEqual(['Started the payment form']);
+  });
+
+  test('auto-post: 10 s with Undo, then posts', async ({ page }) => {
+    const bridge = await setup(page, [linkedCheckout()], { paired: true }, { tracker: { ...TRACKER, autoPost: true } });
+    const c = card(page);
+    const write = async (text: string) => {
+      await c.getByRole('button', { name: 'Payment form is done' }).hover();
+      await c.getByRole('button', { name: 'Archive status for Checkout' }).click();
+      await c.getByRole('textbox', { name: 'New status for Checkout' }).fill(text);
+      await c.getByRole('textbox', { name: 'New status for Checkout' }).press('Enter');
+    };
+
+    await write('Undo me');
+    await toast(page, 'Posting to WT #2062…').getByRole('button', { name: 'Undo' }).click();
+    await expect(toast(page, 'Not posted to WT #2062')).toBeVisible();
+    await page.clock.runFor(11_000);
+    expect(bridge.posts).toHaveLength(0);
+    await expect(c.getByRole('button', { name: 'Undo me' })).toBeVisible();
+  });
+
+  test('auto-post without undo posts once after 10 s', async ({ page }) => {
+    const bridge = await setup(page, [checkout({ tracker: link() })], { paired: true }, { tracker: { ...TRACKER, autoPost: true } });
+    const c = card(page);
+    await c.getByRole('button', { name: 'Old local status' }).hover();
+    await c.getByRole('button', { name: 'Archive status for Checkout' }).click();
+    await c.getByRole('textbox', { name: 'New status for Checkout' }).fill('Posted by itself');
+    await c.getByRole('textbox', { name: 'New status for Checkout' }).press('Enter');
+    await expect(toast(page, 'Posting to WT #2062…')).toBeVisible();
+    expect(bridge.posts).toHaveLength(0);
+    await page.clock.runFor(10_500);
+    await expect.poll(() => bridge.posts.length).toBe(1);
+    await expect(c.getByText('Sent', { exact: true })).toBeAttached();
+    await page.clock.runFor(11_000);
+    expect(bridge.posts).toHaveLength(1);
+  });
+
+  test('auto-post stays off by default', async ({ page }) => {
+    const bridge = await setup(page, [linkedCheckout()]);
+    await openSettings(page);
+    await expect(page.getByRole('checkbox', { name: /Auto-post new statuses to linked Work tracker items/ })).not.toBeChecked();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog', { name: 'Settings' })).toBeHidden();
+    const c = card(page);
+    await c.getByRole('button', { name: 'Payment form is done' }).hover();
+    await c.getByRole('button', { name: 'Archive status for Checkout' }).click();
+    await c.getByRole('textbox', { name: 'New status for Checkout' }).fill('Not auto');
+    await c.getByRole('textbox', { name: 'New status for Checkout' }).press('Enter');
+    await expect(toast(page, 'Posting to')).toHaveCount(0);
+    await page.clock.runFor(11_000);
+    expect(bridge.posts).toHaveLength(0);
+  });
+});
+
+test.describe('bridge states', () => {
+  test('needs sign-in: a banner with the command to copy, and the header dot says why', async ({ page, browserName }) => {
+    if (browserName === 'chromium') await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+    await setup(page, [linkedCheckout()], { paired: true, state: 'needs_login' });
+    const banner = page.getByRole('status').filter({ hasText: 'Sign in to the tracker: run tracker login' });
+    await expect(banner).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Sync status: .*Work tracker: sign-in needed/ })).toBeVisible();
+    if (browserName === 'chromium') {
+      await banner.getByRole('button', { name: 'Copy' }).click();
+      await expect(banner.getByRole('button', { name: 'Copied' })).toBeVisible();
+      expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('tracker login');
+    }
+    await openSettings(page);
+    await expect(page.getByText('Bridge: Needs Work tracker sign-in')).toBeVisible();
+    await expectNoSeriousA11yViolations(page);
+  });
+
+  test('bridge offline: cached data, quiet notes, nothing breaks', async ({ page }) => {
+    await setup(page, [linkedCheckout({ tracker: link(2062, { name: 'Cached name', status: 'at_risk', statusLabel: 'At Risk' }) })], { paired: true, offline: true });
+    await expect(card(page).getByRole('button', { name: 'WT 2062: At Risk. Show Work tracker details' })).toBeVisible();
+    await openSettings(page);
+    await page.getByRole('button', { name: 'Sync now' }).click();
+    await expect(page.getByText('Bridge: Not running on this Mac')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('button', { name: /^Sync status: .*Work tracker: bridge not running/ })).toBeVisible();
+    const dialog = await openPreview(page);
+    await expect(dialog.getByText('Cached name')).toBeVisible();
+    await expect(dialog.getByText(/Bridge not reachable/)).toBeVisible();
+  });
+
+  test('another device without a bridge: cached data only, no + pill, no requests', async ({ page }) => {
+    const bridge = await setup(page, [linkedCheckout(), project('p2', 'Hiring', [])], { paired: false });
+    await card(page, 'Hiring').hover();
+    await expect(card(page, 'Hiring').getByRole('button', { name: /Link Hiring/ })).toHaveCount(0);
+    const dialog = await openPreview(page);
+    await expect(dialog.getByText(/Live updates need the bridge on your Mac/)).toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'Refresh' })).toHaveCount(0);
+    await expect(dialog.getByRole('button', { name: 'Change link' })).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await card(page).getByRole('button', { name: 'Payment form is done' }).hover();
+    await expect(card(page).getByRole('button', { name: /Post this status/ })).toHaveCount(0);
+    expect(bridge.itemRequests()).toEqual([]);
+  });
+
+  test('a bridge that does not allow this origin answers nothing', async ({ page }) => {
+    const bridge = await setup(page, [linkedCheckout()], { paired: true, allowedOrigin: 'https://someone-else.example' });
+    await openSettings(page);
+    await page.getByRole('button', { name: 'Sync now' }).click();
+    await expect(page.getByText(/^Bridge: Not responding/)).toBeVisible();
+    expect(bridge.log.length).toBeGreaterThan(0);
+    expect(bridge.log.every((l) => l.origin === 'http://localhost:4173')).toBe(true);
+    await page.keyboard.press('Escape');
+    const dialog = await openPreview(page);
+    await expect(dialog.getByText('Old cached name')).toBeVisible();
+  });
+});
+
+test.describe('pairing', () => {
+  test('Connect opens the Allow page; Allow pairs this browser; Disconnect revokes it', async ({ page, context }) => {
+    const bridge = await setup(page, [checkout()], { paired: false });
+    await openSettings(page);
+    const settings = page.getByRole('dialog', { name: 'Settings' });
+    await expect(settings.getByRole('heading', { name: 'Work tracker' })).toBeVisible();
+    const popupPromise = context.waitForEvent('page');
+    await settings.getByRole('button', { name: 'Connect Work tracker' }).click();
+    const popup = await popupPromise;
+    await expect(popup.getByRole('heading', { name: 'Allow Project Board to use Work tracker?' })).toBeVisible();
+    await popup.getByRole('button', { name: 'Allow' }).click();
+    await expect(settings.getByText(/Bridge: Connected/)).toBeVisible();
+    expect(await page.evaluate((k) => localStorage.getItem(k), TOKEN_KEY)).toBe(BRIDGE_TOKEN);
+    await expect(settings.getByText(BRIDGE_TOKEN)).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await card(page).hover();
+    await expect(card(page).getByRole('button', { name: 'Link Checkout to a WT item' })).toBeVisible();
+
+    await openSettings(page);
+    await settings.getByRole('button', { name: 'Disconnect' }).click();
+    await expect(settings.getByRole('button', { name: 'Connect Work tracker' })).toBeVisible();
+    expect(bridge.log.some((l) => l.method === 'DELETE' && l.path === '/pair' && l.authorized)).toBe(true);
+    expect(bridge.tokens.size).toBe(0);
+    expect(await page.evaluate((k) => localStorage.getItem(k), TOKEN_KEY)).toBeNull();
+    await page.keyboard.press('Escape');
+    await card(page).hover();
+    await expect(card(page).getByRole('button', { name: /Link Checkout/ })).toHaveCount(0);
+  });
+
+  test('Cancel on the Allow page leaves this browser unpaired', async ({ page, context }) => {
+    await setup(page, [checkout()], { paired: false });
+    await openSettings(page);
+    const popupPromise = context.waitForEvent('page');
+    await page.getByRole('button', { name: 'Connect Work tracker' }).click();
+    const popup = await popupPromise;
+    await popup.getByRole('button', { name: 'Cancel' }).click();
+    await expect(page.getByText('Not connected.')).toBeVisible();
+    expect(await page.evaluate((k) => localStorage.getItem(k), TOKEN_KEY)).toBeNull();
+  });
+
+  test('revoked on the bridge: the next sync notices and offers Connect again', async ({ page }) => {
+    const bridge = await setup(page, [linkedCheckout()]);
+    await syncNow(page);
+    bridge.tokens.clear();
+    await openSettings(page);
+    await page.getByRole('button', { name: 'Sync now' }).click();
+    await expect(page.getByRole('button', { name: 'Connect Work tracker' })).toBeVisible();
+    expect(await page.evaluate((k) => localStorage.getItem(k), TOKEN_KEY)).toBeNull();
+  });
+
+  test('without a running bridge, Connect explains how to start it', async ({ page }) => {
+    await setup(page, [checkout()], { paired: false, offline: true });
+    await openSettings(page);
+    await page.getByRole('button', { name: 'Connect Work tracker' }).click();
+    await expect(page.getByText(/The bridge isn’t running on this Mac/)).toBeVisible();
+  });
+});

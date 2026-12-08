@@ -553,6 +553,7 @@ Record what was fixed in `docs/ui-review-log.md`.
 | M7 | Card drag reorder, collapse, project archive drawer, ⌘K |
 | M8 | Responsive / mobile, full dark-mode pass, reduced motion |
 | M9 | Full test suite green, two screenshot-review passes, performance pass, README with setup steps §2.1 |
+| M10 | Linked tracker items (§17): pill, search, preview, imported and sent statuses, auto-post, bridge client, Settings |
 
 ---
 
@@ -564,6 +565,62 @@ Record what was fixed in `docs/ui-review-log.md`.
 - On Fridays, "tomorrow" means the next workday and the pill reads **DO MON**.
 - Bullets and text rows can't have plans or dates. Applying one converts the row to a checkbox.
 - An unfinished item from a previous day becomes **ADDRESS**: a solid red pill, a row bar, and a place at the top of the rail.
+
+---
+
+## 17. Linked tracker items
+
+A project can link to one item in an external work tracker. The card previews it, its updates flow into the status history, and my own statuses can be posted back. The app is generic: it never names a tracker. A small **bridge** on my Mac does the talking. It runs the tracker's own CLI, holds the tracker sign-in inside that CLI, and tells the app its name, short label, and sign-in command when it pairs (D-108). The bridge lives in its own private repo. This public repo has only the client and a fake bridge for tests.
+
+### 17.1 Link pill and search
+- An unlinked card shows a **+ {label}** pill after the title (11 px, `--text-3`, hairline outline). It appears on card hover or focus, and always on touch. It only appears on a device with a paired bridge.
+- Clicking it opens a search popover. Typing searches by name with a 250 ms debounce. Pasting `#2062`, `2062`, or an item link works too, because the bridge resolves all three (D-111). Each result shows `#id`, name, a status dot with its word, and the DRI.
+- Arrows move, and Enter or a click links. Enter before results arrive links the first match when it lands. Esc cancels. The popover says "Searching…", "No matches.", or "The bridge isn't running on this Mac." as needed.
+- Linking imports right away (§17.3).
+
+### 17.2 Linked pill and preview
+- A linked card shows **{label} 2062** with a 6 px status dot. On Track is sage, At Risk is amber, Off Track is red, and anything else is gray. The word is always in the accessible name and the preview, never just the color.
+- The preview popover shows:
+  - the name, then the status (dot and word), the DRI, and the ship date: amber with "· soon" within 5 workdays, red with "· past" once passed;
+  - the latest update, clamped to 3 lines with Show more;
+  - "Synced 3m ago";
+  - the actions Open in {name} ↗, Refresh, Change link, and Unlink (with an Undo toast).
+- With no paired bridge on this device, the preview shows the cached copy with "Live updates need the bridge on your Mac" on its own line, and offers only Open and Unlink. With a paired bridge that isn't answering, it says "Bridge not reachable."
+
+### 17.3 Imported and sent statuses
+- Each tracker update becomes a status entry with `source: 'tracker'`, `externalId`, and `externalVersion`. Its ID is `trk-<updateId>`, and every field comes from the update, so all devices produce the same entry and sync converges.
+- Entries are de-duplicated by ID and sorted with local ones by `createdAt`. An edited update replaces its entry's text.
+- The newest entry overall is the current status. If an import is newer than my own status, it becomes current and the overdue clock (§5.3) restarts from it. Importing never counts as a touch, so "last edited" doesn't move.
+- Imported entries show an **Imported** pill (10 px, `--text-3` on `--surface-2`) whose tooltip reads "Imported from {name} #2062". They're read-only: clicking an imported current status opens the history.
+- My own entries on a linked card get a send arrow (paper plane, 14 px, revealed on hover like the archive icon). It opens a confirm, "Post to {label} #2062?", with the text, Cancel, and Post. Then a spinner, then **Sent**. After that the card row shows a quiet check (the word stays for screen readers and in history). The tooltip says when it was posted.
+- Sending is idempotent. The post carries an idempotency key, `pb-<entryId>-<hash of text>`, so a retry never double-posts. `sentAt` and `sentExternalId` are stored on the entry, and the import skips the update with that ID, so my own post never comes back as a duplicate.
+
+### 17.4 Auto-post
+- Settings has "Auto-post new statuses to linked {name} items", which is off by default.
+- When it's on, saving a new status on a linked card shows a toast for 10 s: "Posting to {label} #2062… Undo". Undo cancels it ("Not posted to …"). Otherwise it posts once and the toast reads "Posted to …". A failed post toasts with Retry.
+
+### 17.5 Bridge, sync, and Settings
+- **Where it listens:** `http://127.0.0.1:47321` only (D-110). The production CSP's `connect-src` allows exactly that origin.
+- **Who it answers:** every response checks the `Origin` header exactly against the bridge's allowlist. A foreign origin gets a 403 with no CORS headers, so its page can read nothing. Preflights answer with the Private Network Access header.
+- **Pairing:** Settings → Connect opens the bridge's Allow page in a popup. Allow posts a per-browser token back to the exact opener origin. The app accepts it only from the bridge origin and that popup window. The token is stored in this browser's `localStorage`, is never synced or shown, and goes only in the `Authorization` header.
+- **Revoking:** Disconnect revokes the token on the bridge (`DELETE /pair`) and forgets it. A token revoked on the bridge's own page turns into "unpaired" at the next sync.
+- **Endpoints:** `GET /health` (name, label, sign-in command, state), `GET /items/search?q=`, `GET /items/:id`, `GET /items/:id/tldrs`, `POST /items/:id/tldrs` (`{text, key}`).
+- **When it refreshes:** on load, on window focus (at most every 30 s), and every 10 min while the page is visible. Up to 3 items refresh at a time. Failures back off at 1, 2, 4… minutes, capped at 30.
+- **Background writes:** refreshes are background changes. They're saved and synced like edits but never add an undo step. The link merges on its own `trackerUpdatedAt` clock (D-109).
+- **Sign-in:** when the tracker CLI needs a sign-in the bridge can't do itself, the app shows a banner under the header, "{hint}: run `{command}`", with Copy. The header sync dot's tooltip adds "{name}: sign-in needed", and Settings says the same.
+- **Devices without a bridge:** they make no bridge requests at all and show cached data.
+- **The Settings section** is titled with the bridge's name. It shows the state and the last sync, plus Sync now, Connect or Disconnect, and the auto-post toggle. In the demo it's inert.
+
+### 17.6 Data model and tests
+- **Schema v2 (migration from v1):**
+  - `Project.tracker`: `{id, orgId, url (https only), cached: {name, status, statusLabel, dri, shipDate, latestUpdate, fetchedAt}}` or null;
+  - `Project.trackerUpdatedAt`;
+  - on `StatusEntry`, optional `source`, `externalId`, `externalVersion`, `sentAt`, and `sentExternalId`;
+  - `settings.tracker`: `{name, label, autoPost}`.
+- **The cache** is written only when its content changes, so refreshes don't churn sync. "Synced …" uses this device's last sync time.
+- **Unit tests** (100%) cover reading bridge payloads, import, de-duplication, edits, supersede, sending and own-post recognition, the post queue with undo, ship-date tone, backoff, merge, and undo.
+- **E2E tests** run against a fake bridge served through Playwright routes on the real bridge URL. They cover linking by search, by number, and by link, plus Esc; the preview; import; send; auto-post with and without Undo; needs sign-in; bridge offline; a device with no bridge; Origin rejection; and pairing, Cancel, Disconnect, and bridge-side revoke.
+- **Isolation:** a fixture aborts every request to the bridge port, so no test can reach a real bridge on the machine running it. The bridge's own tests (in its repo) use a fake CLI on `PATH` and never call the real tracker.
 
 ---
 

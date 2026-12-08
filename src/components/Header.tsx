@@ -11,7 +11,7 @@ const GLASS_AFTER_PX = 8;
 interface HeaderProps {
   onNewProject?: () => void;
   onOpenSearch?: () => void;
-  onOpenSettings?: (section?: 'sync') => void;
+  onOpenSettings?: (section?: 'sync' | 'tracker') => void;
 }
 
 export const Header = memo(HeaderView);

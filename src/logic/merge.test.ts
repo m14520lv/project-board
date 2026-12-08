@@ -154,3 +154,27 @@ describe('sameBoard, counts, connect choice', () => {
     expect(next.projects.filter((p) => !p.deletedAt).map((p) => p.id)).toEqual(['mine']);
   });
 });
+
+describe('tracker link merge (D-109)', () => {
+  const link = (name: string) => ({
+    id: 2062,
+    orgId: 1,
+    url: 'https://tracker.example.com/2062',
+    cached: { name, status: 'on_track' as const, statusLabel: '', dri: null, shipDate: null, latestUpdate: null, fetchedAt: T0 },
+  });
+
+  it('merges the link on its own clock, so a background refresh never beats a title edit and vice versa', () => {
+    const base = makeProject();
+    const laptop = makeBoard([{ ...base, title: 'Renamed', updatedAt: T1 }]);
+    const phone = makeBoard([{ ...base, tracker: link('Refreshed'), trackerUpdatedAt: T2 }]);
+    for (const merged of [mergeBoards(laptop, phone), mergeBoards(phone, laptop)]) {
+      expect(merged.projects[0]).toMatchObject({ title: 'Renamed', tracker: link('Refreshed'), trackerUpdatedAt: T2 });
+    }
+  });
+
+  it('a newer unlink wins over an older link', () => {
+    const base = makeProject({ tracker: link('A'), trackerUpdatedAt: T0 });
+    const unlinked = makeBoard([{ ...base, tracker: null, trackerUpdatedAt: T1 }]);
+    expect(mergeBoards(makeBoard([base]), unlinked).projects[0]!.tracker).toBeNull();
+  });
+});

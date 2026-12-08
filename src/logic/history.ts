@@ -25,6 +25,8 @@ const CORE_KEYS: readonly (keyof ProjectCore)[] = [
   'collapsed',
   'archivedAt',
   'lastTouchedAt',
+  'tracker',
+  'trackerUpdatedAt',
   'createdAt',
   'updatedAt',
   'deletedAt',
@@ -122,7 +124,10 @@ export function applyChanges(board: BoardData, changes: readonly Change[], direc
       const snapshot = pick(c);
       const core = restore(snapshot, current ? projectCore(current) : undefined, now);
       if (!core) continue;
-      if (current) updateProject(c.id, (p) => ({ ...core, items: p.items, status: p.status }));
+      // The link refreshes in the background, outside undo: restore it only if this step changed it (D-109).
+      const linkTouched = c.before?.tracker !== c.after?.tracker;
+      const link = current && !linkTouched ? { tracker: current.tracker, trackerUpdatedAt: current.trackerUpdatedAt } : { trackerUpdatedAt: now };
+      if (current) updateProject(c.id, (p) => ({ ...core, ...link, items: p.items, status: p.status }));
       else projects = [...projects, { ...core, items: [], status: { current: null, history: [] } }];
     } else if (c.type === 'item') {
       updateProject(c.projectId, (p) => {

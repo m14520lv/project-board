@@ -391,7 +391,7 @@ test.describe('Settings: export and import JSON (M5, pulled from M6)', () => {
     const file = await download;
     expect(file.suggestedFilename()).toBe('project-board-2026-12-02.json');
     const data = JSON.parse(await readFile((await file.path())!, 'utf8'));
-    expect(data.schemaVersion).toBe(1);
+    expect(data.schemaVersion).toBe(2);
     expect(data.projects.map((p: { title: string }) => p.title)).toContain('Spring launch');
   });
 

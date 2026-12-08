@@ -4,6 +4,22 @@ Screenshot review loop (SPEC §14.4), run after every milestone with at least 2 
 
 ---
 
+## M10: linked tracker items
+
+New script states: the tracker preview (demo card "Mobile app 2.4", cached only, since the demo has no bridge), the history with an imported entry, and the status row on hover with Sent. The + pill needs a paired bridge, so E2E covers it.
+
+### Pass 1
+| # | Checklist item | Finding | Fix |
+|---|---|---|---|
+| 1 | Alignment on the 4 px rhythm | In the preview, "Live updates need the bridge on your Mac" was indented about 8 px under "Synced 30m ago". It was reusing the search panel's padded `.note` class. | It's its own paragraph with its own class: flush left, `--space-1` below the synced line. |
+| 2 | Disabled things look disabled, and nothing looks broken | On a device without a bridge, Refresh and Change link sat in the preview dimmed forever, like broken controls. | They're hidden there. The note already says why, and Open and Unlink remain. |
+| 3 | Nothing competes with the plan pills | "✓ Sent" stayed in the card's status row, taking width from the status text on hover. | After the moment of sending, the row shows only the check. "Sent" stays for screen readers and in history, and the tooltip gives the time. |
+
+Also from the E2E axe checks: the pills' accessible names didn't contain their visible text ("WT 2062" was named "Work tracker #2062…"), and the Imported and Sent spans used `aria-label` without a role. Both fixed (D-116).
+
+### Pass 2
+Re-shot in light and dark at 1440 and 390. The preview note is flush and reads as one quiet line in both modes. The unpaired preview offers only working actions. The status row keeps more of its text, and the check sits quietly next to the archive icon. The WT pill sits on the title's baseline, and its amber dot pairs with "At Risk" in the preview. The Imported pill is legible on the glass history in both modes. No further issues.
+
 ## Fixes + M6–M9: ⌘K, sync UI, reorder, collapse, archived drawer, mobile, dark, lazy loading
 
 New script states: palette (empty and with a query), collapsed card, card lifted by keyboard, and mobile row actions after a tap. From this pass on, 390 px shots capture the viewport as seen, because a full-page capture paints the fixed Board/Today bar mid-page.

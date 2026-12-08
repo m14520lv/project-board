@@ -5,7 +5,7 @@ import type { MobileView } from '../components/MobileTabs';
 export type JumpTarget = { projectId: string } & ({ itemId: string } | { part: 'title' | 'status' });
 
 /** Settings sections that can be asked for, e.g. by the sync dot's error state. */
-export type SettingsSection = 'sync' | 'history' | 'data' | null;
+export type SettingsSection = 'sync' | 'tracker' | 'history' | 'data' | null;
 
 /** View state shared across components. Never saved and never part of undo. */
 interface UiState {

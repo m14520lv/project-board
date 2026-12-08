@@ -97,6 +97,43 @@ syncs right away.
 On screens narrower than 900 px the board is one column with **Board** and **Today** tabs at the bottom; tap a row to
 show its actions and long-press for more.
 
+## Work tracker (optional)
+
+A card can link to an item in a work tracker: a **WT 2062** pill with its status, a preview, the item's updates in the
+status history, and a send arrow that posts your own statuses back. The app talks to the tracker only through a small
+**bridge** running on your Mac. The bridge is a separate project, not part of this repo. It uses the tracker's own
+command-line tool, so your tracker sign-in never reaches the browser. Links, cached previews, and imported updates
+live in your board, so they sync through your data repo to every device. Only the Mac with the bridge refreshes them
+or posts.
+
+### 1. Install the bridge (once per Mac)
+
+In the bridge's folder:
+
+```sh
+npm run bridge:install    # starts it now and at every login, on 127.0.0.1:47321
+npm run bridge:status     # running? signed in?
+```
+
+If you use a fork of this app on a different URL, add its origin once:
+`npm run bridge:install -- --origin https://your-name.github.io`.
+
+### 2. Sign in to the tracker's CLI
+
+Run the tracker CLI's sign-in command in Terminal. If you forget, the app shows a banner with the exact command and a
+Copy button.
+
+### 3. Connect this browser
+
+In **Settings**, the tracker section (the bridge gives it its name) has **Connect**. It opens the bridge's Allow page. Click **Allow**. Do this once in each browser
+on that Mac. Then hover a card and click **+ WT** to link it: search by name, or paste `#2062` or the item's link.
+
+- **Auto-post:** "Auto-post new statuses to linked … items" in the same Settings section posts each new status after
+  10 seconds, with Undo. It's off by default.
+- **Disconnect** in Settings revokes this browser. `npm run bridge:uninstall` removes the bridge.
+- **Other devices** (a phone, another computer) show the cached previews and history, and say "Live updates need the
+  bridge on your Mac".
+
 ## Development
 
 Requires Node 20+.

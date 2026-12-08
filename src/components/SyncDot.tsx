@@ -1,20 +1,40 @@
 import { useNow } from '../hooks/useNow';
 import { syncIndicator } from '../logic/sync';
+import { useBoard } from '../store/board';
 import { useSync } from '../sync/engine';
+import { useTracker, type Connection } from '../tracker/engine';
 import { Tooltip } from './Tooltip';
 import styles from './SyncDot.module.css';
 
 export type SyncState = 'local' | 'synced' | 'syncing' | 'pending' | 'error';
 
-/** The header dot, driven by the sync engine. A red dot opens Settings at Sync, where the message is. */
-export function LiveSyncDot({ onOpenSettings }: { onOpenSettings?: ((section?: 'sync') => void) | undefined }) {
+/** A tracker problem worth surfacing in the header (§17.5), or null. */
+export function trackerIssue(c: Connection, name: string): { state: SyncState; text: string } | null {
+  if (c === 'needs_login') return { state: 'error', text: `${name}: sign-in needed` };
+  if (c === 'offline') return { state: 'pending', text: `${name}: bridge not running` };
+  if (c === 'error') return { state: 'pending', text: `${name}: not responding` };
+  return null;
+}
+
+/**
+ * The header dot, driven by the sync engine and the tracker bridge. A sync error wins; otherwise a tracker problem shows
+ * and its words join the tooltip. Clicking opens Settings where the message is.
+ */
+export function LiveSyncDot({ onOpenSettings }: { onOpenSettings?: ((section?: 'sync' | 'tracker') => void) | undefined }) {
   const now = useNow();
   const s = useSync();
-  const { state, label } = syncIndicator(
+  const connection = useTracker((t) => t.connection);
+  const name = useBoard((b) => b.board?.settings.tracker.name ?? 'Tracker');
+  const sync = syncIndicator(
     { enabled: s.enabled, phase: s.phase, pending: s.pending, online: s.online, error: s.error, lastSyncedAt: s.lastSyncedAt, choosing: !!s.choice },
     now,
   );
-  return <SyncDot state={state} label={label} onOpenSettings={() => onOpenSettings?.('sync')} />;
+  const issue = trackerIssue(connection, name);
+  if (issue && sync.state !== 'error') {
+    const state = issue.state === 'error' || sync.state !== 'syncing' ? issue.state : sync.state;
+    return <SyncDot state={state} label={`${sync.label} · ${issue.text}`} onOpenSettings={() => onOpenSettings?.('tracker')} />;
+  }
+  return <SyncDot state={sync.state} label={sync.label} onOpenSettings={() => onOpenSettings?.('sync')} />;
 }
 
 interface SyncDotProps {

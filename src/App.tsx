@@ -16,11 +16,13 @@ import { newProject, openSettings } from './store/actions';
 import { planContext } from './logic/plan';
 import { startBoard, useBoard } from './store/board';
 import { startSync } from './sync/engine';
+import { LoginBanner } from './components/tracker/LoginBanner';
+import { startTracker } from './tracker/engine';
 import { useUi } from './store/ui';
 import styles from './App.module.css';
 
 const openPalette = () => useUi.getState().setPaletteOpen(true);
-const openSettingsPanel = (section?: 'sync') => openSettings(section ?? null);
+const openSettingsPanel = (section?: 'sync' | 'tracker') => openSettings(section ?? null);
 
 const DEFAULT_WORKDAYS = [1, 2, 3, 4, 5];
 const NO_HOLIDAYS: string[] = [];
@@ -54,6 +56,11 @@ export function App() {
     if (mode === 'local') void startSync();
   }, [mode]);
 
+  // §17.5: with no bridge paired on this device the tracker engine makes no requests; linked cards show cached data.
+  useEffect(() => {
+    if (mode === 'local') startTracker();
+  }, [mode]);
+
   useEffect(() => {
     const root = document.documentElement;
     if (theme === 'auto') delete root.dataset.theme;
@@ -66,6 +73,7 @@ export function App() {
     <PlanCtx.Provider value={ctx}>
       <div className={styles.app}>
         <Header onNewProject={newProject} onOpenSearch={openPalette} onOpenSettings={openSettingsPanel} />
+        <LoginBanner />
         <div className={styles.layout}>
           <main id="board" className={styles.board} aria-label="Board" hidden={isMobile && view !== 'board'}>
             {mode !== 'loading' &&

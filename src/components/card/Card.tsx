@@ -15,6 +15,7 @@ import { CardDragContext } from '../cardDrag';
 import { Tooltip } from '../Tooltip';
 import { CardMenu } from './CardMenu';
 import { CardTitle } from './CardTitle';
+import { TrackerPill } from '../tracker/TrackerPill';
 import { ItemsEditor } from './ItemsEditor';
 import { StatusRow } from './StatusRow';
 import styles from './Card.module.css';
@@ -63,6 +64,7 @@ export const Card = memo(function Card({ project, settings, now }: CardProps) {
       <Grip id={project.id} name={project.title || 'Untitled'} />
       <div className={styles.titleRow} data-jump="title">
         <CardTitle project={project} />
+        <TrackerPill project={project} settings={settings} />
         <div className={styles.meta}>
           <span className={styles.metaText} data-meta-text="">
             <Tooltip content={`Edited ${formatTimestamp(project.lastTouchedAt)}`}>

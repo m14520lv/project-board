@@ -35,6 +35,8 @@ export function createProject(board: BoardData, id: string, now: string, title =
     lastTouchedAt: now,
     status: { current: null, history: [] },
     items: [],
+    tracker: null,
+    trackerUpdatedAt: now,
     createdAt: now,
     updatedAt: now,
   };

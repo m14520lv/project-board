@@ -178,3 +178,31 @@ describe('applyChanges', () => {
     expect(undone.settings).toEqual({ ...b.settings, updatedAt: T2 });
   });
 });
+
+describe('tracker link and undo (D-109)', () => {
+  const link = {
+    id: 2062,
+    orgId: 1,
+    url: 'https://tracker.example.com/2062',
+    cached: { name: 'A', status: 'on_track' as const, statusLabel: '', dri: null, shipDate: null, latestUpdate: null, fetchedAt: T0 },
+  };
+
+  it('undoing a link change restores the old link on a fresh link clock', () => {
+    const before = makeBoard([makeProject()]);
+    const after: BoardData = { ...before, projects: [{ ...before.projects[0]!, tracker: link, trackerUpdatedAt: T1 }] };
+    const step = diffBoards(before, after);
+    expect(step).toHaveLength(1);
+    const undone = applyChanges(after, step, 'undo', T2);
+    expect(undone.projects[0]).toMatchObject({ tracker: null, trackerUpdatedAt: T2 });
+  });
+
+  it('undoing a rename keeps a link that refreshed in the background meanwhile', () => {
+    const before = makeBoard([makeProject({ tracker: link })]);
+    const renamed = renameProject(before, 'p1', 'New', T1);
+    const step = diffBoards(before, renamed);
+    const refreshed = { ...link, cached: { ...link.cached, name: 'B' } };
+    const later: BoardData = { ...renamed, projects: [{ ...renamed.projects[0]!, tracker: refreshed, trackerUpdatedAt: T1 }] };
+    const undone = applyChanges(later, step, 'undo', T2);
+    expect(undone.projects[0]).toMatchObject({ title: 'Project', tracker: refreshed, trackerUpdatedAt: T1 });
+  });
+});

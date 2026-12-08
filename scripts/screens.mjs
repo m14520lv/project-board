@@ -176,6 +176,31 @@ const states = {
     await page.waitForTimeout(300);
     return true;
   },
+  'tracker-preview': async (page) => {
+    await page.getByRole('button', { name: /^WT 2062:/ }).click();
+    await page.waitForTimeout(400);
+    return true;
+  },
+  'tracker-link': async (page, vp) => {
+    const card = page.getByRole('article', { name: 'Vendor contract renewal' });
+    if (vp.width >= 900) await card.hover();
+    const add = card.getByRole('button', { name: /^Link Vendor contract renewal/ });
+    if (!(await add.count())) return false;
+    await add.click();
+    await page.waitForTimeout(400);
+    return true;
+  },
+  'tracker-history': async (page) => {
+    await page.getByRole('button', { name: 'Status history for Mobile app 2.4' }).click();
+    await page.waitForTimeout(400);
+    return true;
+  },
+  'tracker-status-hover': async (page, vp) => {
+    if (vp.width < 900) return false;
+    await page.getByRole('article', { name: 'Mobile app 2.4' }).getByText('Status', { exact: true }).hover();
+    await page.waitForTimeout(400);
+    return true;
+  },
   'mobile-today': async (page, vp) => {
     if (vp.width >= 900) return false;
     await page.getByRole('tab', { name: 'Today' }).click();

@@ -61,6 +61,11 @@ interface BoardState {
   setDraftProject: (id: string | null) => void;
   /** Removes the draft project and its creation step, as if it never existed. */
   discardDraftProject: (id: string) => void;
+  /**
+   * Applies a change that didn't come from the user (a tracker refresh, D-109): saved and synced like any edit, but
+   * never an undo step. Returns whether anything changed.
+   */
+  applyBackground: (fn: (board: BoardData, now: string) => BoardData) => boolean;
 }
 
 const nowISO = () => new Date().toISOString();
@@ -141,6 +146,15 @@ export const useBoard = create<BoardState>((set, get) => ({
   },
 
   setDraftProject: (id) => set({ draftProjectId: id }),
+
+  applyBackground: (fn) => {
+    const { board } = get();
+    if (!board) return false;
+    const next = fn(board, nowISO());
+    if (next === board) return false;
+    set({ board: next });
+    return true;
+  },
 
   discardDraftProject: (id) => {
     const { board, past } = get();

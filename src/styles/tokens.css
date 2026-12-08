@@ -42,6 +42,11 @@
   --due-soon-text: var(--pill-tomorrow-text);
   --due-today-text: var(--warn-text);
   --due-overdue-text: var(--alert-text);
+  /* §17 tracker status dots: muted, 6 px, always beside a word. */
+  --tracker-on-track: #8aa67a;
+  --tracker-at-risk: #d49a3c;
+  --tracker-off-track: #c9473c;
+  --tracker-unknown: var(--text-4);
 
   /* §11.3 project pastels */
   --pastel-clay: #e8a58c;
@@ -143,6 +148,7 @@
   --dur-kind-menu-grace: 300ms;
   /* §10: hold this long on a row (touch) to open its menu. */
   --dur-long-press: 500ms;
+  --dur-spin: 900ms;
   --scale-press: 0.97;
   --scale-press-check: 0.9;
   --scale-hover-swatch: 1.08;
@@ -181,6 +187,9 @@
     --row-selected: rgba(224, 138, 109, 0.18);
     --accent: #e08a6d;
     --check: #8fa97b;
+    --tracker-on-track: #8fa97b;
+    --tracker-at-risk: #e0ae5a;
+    --tracker-off-track: #e57a70;
     --check-ring: #73716c;
     --on-solid: #1c1b19;
     --warn-text: #f0b07f;
@@ -218,6 +227,9 @@
   --row-selected: rgba(224, 138, 109, 0.18);
   --accent: #e08a6d;
   --check: #8fa97b;
+  --tracker-on-track: #8fa97b;
+  --tracker-at-risk: #e0ae5a;
+  --tracker-off-track: #e57a70;
   --check-ring: #73716c;
   --on-solid: #1c1b19;
   --warn-text: #f0b07f;

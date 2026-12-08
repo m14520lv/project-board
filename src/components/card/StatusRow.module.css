@@ -263,3 +263,42 @@
     background-clip: content-box;
   }
 }
+
+/* §17.3 send arrow and "Sent": hover-revealed like the archive icon; always shown without a hover pointer. */
+@media (hover: hover) {
+  .sendReveal {
+    opacity: 0;
+  }
+
+  .row:hover .sendReveal,
+  .entry:hover .sendReveal,
+  .sendReveal:focus-visible {
+    opacity: 1;
+    transition-delay: var(--dur-reveal-delay);
+  }
+}
+
+.row .sendReveal[data-hidden] {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.entryHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.spacer {
+  flex: 1;
+}
+
+/* Imported updates keep their line breaks in history; the row itself stays one line. */
+.entryText[data-source='tracker'] {
+  white-space: pre-line;
+}
+
+.readonly {
+  cursor: default;
+}

@@ -11,6 +11,7 @@ import { useUi } from '../store/ui';
 import { dur, easeIos, easeOut } from '../styles/motion';
 import { HistorySettings } from './settings/HistorySettings';
 import { SyncSettings } from './settings/SyncSettings';
+import { TrackerSettings } from './settings/TrackerSettings';
 import styles from './SettingsPanel.module.css';
 
 const FOCUSABLE =
@@ -127,6 +128,7 @@ function Panel() {
         </div>
 
         <SyncSettings />
+        <TrackerSettings />
         <HistorySettings />
 
         <section className={styles.section} aria-labelledby="settings-data" data-settings-section="data">

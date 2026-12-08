@@ -43,6 +43,8 @@ export function makeProject(over: Partial<Project> = {}): Project {
     lastTouchedAt: T0,
     status: { current: null, history: [] },
     items: [],
+    tracker: null,
+    trackerUpdatedAt: T0,
     createdAt: T0,
     updatedAt: T0,
     ...over,

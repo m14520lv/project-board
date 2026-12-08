@@ -1,0 +1,519 @@
+/*
+ * §17 linked tracker items. Everything here is gray and small: the pill is a quiet reference that must never compete
+ * with DO TODAY, DO TOMORROW, or ADDRESS. The only color is the 6 px status dot, always next to a word.
+ */
+.pill {
+  display: inline-flex;
+  flex: none;
+  align-items: baseline;
+  gap: 4px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: var(--r-pill);
+  box-shadow: inset 0 0 0 1px var(--ring);
+  color: var(--text-3);
+  font: var(--font-pill);
+  letter-spacing: var(--tracking-pill);
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out),
+    transform var(--dur-press) var(--ease-out);
+}
+
+.pill:hover,
+.pill[data-open] {
+  background-color: var(--hover);
+  color: var(--text-2);
+}
+
+.pill:active {
+  transform: scale(var(--scale-press));
+}
+
+.pill:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 1px;
+}
+
+.pill > svg {
+  align-self: center;
+}
+
+.dot {
+  flex: none;
+  align-self: center;
+  width: 6px;
+  height: 6px;
+  border-radius: var(--r-round);
+  background: var(--tracker-unknown);
+}
+
+.dot[data-tone='on_track'] {
+  background: var(--tracker-on-track);
+}
+
+.dot[data-tone='at_risk'] {
+  background: var(--tracker-at-risk);
+}
+
+.dot[data-tone='off_track'] {
+  background: var(--tracker-off-track);
+}
+
+/* §17.1 link popover */
+.link {
+  width: 340px;
+}
+
+.search {
+  display: block;
+  width: 100%;
+  height: 32px;
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--r-button);
+  background: var(--surface-2);
+  color: var(--text);
+  font: var(--font-control);
+}
+
+.search:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 0;
+}
+
+.search::placeholder {
+  color: var(--text-3);
+}
+
+.results {
+  display: flex;
+  flex-direction: column;
+  max-height: 260px;
+  margin-top: var(--space-1);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.result {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: var(--space-2);
+  align-items: baseline;
+  padding: 6px var(--space-2);
+  border-radius: var(--r-button);
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+
+.result[aria-selected='true'] {
+  background: var(--hover);
+}
+
+.resultId {
+  color: var(--text-3);
+  font: var(--font-meta);
+}
+
+.resultName {
+  overflow: hidden;
+  color: var(--text);
+  font: var(--font-control);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.resultMeta {
+  display: flex;
+  grid-column: 2;
+  align-items: baseline;
+  gap: 5px;
+  color: var(--text-3);
+  font: var(--font-meta);
+}
+
+.resultMeta > .dot {
+  align-self: center;
+}
+
+.note {
+  padding: 6px var(--space-2) 2px;
+  color: var(--text-3);
+  font: var(--font-meta);
+}
+
+/* §17.1 preview popover */
+.preview {
+  width: 340px;
+  padding: var(--space-1) var(--space-2) var(--space-2);
+}
+
+.name {
+  color: var(--text);
+  font: var(--font-heading);
+  letter-spacing: var(--tracking-heading);
+  overflow-wrap: break-word;
+}
+
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px var(--space-3);
+  margin-top: 6px;
+  color: var(--text-2);
+  font: var(--font-meta);
+}
+
+.fact {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+}
+
+.fact > .dot {
+  align-self: center;
+}
+
+.factLabel {
+  color: var(--text-3);
+}
+
+.ship[data-tone='soon'] {
+  color: var(--warn-text);
+}
+
+.ship[data-tone='past'] {
+  color: var(--alert-text);
+}
+
+.ship > svg {
+  align-self: center;
+}
+
+.latest {
+  margin-top: var(--space-3);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--ring);
+}
+
+.latestHead {
+  color: var(--text-3);
+  font: var(--font-meta);
+}
+
+.latestText {
+  margin-top: 2px;
+  color: var(--text-2);
+  font: var(--font-control);
+  white-space: pre-line;
+  overflow-wrap: break-word;
+}
+
+.latestText[data-clamped] {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+}
+
+.more {
+  margin-top: 2px;
+  color: var(--text-3);
+  font: var(--font-meta);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.more:hover {
+  color: var(--text-2);
+}
+
+.synced {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  margin-top: var(--space-3);
+  color: var(--text-3);
+  font: var(--font-meta);
+}
+
+.synced > svg {
+  align-self: center;
+}
+
+.bridgeNote {
+  margin-top: var(--space-1);
+  color: var(--text-3);
+  font: var(--font-meta);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin: var(--space-2) calc(-1 * var(--space-1)) 0;
+}
+
+.action {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 var(--space-2);
+  border-radius: var(--r-button);
+  color: var(--text-2);
+  font: var(--font-control);
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+
+.action:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.action:disabled {
+  color: var(--text-4);
+  cursor: default;
+}
+
+.action:disabled:hover {
+  background: none;
+}
+
+.action:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 0;
+}
+
+.spin {
+  animation: spin var(--dur-spin) linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spin {
+    animation: none;
+  }
+}
+
+/* §17.3 "Imported" pill, beside an entry's date: the quietest step. */
+.imported {
+  display: inline-block;
+  flex: none;
+  padding: 0 4px;
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+  color: var(--text-3);
+  font: var(--font-badge);
+  white-space: nowrap;
+}
+
+/* §17.3 send arrow / sending / sent, at the right of a status. */
+.send {
+  display: inline-flex;
+  flex: none;
+  align-self: center;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  margin: -2px 0;
+  border-radius: var(--r-pill);
+  color: var(--text-3);
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out),
+    opacity var(--dur-fast) var(--ease-out),
+    transform var(--dur-press) var(--ease-out);
+}
+
+.send:hover,
+.send[data-open] {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.send:active {
+  transform: scale(var(--scale-press));
+}
+
+.send:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 0;
+}
+
+.sent {
+  display: inline-flex;
+  flex: none;
+  align-self: center;
+  align-items: center;
+  gap: 2px;
+  color: var(--text-3);
+  font: var(--font-meta);
+}
+
+.confirm {
+  width: 300px;
+  padding: var(--space-1) var(--space-2) var(--space-2);
+}
+
+.confirmTitle {
+  color: var(--text);
+  font: var(--font-control);
+  font-weight: var(--fw-semibold);
+}
+
+.confirmText {
+  display: -webkit-box;
+  margin-top: 4px;
+  overflow: hidden;
+  color: var(--text-2);
+  font: var(--font-control);
+  white-space: pre-line;
+  overflow-wrap: break-word;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  line-clamp: 4;
+}
+
+.confirmActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-1);
+  margin-top: var(--space-3);
+}
+
+.primary {
+  height: 26px;
+  padding: 0 var(--space-3);
+  border-radius: var(--r-button);
+  background: var(--text);
+  color: var(--surface);
+  font: var(--font-control);
+  font-weight: var(--fw-medium);
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+
+.primary:hover {
+  background: var(--text-2);
+}
+
+.primary:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+}
+
+/* §17.5 sign-in banner: a quiet strip under the header, with words and an icon, not just color. */
+.banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0 var(--page-pad) var(--space-3);
+  padding: 6px var(--space-3);
+  border-radius: var(--r-button);
+  background: var(--warn-bg);
+  color: var(--warn-text);
+  font: var(--font-control);
+}
+
+.banner code {
+  font: inherit;
+  font-weight: var(--fw-semibold);
+}
+
+.bannerButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 var(--space-2);
+  border-radius: var(--r-pill);
+  color: inherit;
+  font: var(--font-meta);
+  font-weight: var(--fw-medium);
+  cursor: pointer;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 30%, transparent);
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+
+.bannerButton:hover {
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+
+.bannerButton:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 1px;
+}
+
+@media (max-width: 899px) {
+  .pill {
+    position: relative;
+  }
+
+  .pill::after {
+    content: '';
+    position: absolute;
+    inset: -11px -4px;
+  }
+
+  .send {
+    width: var(--touch-min);
+    height: var(--touch-min);
+    margin: -11px -9px;
+    padding: 9px;
+    background-clip: content-box;
+  }
+}
+
+.confirmInline {
+  flex-basis: 100%;
+  margin-top: var(--space-1);
+  padding: var(--space-2);
+  border-radius: var(--r-button);
+  background: var(--surface-2);
+}
+
+.toggle {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+  color: var(--text-2);
+  font: var(--font-control);
+  cursor: pointer;
+}
+
+.toggle > input {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin: 2px 0 0;
+  accent-color: var(--text-2);
+}
+
+.toggle > input:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.toggleHint {
+  display: block;
+  color: var(--text-3);
+  font: var(--font-meta);
+}

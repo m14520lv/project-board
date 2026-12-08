@@ -37,7 +37,15 @@ function mergeProject(a: Project, b: Project): Project {
   const fields = pick(a, b);
   const items = mergeById<Item>(a.items, b.items);
   const status = normalizeStatus(mergeById<StatusEntry>(flattenStatus(a.status), flattenStatus(b.status)));
-  return { ...fields, lastTouchedAt: later(a.lastTouchedAt, b.lastTouchedAt), items, status };
+  const link = a.trackerUpdatedAt.localeCompare(b.trackerUpdatedAt) >= 0 ? a : b;
+  return {
+    ...fields,
+    lastTouchedAt: later(a.lastTouchedAt, b.lastTouchedAt),
+    tracker: link.tracker,
+    trackerUpdatedAt: link.trackerUpdatedAt,
+    items,
+    status,
+  };
 }
 
 export function mergeBoards(local: BoardData, remote: BoardData): BoardData {
