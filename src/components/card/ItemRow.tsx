@@ -1,4 +1,4 @@
-import { AlertTriangle, CalendarDays, Sun, Sunrise } from 'lucide-react';
+import { AlertTriangle, CalendarDays, Hash, Sun, Sunrise } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   memo,
@@ -68,7 +68,7 @@ interface RowProps {
   dueTone: DueTone | null;
   dueLabel: string | null;
   rank: number | null;
-  /** Today and Address rows offer the empty "#" badge on hover (§7). */
+  /** Today and Address rows without a number offer "Set priority" in their hover actions (§7). */
   prioritized: boolean;
   tomorrowLabel: string;
   ctx: PlanContext;
@@ -129,9 +129,7 @@ export const ItemRow = memo(function ItemRow(props: RowProps) {
       onPointerDown={(e) => api.onRowPointerDown(e, item)}
     >
       {open && plan?.plan === 'address' && <span className={planStyles.addressBar} aria-hidden="true" />}
-      {open && (rank !== null || prioritized) && (
-        <PriorityBadge rank={rank} ghost={prioritized} onClick={(e) => api.onBadge(item, e.currentTarget)} />
-      )}
+      {open && rank !== null && <PriorityBadge rank={rank} onClick={(e) => api.onBadge(item, e.currentTarget)} />}
       <AnimatePresence initial={false} mode="popLayout">
         {plan && (
           <motion.span
@@ -246,6 +244,21 @@ export const ItemRow = memo(function ItemRow(props: RowProps) {
               ta.setSelectionRange(ta.value.length, ta.value.length);
             }}
           >
+            {prioritized && rank === null && (
+              <Tooltip content="Set priority · ⌥1–9">
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  className={styles.action}
+                  data-action="priority"
+                  aria-label="Set priority"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={(e) => api.onBadge(item, e.currentTarget)}
+                >
+                  <Hash size={14} strokeWidth={1.75} aria-hidden="true" />
+                </button>
+              </Tooltip>
+            )}
             <Tooltip content="Do today · ⌥T">
               <button
                 type="button"

@@ -103,6 +103,8 @@ test.describe('card and rail agree (M5)', () => {
     await expect(rowOf(page, 'Finalize pricing page copy').getByRole('button', { name: 'Priority 2' })).toBeVisible();
 
     // Card: the badge menu renumbers.
+    // Unnumbered Today rows offer "Set priority" in their hover actions (D-117).
+    await rowOf(page, 'Fix the crash on cold start').hover();
     await rowOf(page, 'Fix the crash on cold start').getByRole('button', { name: 'Set priority' }).click();
     await page.getByRole('menuitemradio', { name: '2' }).click();
     await expectInSync(page);

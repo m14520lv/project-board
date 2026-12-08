@@ -314,7 +314,7 @@ When a pill appears, it scales from .8 to 1 with a small spring bounce (`bounce:
   - 4 and up: hairline outline, `--text-2` text.
 - Priorities are dense (1..n) across **everything currently Today or Address, across all projects**.
 - There are two ways to set one, and both stay in sync:
-  1. **Click the badge** (or the empty ghost "#" that shows on hover of a Today row) to open a 1–9 picker plus Clear.
+  1. **Click the badge** to open a 1–9 picker plus Clear. An unnumbered Today or Address row offers the same picker from a **#** button in its hover actions; it reserves no space at the start of the row, so its pill sits flush (D-117).
      - Picking a number that's already taken inserts the item there and shifts the others down.
      - Setting a priority on a non-Today item also makes it Do Today.
   2. **Drag in the Today rail** (§8).

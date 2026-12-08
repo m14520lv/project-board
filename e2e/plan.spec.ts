@@ -337,6 +337,21 @@ test.describe('inline tokens (M4, §5.4)', () => {
   });
 });
 
+test('an unnumbered Do today pill sits flush, like any other pill (D-117)', async ({ page }) => {
+  await openBoard(page);
+  const pillX = (text: string) =>
+    rowOf(page, text)
+      .getByRole('button', { name: /^(Do today|Do tomorrow)/ })
+      .first()
+      .evaluate((el) => el.getBoundingClientRect().left);
+  const today = await pillX('Chase legal for the redlines');
+  expect(Math.abs(today - (await pillX('Book a call with the account manager')))).toBeLessThan(1);
+  await rowOf(page, 'Chase legal for the redlines').hover();
+  expect(await pillX('Chase legal for the redlines')).toBeCloseTo(today, 0);
+  await rowOf(page, 'Chase legal for the redlines').getByRole('button', { name: 'Set priority' }).click();
+  await expect(page.getByRole('menuitemradio', { name: '1' })).toBeVisible();
+});
+
 test.describe('hover actions (M4, §5.4)', () => {
   test.beforeEach(async ({ page }) => {
     await openBoard(page);
@@ -377,7 +392,7 @@ test.describe('hover actions (M4, §5.4)', () => {
     const dated = rowOf(page, 'Draft the launch-day checklist');
     const plain = rowOf(page, 'Upload the conference receipts');
     const pressed = (row: Locator) =>
-      row.locator('[data-action]').evaluateAll((els) => Object.fromEntries(els.map((e) => [(e as HTMLElement).dataset.action, e.getAttribute('aria-pressed')])));
+      row.locator('[data-action][aria-pressed]').evaluateAll((els) => Object.fromEntries(els.map((e) => [(e as HTMLElement).dataset.action, e.getAttribute('aria-pressed')])));
     expect(await pressed(today)).toEqual({ today: 'true', tomorrow: 'false', due: 'false' });
     expect(await pressed(tomorrow)).toEqual({ today: 'false', tomorrow: 'true', due: 'false' });
     expect(await pressed(dated)).toEqual({ today: 'false', tomorrow: 'false', due: 'true' });

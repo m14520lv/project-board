@@ -39,8 +39,6 @@ export const PlanPill = forwardRef<HTMLButtonElement, PillProps>(function PlanPi
 interface BadgeProps {
   rank: number | null;
   onClick?: (e: MouseEvent<HTMLButtonElement>) => void;
-  /** Shows the empty "#" (§7) when there is no number. */
-  ghost?: boolean;
   tabIndex?: number;
   label?: string;
   /** A read-only badge (the rail), not a button. */
@@ -48,28 +46,27 @@ interface BadgeProps {
 }
 
 /** A priority badge (§7). Numbers crossfade over 150 ms as they change. */
-export function PriorityBadge({ rank, onClick, ghost, tabIndex = -1, label, readOnly }: BadgeProps) {
-  if (rank === null && !ghost) return null;
+export function PriorityBadge({ rank, onClick, tabIndex = -1, label, readOnly }: BadgeProps) {
+  if (rank === null) return null;
   const Tag = readOnly ? 'span' : 'button';
   return (
     <Tag
       {...(!readOnly && { type: 'button' as const, tabIndex, onClick, onMouseDown: (e: MouseEvent) => e.preventDefault() })}
       className={styles.badge}
       data-hi={rank !== null && rank <= HI_PRIORITY ? '' : undefined}
-      data-ghost={rank === null ? '' : undefined}
       {...(readOnly ? { role: 'img' } : {})}
-      aria-label={label ?? (rank === null ? 'Set priority' : `Priority ${rank}`)}
+      aria-label={label ?? `Priority ${rank}`}
     >
       <AnimatePresence initial={false}>
         <motion.span
-          key={rank ?? '#'}
+          key={rank}
           aria-hidden="true"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: dur.badge, ease: easeOut }}
         >
-          {rank ?? '#'}
+          {rank}
         </motion.span>
       </AnimatePresence>
     </Tag>

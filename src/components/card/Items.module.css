@@ -460,17 +460,6 @@
   color: var(--text);
 }
 
-/* §7: the empty "#" shows on hover of a Today or Address row. */
-@media (hover: hover) {
-  .row:hover [data-ghost] {
-    opacity: 1;
-  }
-}
-
-.row[data-typing] [data-ghost] {
-  opacity: 0;
-}
-
 /* §5.4 inline tokens, highlighted while typing (Todoist style) on the mirror layer behind the text. */
 .token {
   border-radius: 3px;
