@@ -4,7 +4,7 @@ import { test as base, expect, type BrowserContext, type Page } from '@playwrigh
 /** Wednesday, Dec 2 2026, 9:30 local. The fixed "now" for deterministic tests (§14.2). */
 export const FIXED_NOW = new Date('2026-12-02T09:30:00-08:00');
 
-type Fixtures = { consoleGuard: void; noRealBridge: void; seedSetup: void };
+type Fixtures = { consoleGuard: void; noRealBridge: void; seedSetup: void; animationTimeline: void };
 type Options = { setupSeen: boolean };
 
 export const SETUP_KEY = 'project-board:setup-done';
@@ -21,6 +21,30 @@ export const test = base.extend<Fixtures & Options>({
   seedSetup: [
     async ({ context, setupSeen }, use) => {
       if (setupSeen) await skipSetup(context);
+      await use();
+    },
+    { auto: true },
+  ],
+  // The installed clock keeps counting across a reload, but each new document's `document.timeline` starts again at 0.
+  // Motion sets a WAAPI animation's startTime from `performance.now()`, so after a reload every hardware-accelerated
+  // animation would wait out the whole gap on its first frame (D-134). In a real browser the two clocks agree; this
+  // keeps them agreeing.
+  animationTimeline: [
+    async ({ context }, use) => {
+      await context.addInitScript(() => {
+        const desc = Object.getOwnPropertyDescriptor(Animation.prototype, 'startTime');
+        if (!desc?.get || !desc.set) return;
+        const { get, set } = desc;
+        Object.defineProperty(Animation.prototype, 'startTime', {
+          configurable: true,
+          get,
+          set(this: Animation, value: CSSNumberish | null) {
+            const timeline = Number(document.timeline.currentTime);
+            const shift = typeof value === 'number' && Number.isFinite(timeline) ? performance.now() - timeline : 0;
+            set.call(this, typeof value === 'number' ? value - shift : value);
+          },
+        });
+      });
       await use();
     },
     { auto: true },

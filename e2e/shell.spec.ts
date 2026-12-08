@@ -1,3 +1,4 @@
+import { openSettings } from './boards';
 import { expect, expectNoSeriousA11yViolations, openBoard, test } from './fixtures';
 
 test.describe('board shell (M0)', () => {
@@ -17,6 +18,15 @@ test.describe('board shell (M0)', () => {
     await expect(rail.getByRole('heading', { name: 'Today' })).toBeVisible();
     await expect(rail.getByText('Wed, Dec 2')).toBeVisible();
     await expect(rail.getByText(/Nothing planned yet/)).toBeVisible();
+  });
+
+  test('panels still animate in after a reload long after the clock was installed (D-134)', async ({ page }) => {
+    await openBoard(page, '');
+    // On a slow runner the gap between installing the clock and a reload grows past the expect timeout.
+    await page.clock.fastForward(8_000);
+    await page.reload();
+    await expect(page.getByText('No projects yet')).toBeVisible();
+    await openSettings(page);
   });
 
   test('ships the strict CSP in the production build', async ({ page }) => {
