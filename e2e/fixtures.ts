@@ -114,8 +114,14 @@ export async function expectNoSeriousA11yViolations(page: Page): Promise<void> {
     await expect.poll(async () => (await toasts()).split('\n').every((t) => t === '' || t.endsWith('|1'))).toBe(true);
     return toasts();
   };
+  // Mid-entrance, a sheet's text is deliberately faint too; on a slow runner the scan can land there (D-136).
+  const entering = () =>
+    page.evaluate(
+      () => document.getAnimations().filter((a) => a.playState === 'running' && Number.isFinite(Number(a.effect?.getComputedTiming().endTime))).length,
+    );
   let serious: string[] = [];
   for (let attempt = 0; attempt < 3; attempt++) {
+    await expect.poll(entering).toBe(0);
     const before = await settled();
     const results = await new AxeBuilder({ page }).analyze();
     serious = results.violations
