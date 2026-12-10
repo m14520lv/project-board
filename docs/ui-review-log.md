@@ -4,6 +4,38 @@ Screenshot review loop (SPEC §14.4), run after every milestone with at least 2 
 
 ---
 
+## Word-by-word link search and the confirmed send (2026-12-10, D-140, D-141)
+
+New states: link search results with matched words in bold, the card row's always-visible send arrow, the send confirm, and the "Not sent" failure. The demo is unpaired, so the arrow never shows there; these shots come from a one-off script against the E2E fake bridge, in light and dark at 1440 and 390, plus the demo board at the same sizes.
+
+### Pass 1
+| # | Checklist item | Finding | Fix |
+|---|---|---|---|
+| 1 | Copy reads naturally | The confirm showed the item's title as a bare gray line under "Post update to WT #2062?". It read as an orphan subtitle, not as where the post goes. | The line starts with a medium-weight "To": "To Checkout redesign". |
+| 2 | Hierarchy | The exact text that will post blended in with the meta lines around it, though it's the thing to check before sending. | It sits behind a 2 px `--ring` rule with 8 px inset, like a quote, and scrolls instead of clamping. |
+| 3 | Intentional details (touch) | At 390 px the open or hovered arrow painted a ~40 px square instead of the 22 px pill. `.send:hover` / `[data-open]` used the `background` shorthand, which resets the touch layout's `background-clip: content-box`. This predates the change, but the arrow now shows at rest, so it's easier to see. | Those rules (and the new failed and disabled states) set `background-color` only. |
+
+### Pass 2
+Re-shot all states in light and dark at 1440 and 390. The confirm reads title, destination, quoted text, then actions. Cancel has the focus ring. The open arrow is a 22 px pill on touch. "Not sent" is `--warn-text` with its icon in both modes. Bold search words keep the result's ink color. Nothing clips at 390. No further issues.
+
+The demo board itself is unchanged by this work (the arrow needs a paired bridge, and the board snapshots are untouched). Its suggestion rows are being reworked concurrently, so its end-of-session fixes were left to that change.
+
+## Word-by-word link search and the confirmed send (2026-12-10, D-140, D-141)
+
+New states: link search results with matched words in bold, the card row's always-visible send arrow, the send confirm, and the "Not sent" failure. The demo is unpaired, so the arrow never shows there; these shots come from a one-off script against the E2E fake bridge, in light and dark at 1440 and 390, plus the demo board at the same sizes.
+
+### Pass 1
+| # | Checklist item | Finding | Fix |
+|---|---|---|---|
+| 1 | Copy reads naturally | The confirm showed the item's title as a bare gray line under "Post update to WT #2062?". It read as an orphan subtitle, not as where the post goes. | The line starts with a medium-weight "To": "To Checkout redesign". |
+| 2 | Hierarchy | The exact text that will post blended in with the meta lines around it, though it's the thing to check before sending. | It sits behind a 2 px `--ring` rule with 8 px inset, like a quote, and scrolls instead of clamping. |
+| 3 | Intentional details (touch) | At 390 px the open or hovered arrow painted a ~40 px square instead of the 22 px pill. `.send:hover` / `[data-open]` used the `background` shorthand, which resets the touch layout's `background-clip: content-box`. This predates the change, but the arrow now shows at rest, so it's easier to see. | Those rules (and the new failed and disabled states) set `background-color` only. |
+
+### Pass 2
+Re-shot all states in light and dark at 1440 and 390. The confirm reads title, destination, quoted text, then actions. Cancel has the focus ring. The open arrow is a 22 px pill on touch. "Not sent" is `--warn-text` with its icon in both modes. Bold search words keep the result's ink color. Nothing clips at 390. No further issues.
+
+The demo board itself is unchanged by this work (the arrow needs a paired bridge, and the board snapshots are untouched). Its suggestion rows are being reworked concurrently, so its end-of-session fixes were left to that change.
+
 ## Settings → Tracker status-line spacing (2026-12-10)
 
 - Settings → Tracker: the "Bridge: …" status line sat flush on the Connect button (0 px), because it lives in a wrapper div that `.section`'s gap doesn't reach. Now hints and buttons after a status line in a wrapper get `margin-top: var(--space-2)` (8 px in light and dark, 1440 and 390). Sync, Assist, and the setup sheet's Bridge section were already spaced, and they're unchanged.

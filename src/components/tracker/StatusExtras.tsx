@@ -167,7 +167,11 @@ function SendConfirm({ project, entry, refLabel, inline, onCancel, onPost }: Con
   return (
     <div className={inline ? styles.confirmInline : undefined} role={inline ? 'group' : undefined} aria-label={inline ? `Post update to ${refLabel}?` : undefined} onKeyDown={onKeyDown}>
       <p className={styles.confirmTitle}>Post update to {refLabel}?</p>
-      {title && <p className={styles.confirmItem}>{title}</p>}
+      {title && (
+        <p className={styles.confirmItem}>
+          <span className={styles.confirmItemLabel}>To</span> {title}
+        </p>
+      )}
       <p className={styles.confirmText}>{entry.text}</p>
       {repeat && (
         <p className={styles.confirmWarn}>

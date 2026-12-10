@@ -349,7 +349,8 @@
 
 .send:hover,
 .send[data-open] {
-  background: var(--hover);
+  /* background-color, not the shorthand: the shorthand resets the touch layout's content-box clip (§12). */
+  background-color: var(--hover);
   color: var(--text);
 }
 
@@ -369,7 +370,7 @@
 }
 
 .send[aria-disabled='true']:hover {
-  background: none;
+  background-color: transparent;
   color: var(--text-4);
 }
 
@@ -383,7 +384,7 @@
 
 .send[data-failed]:hover,
 .send[data-failed][data-open] {
-  background: var(--warn-bg);
+  background-color: var(--warn-bg);
   color: var(--warn-text);
 }
 
@@ -423,10 +424,16 @@
   white-space: nowrap;
 }
 
+.confirmItemLabel {
+  font-weight: var(--fw-medium);
+}
+
 /* The exact text that will post, in full: it scrolls rather than clamps, so nothing is hidden before sending. */
 .confirmText {
   max-height: 160px;
   margin-top: var(--space-2);
+  padding-left: var(--space-2);
+  border-left: 2px solid var(--ring);
   overflow-y: auto;
   overscroll-behavior: contain;
   color: var(--text-2);
