@@ -99,7 +99,7 @@ export const ProjectSchema = z.object({
 export const TrackerSettingsSchema = z.object({
   name: z.string().min(1).max(40),
   label: z.string().min(1).max(8),
-  /** Retired (D-141): posting always asks first. Read as false from any board, and still written, so older apps parse it. */
+  /** Retired (D-143): posting always asks first. Read as false from any board, and still written, so older apps parse it. */
   autoPost: z.literal(false).catch(false),
 });
 

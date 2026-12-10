@@ -93,7 +93,7 @@ describe('migrate', () => {
   });
 });
 
-describe('retired auto-post (D-141)', () => {
+describe('retired auto-post (D-143)', () => {
   it('reads every board as auto-post off, and still writes the field for older apps', () => {
     const on = { ...emptyBoard(T0), settings: { ...defaultSettings(T0), tracker: { name: 'WT', label: 'WT', autoPost: true } } };
     const r = parseBoard(JSON.parse(JSON.stringify(on)));

@@ -591,7 +591,7 @@ A project can link to one item in an external work tracker. The card previews it
 - My own entries on a linked card get a send arrow (paper plane, 14 px). On the card row it always shows for an unsent current status; in the history list it's revealed on hover like the archive icon. It only shows on a device paired with a bridge, and works only while the bridge is connected; otherwise it stays, `aria-disabled`, with its tooltip saying why (checking, sign-in needed, or not reachable). Posting is §17.4.
 - Sending is idempotent. The post carries an idempotency key, `pb-<entryId>-<hash of text>`, so a retry never double-posts. `sentAt` and `sentExternalId` are stored on the entry, and the import skips the update with that ID, so my own post never comes back as a duplicate.
 
-### 17.4 Posting always asks first (D-141)
+### 17.4 Posting always asks first (D-143)
 - Nothing posts on its own: auto-post is gone. Saving a status never posts.
 - The arrow opens a confirm (a popover; in place inside the history list): "Post update to {label} #2062?", the linked item's title, and the exact text that will post, in full (it scrolls rather than clamps), as text. If that same text (ignoring spacing) already went to the item, from this card, as an import, or as its latest update, a warning line with an icon says "Already posted: this exact text went to {label} #2062 on {time}." Otherwise it shows "Last posted from this card {time}" when there is one.
 - **Cancel** has focus, so Enter or Esc backs out (Esc in the history list closes only the confirm). Only **Post update** calls the bridge.
@@ -615,7 +615,7 @@ A project can link to one item in an external work tracker. The card previews it
   - `Project.tracker`: `{id, orgId, url (https only), cached: {name, status, statusLabel, dri, shipDate, latestUpdate, fetchedAt}}` or null;
   - `Project.trackerUpdatedAt`;
   - on `StatusEntry`, optional `source`, `externalId`, `externalVersion`, `sentAt`, and `sentExternalId`;
-  - `settings.tracker`: `{name, label, autoPost}`. `autoPost` is retired (D-141): it reads as `false` from any board and is still written, so older app versions keep parsing it.
+  - `settings.tracker`: `{name, label, autoPost}`. `autoPost` is retired (D-143): it reads as `false` from any board and is still written, so older app versions keep parsing it.
 - **The cache** is written only when its content changes, so refreshes don't churn sync. "Synced …" uses this device's last sync time.
 - **Unit tests** (100%) cover reading bridge payloads, import, de-duplication, edits, supersede, sending, own-post recognition, the last post time, and repeat-text detection, ship-date tone, backoff, merge, and undo.
 - **E2E tests** run against a fake bridge served through Playwright routes on the real bridge URL. They cover linking by search, by number, and by link, plus Esc; the preview; import; send through the confirm (Cancel, Esc, Post update, a repeat warning, a failed post, a disconnected bridge), and that an old board with auto-post on never posts by itself; needs sign-in; bridge offline; a device with no bridge; Origin rejection; and pairing (with and without an opener, the in-app Allow link, a single-use claim, a claim from another origin, expiry, Cancel on either side, and an older opener-only bridge), Disconnect, and bridge-side revoke.
