@@ -4,7 +4,10 @@ import { test as base, expect, type BrowserContext, type Page } from '@playwrigh
 /** Wednesday, Dec 2 2026, 9:30 local. The fixed "now" for deterministic tests (§14.2). */
 export const FIXED_NOW = new Date('2026-12-02T09:30:00-08:00');
 
-type Fixtures = { consoleGuard: void; noRealBridge: void; seedSetup: void; animationTimeline: void };
+type Fixtures = { consoleGuard: void; noRealBridge: void; seedSetup: void; animationTimeline: void; nativeTiming: void };
+
+/** The browser's own clock and frames, kept on `window.native` before a test installs its clock (D-144). */
+export type NativeTiming = { now: () => number; raf: (cb: FrameRequestCallback) => number };
 type Options = { setupSeen: boolean };
 
 export const SETUP_KEY = 'project-board:setup-done';
@@ -44,6 +47,19 @@ export const test = base.extend<Fixtures & Options>({
             set.call(this, typeof value === 'number' ? value - shift : value);
           },
         });
+      });
+      await use();
+    },
+    { auto: true },
+  ],
+  // The installed clock's performance.now() counts whole milliseconds, and its requestAnimationFrame is a timer that
+  // isn't tied to painting. Measurements of keystroke cost and of what each painted frame shows use these instead.
+  // Fixture init scripts run before the clock's, so these are the browser's own.
+  nativeTiming: [
+    async ({ context }, use) => {
+      await context.addInitScript(() => {
+        const native: NativeTiming = { now: performance.now.bind(performance), raf: requestAnimationFrame.bind(window) };
+        (window as unknown as { native: NativeTiming }).native = native;
       });
       await use();
     },
@@ -119,15 +135,37 @@ export async function expectNoSeriousA11yViolations(page: Page): Promise<void> {
     page.evaluate(
       () => document.getAnimations().filter((a) => a.playState === 'running' && Number.isFinite(Number(a.effect?.getComputedTiming().endTime))).length,
     );
+  // Motion runs a fade that also moves or scales on JS frames, not WAAPI, so getAnimations() can't see it. Every
+  // element's opacity that isn't 1, sampled twice ~100 ms apart, must agree before a scan and still agree after (D-145).
+  // Endless animations (the syncing dot's pulse) are left out, as above.
+  const fades = () =>
+    page.evaluate(() =>
+      [...document.querySelectorAll('*')]
+        .map((e, i) => [i, getComputedStyle(e).opacity, e.getAnimations().some((a) => !Number.isFinite(Number(a.effect?.getComputedTiming().endTime)))] as const)
+        .filter(([, o, endless]) => o !== '1' && !endless)
+        .map(([i, o]) => `${i}:${o}`)
+        .join(' '),
+    );
+  const still = async () => {
+    await expect
+      .poll(async () => {
+        const a = await fades();
+        await page.waitForTimeout(100);
+        return a === (await fades());
+      })
+      .toBe(true);
+    return fades();
+  };
   let serious: string[] = [];
   for (let attempt = 0; attempt < 3; attempt++) {
     await expect.poll(entering).toBe(0);
     const before = await settled();
+    const opacities = await still();
     const results = await new AxeBuilder({ page }).analyze();
     serious = results.violations
       .filter((v) => v.impact === 'serious' || v.impact === 'critical')
       .map((v) => `${v.id}: ${v.help} (${v.nodes.map((n) => n.target.join(' ')).join(', ')})`);
-    if ((await toasts()) === before) break;
+    if ((await toasts()) === before && (await fades()) === opacities) break;
   }
   expect(serious, 'serious/critical axe violations').toEqual([]);
 }

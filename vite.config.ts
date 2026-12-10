@@ -32,6 +32,9 @@ export default defineConfig(({ command, isPreview }) => ({
   build: {
     target: 'es2022',
     sourcemap: false,
+    // Lazy chunks load in the background anyway (D-62), and their preload links make WebKit warn on a slow device when
+    // the import that uses them lands over 3 s after load (D-146). The page's own preloads stay; CSS is never dropped.
+    modulePreload: { resolveDependencies: (_file, deps, { hostType }) => (hostType === 'html' ? deps : []) },
     // M9 (D-62): the framework is its own long-cached chunks. Only named packages, so lazy ones like chrono-node stay lazy.
     rolldownOptions: {
       output: {

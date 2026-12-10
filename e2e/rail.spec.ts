@@ -238,7 +238,8 @@ test.describe('rail drag (M5, §8)', () => {
       await page.mouse.move(from.x + 120, from.y + from.height / 2 + ((to.y - from.y) * i) / 12 - 4);
       await settle(page, 2);
     }
-    await expect(railRow(page, 'Compare the two renewal quotes').locator('..')).toBeAttached();
+    // Release only once collision detection has caught up with the last move; a busy runner can lag it by frames.
+    await expect(page.locator('[id^="DndLiveRegion"]')).toHaveText(/^Compare the two renewal quotes is over Today, numbered, as number 1\.$/);
     await page.mouse.up();
     await settle(page);
     await expectInSync(page);
