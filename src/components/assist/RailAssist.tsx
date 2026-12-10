@@ -1,16 +1,22 @@
-import { CalendarClock, ChevronRight, Hourglass, X } from 'lucide-react';
-import { memo, useMemo, useState } from 'react';
-import { dismiss, runSuggestion, useRailSuggestions } from '../../assist/useAssist';
+import { CalendarClock, ChevronRight, Folder, Hourglass, X } from 'lucide-react';
+import { memo, useMemo, useRef, useState } from 'react';
+import { useShallow } from 'zustand/react/shallow';
+import { addChat, dismiss, runSuggestion, useRailSuggestions } from '../../assist/useAssist';
 import { usePlanContext } from '../../hooks/usePlan';
 import { dayLoad, formatMinutes, formatUpNext, upNext } from '../../logic/calendar';
-import type { CalendarEvent } from '../../logic/schema';
+import { liveProjects } from '../../logic/ops';
+import type { CalendarEvent, Project } from '../../logic/schema';
+import type { Suggestion } from '../../logic/suggest';
 import { useBoard } from '../../store/board';
 import { useUi } from '../../store/ui';
+import { Popover } from '../Popover';
 import rail from '../TodayRail.module.css';
-import { ACTION_LABEL, SuggestionMenu } from './CardAssist';
+import menu from '../card/CardMenu.module.css';
+import { ACTION_LABEL, MessageLink, SuggestionMenu } from './CardAssist';
 import styles from './Assist.module.css';
 
 const NONE: CalendarEvent[] = [];
+const NO_PROJECTS: Project[] = [];
 
 const useEvents = () => useBoard((s) => (s.board?.settings.calendar ? (s.board.calendar?.events ?? NONE) : NONE));
 
@@ -80,10 +86,15 @@ export const RailSuggestions = memo(function RailSuggestions() {
             <li key={s.key} className={styles.railItem}>
               <span>{s.text}</span>
               {s.detail && <span className={`${styles.railDetail} tabular`}>{s.detail}</span>}
+              <MessageLink action={s.action} />
               <span className={styles.railActions}>
-                <button type="button" className={styles.quiet} onClick={() => runSuggestion(s, ctx)}>
-                  {ACTION_LABEL[s.action.type]}
-                </button>
+                {s.action.type === 'chat' ? (
+                  <AddToMenu s={s} />
+                ) : (
+                  <button type="button" className={styles.quiet} onClick={() => runSuggestion(s, ctx)}>
+                    {ACTION_LABEL[s.action.type]}
+                  </button>
+                )}
                 <button type="button" className={styles.icon} aria-label={`Dismiss: ${s.text}`} onClick={() => dismiss(s)}>
                   <X size={14} strokeWidth={1.75} aria-hidden="true" />
                 </button>
@@ -96,3 +107,43 @@ export const RailSuggestions = memo(function RailSuggestions() {
     </div>
   );
 });
+
+/** §18.9 a chat to-do no card matched: Add asks which card it goes on. */
+function AddToMenu({ s }: { s: Suggestion }) {
+  const ctx = usePlanContext();
+  const projects = useBoard(useShallow((st) => (st.board ? liveProjects(st.board) : NO_PROJECTS)));
+  const trigger = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button
+        ref={trigger}
+        type="button"
+        className={styles.quiet}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        disabled={projects.length === 0}
+        onClick={() => setOpen((o) => !o)}
+      >
+        Add to…
+      </button>
+      <Popover anchor={trigger.current} open={open} onClose={() => setOpen(false)} label="Add to which card" role="menu" align="start">
+        {projects.map((p) => (
+          <button
+            key={p.id}
+            type="button"
+            role="menuitem"
+            className={menu.item}
+            onClick={() => {
+              setOpen(false);
+              addChat(s, p.id, ctx);
+            }}
+          >
+            <Folder size={14} strokeWidth={1.75} aria-hidden="true" />
+            {p.title || 'Untitled'}
+          </button>
+        ))}
+      </Popover>
+    </>
+  );
+}

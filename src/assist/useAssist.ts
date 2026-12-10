@@ -1,51 +1,66 @@
 import { useMemo } from 'react';
 import { usePlanContext } from '../hooks/usePlan';
 import { matchKey, nextMeetings } from '../logic/calendar';
+import type { ChatCommitment } from '../logic/chat';
 import { insertItems, newItem } from '../logic/editor';
 import type { PlanContext } from '../logic/plan';
 import { planFor } from '../logic/schedule';
 import type { BoardData, CalendarEvent } from '../logic/schema';
-import { cardSuggestions, dismissSuggestion, muteUntil, railSuggestions, setKindOff, setMuted, suggestions, type Suggestion } from '../logic/suggest';
+import {
+  addChatItem,
+  cardSuggestions,
+  dismissSuggestion,
+  muteUntil,
+  railSuggestions,
+  setKindOff,
+  setMuted,
+  suggestions,
+  type Suggestion,
+} from '../logic/suggest';
 import { useBoard } from '../store/board';
 import { useToasts } from '../store/toasts';
 import { useUi } from '../store/ui';
+import { useChat } from './chat';
 import { useAiAvailability } from './engine';
 
 /** §18.4 suggestions, computed once per board version however many cards ask, like the priority ranks. */
-let cache: { board: BoardData; ctx: PlanContext; ai: boolean; list: Suggestion[]; cards: Map<string, Suggestion> } | null = null;
+type Chat = readonly ChatCommitment[];
+let cache: { board: BoardData; ctx: PlanContext; ai: boolean; chat: Chat; list: Suggestion[]; cards: Map<string, Suggestion> } | null = null;
 
-function cached(board: BoardData, ctx: PlanContext, ai: boolean) {
-  if (cache?.board !== board || cache.ctx !== ctx || cache.ai !== ai) {
-    const list = suggestions(board, ctx, { ai });
-    cache = { board, ctx, ai, list, cards: cardSuggestions(list) };
+function cached(board: BoardData, ctx: PlanContext, ai: boolean, chat: Chat) {
+  if (cache?.board !== board || cache.ctx !== ctx || cache.ai !== ai || cache.chat !== chat) {
+    const list = suggestions(board, ctx, { ai, chat });
+    cache = { board, ctx, ai, chat, list, cards: cardSuggestions(list) };
   }
   return cache;
 }
 
-export const suggestionsFor = (board: BoardData, ctx: PlanContext, ai: boolean): Suggestion[] => cached(board, ctx, ai).list;
-const cardFor = (board: BoardData, ctx: PlanContext, ai: boolean, projectId: string) => cached(board, ctx, ai).cards.get(projectId) ?? null;
+export const suggestionsFor = (board: BoardData, ctx: PlanContext, ai: boolean, chat: Chat): Suggestion[] => cached(board, ctx, ai, chat).list;
+const cardFor = (board: BoardData, ctx: PlanContext, ai: boolean, chat: Chat, projectId: string) => cached(board, ctx, ai, chat).cards.get(projectId) ?? null;
 
-const sig = (s: Suggestion | null | undefined) => (s ? `${s.key}\u0000${s.text}\u0000${s.detail}` : '');
+const sig = (s: Suggestion | null | undefined) => (s ? `${s.key}\u0000${s.text}\u0000${s.detail}\u0000${s.projectId}` : '');
 
 /** A card's one suggestion. The selector returns a string, so typing elsewhere doesn't re-render the card. */
 export function useCardSuggestion(projectId: string): Suggestion | null {
   const ctx = usePlanContext();
   const ai = useAiAvailability() === 'ready';
-  const key = useBoard((s) => (s.board ? sig(cardFor(s.board, ctx, ai, projectId)) : ''));
+  const chat = useChat((s) => s.commitments);
+  const key = useBoard((s) => (s.board ? sig(cardFor(s.board, ctx, ai, chat, projectId)) : ''));
   return useMemo(() => {
     const board = useBoard.getState().board;
-    return key && board ? cardFor(board, ctx, ai, projectId) : null;
-  }, [key, ctx, ai, projectId]);
+    return key && board ? cardFor(board, ctx, ai, chat, projectId) : null;
+  }, [key, ctx, ai, chat, projectId]);
 }
 
 export function useRailSuggestions(): Suggestion[] {
   const ctx = usePlanContext();
   const ai = useAiAvailability() === 'ready';
-  const key = useBoard((s) => (s.board ? railSuggestions(suggestionsFor(s.board, ctx, ai)).map(sig).join('\u0001') : ''));
+  const chat = useChat((s) => s.commitments);
+  const key = useBoard((s) => (s.board ? railSuggestions(suggestionsFor(s.board, ctx, ai, chat)).map(sig).join('\u0001') : ''));
   return useMemo(() => {
     const board = useBoard.getState().board;
-    return key && board ? railSuggestions(suggestionsFor(board, ctx, ai)) : [];
-  }, [key, ctx, ai]);
+    return key && board ? railSuggestions(suggestionsFor(board, ctx, ai, chat)) : [];
+  }, [key, ctx, ai, chat]);
 }
 
 /**
@@ -79,6 +94,16 @@ const toast = (message: string, step: ReturnType<ReturnType<typeof useBoard.getS
   if (step) useToasts.getState().show(message, { label: 'Undo', run: () => useBoard.getState().revert(step) });
 };
 
+/** Add on a chat to-do, into the given card. One undo step brings the suggestion back too. */
+export function addChat(s: Suggestion, projectId: string, ctx: PlanContext): void {
+  if (s.action.type !== 'chat') return;
+  const a = s.action;
+  const { commit, breakGroup } = useBoard.getState();
+  breakGroup();
+  const step = commit((b, t) => addChatItem(b, s, a, projectId, crypto.randomUUID(), ctx, t));
+  toast(`Added “${a.text}”`, step);
+}
+
 /** The suggestion's main button. Adding and moving are undoable edits; the rest open a sheet or the composer. */
 export function runSuggestion(s: Suggestion, ctx: PlanContext): void {
   const a = s.action;
@@ -110,6 +135,9 @@ export function runSuggestion(s: Suggestion, ctx: PlanContext): void {
       return;
     case 'match':
       ui.openSheet({ kind: 'match', eventTitle: a.eventTitle, dismiss: { key: s.key, expires: s.expires } });
+      return;
+    case 'chat':
+      if (a.projectId) addChat(s, a.projectId, ctx);
   }
 }
 

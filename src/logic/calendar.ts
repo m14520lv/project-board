@@ -126,7 +126,7 @@ export function matchScore(project: Pick<Project, 'title' | 'keywords'>, event: 
 export const MATCH_MIN = 2;
 
 /** The one project an event is about, or null when none scores enough or two tie. */
-export function matchProject(projects: readonly Project[], event: CalendarEvent): Project | null {
+export function matchProject(projects: readonly Project[], event: Pick<CalendarEvent, 'title'>): Project | null {
   let best: Project | null = null;
   let bestScore = 0;
   let tie = false;

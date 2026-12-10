@@ -3,6 +3,7 @@ import { memo, useRef, useState } from 'react';
 import { dismiss, mute, runSuggestion, turnOffKind, useCardSuggestion, useNextMeeting } from '../../assist/useAssist';
 import { usePlanContext } from '../../hooks/usePlan';
 import { formatWhen } from '../../logic/calendar';
+import { safePermalink } from '../../logic/chat';
 import type { Suggestion, SuggestionAction } from '../../logic/suggest';
 import { openSettings } from '../../store/actions';
 import { Popover } from '../Popover';
@@ -17,7 +18,21 @@ export const ACTION_LABEL: Record<SuggestionAction['type'], string> = {
   move: 'Move',
   digest: 'Open',
   match: 'Choose',
+  chat: 'Add',
 };
+
+/** §18.9 the chat message a to-do came from, in a new tab. Only an https link is ever an href. */
+export function MessageLink({ action }: { action: SuggestionAction }) {
+  const href = action.type === 'chat' ? safePermalink(action.permalink) : null;
+  if (action.type !== 'chat' || !href) return null;
+  return (
+    <Tooltip content={[action.channel && `In ${action.channel}`, action.snippet && `“${action.snippet}”`].filter(Boolean).join(' · ') || null}>
+      <a className={styles.link} href={href} target="_blank" rel="noopener noreferrer" data-message-link="">
+        Open message<span className="sr-only"> (new tab)</span>
+      </a>
+    </Tooltip>
+  );
+}
 
 /** §18.2 the card's next matched meeting, one gray line. The prep suggestion already names it, so then it steps aside. */
 export const CardMeeting = memo(function CardMeeting({ projectId }: { projectId: string }) {
@@ -51,7 +66,13 @@ function SuggestionRow({ s }: { s: Suggestion }) {
       <span className={styles.ghost} aria-hidden="true" />
       <span className={styles.suggestionBody}>
         <span className={styles.suggestionText}>{s.text}</span>
-        {s.detail && <span className={`${styles.suggestionDetail} tabular`}>{s.detail}</span>}
+        {(s.detail || s.action.type === 'chat') && (
+          <span className={`${styles.suggestionDetail} tabular`}>
+            {s.detail}
+            {s.detail && s.action.type === 'chat' && ' '}
+            <MessageLink action={s.action} />
+          </span>
+        )}
       </span>
       <span className={styles.suggestionActions}>
         <button type="button" className={styles.quiet} onClick={() => runSuggestion(s, ctx)}>

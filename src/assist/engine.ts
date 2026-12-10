@@ -5,6 +5,7 @@ import { useBoard } from '../store/board';
 import * as bridge from '../tracker/bridge';
 import { BridgeError, type BridgeInfo, type Capability } from '../tracker/bridge';
 import { useTracker } from '../tracker/engine';
+import { onChatHealth, resetChat } from './chat';
 
 /**
  * §18.1 the assist engine: what the paired bridge can do (AI, calendar), the calendar refresh, and AI calls. With no
@@ -26,10 +27,12 @@ const set = useAssist.setState;
 export function onHealth(info: BridgeInfo): void {
   set({ ai: info.capabilities.ai, calendar: info.capabilities.calendar });
   if (info.capabilities.calendar !== 'off') void refreshCalendar();
+  onChatHealth(info.capabilities.chat);
 }
 
 export function onDisconnect(): void {
   set({ ai: 'off', calendar: 'off', connectUrl: null, reading: false });
+  resetChat();
 }
 
 export async function refreshCalendar(): Promise<void> {

@@ -4,6 +4,28 @@ Screenshot review loop (SPEC §14.4), run after every milestone with at least 2 
 
 ---
 
+## Chat to-dos (2026-12-10, D-141, D-142)
+
+New states: a chat suggestion on a card (with and without hover), a due-dated one, the rail's unmatched one with Add to…, and Settings → Assist with the Chat to-dos switch. The demo has no bridge, so the shots come from a one-off Playwright script against the fake bridge's chat endpoint, in light and dark at 1440 and 390.
+
+### Pass 1
+| # | Checklist item | Finding | Fix |
+|---|---|---|---|
+| 1 | Copy reads naturally | When the detail wrapped, the meeting time split across lines ("…review, Today / 11:00 AM"). | The time joins with non-breaking spaces, so it wraps as one piece. |
+| 2 | Intentional details | "Open message" sat 2 px right of the text above it, from the shared `.link` padding. | No padding on the link inside suggestion rows and the rail list, as in the rail's day line. |
+| 3 | Copy reads naturally | A to-do with only a date showed a bare "Tue", which read like a time. | "Due Tue", "Due today", "Due tomorrow", and "before {meeting}, due Fri". |
+| 4 | Copy reads naturally | The Assist intro still listed only AI and the calendar. | "AI, your work calendar, and chat to-dos run through the bridge on your Mac." |
+
+### Pass 2
+| # | Checklist item | Finding | Fix |
+|---|---|---|---|
+| 1 | Nothing overlaps or clips at 390 | At 390 the wrapped detail's second line sat on top of "Open message", which hung past the card's bottom edge. The link was its own item in a baseline-aligned wrapping flex row, so it lined up with the detail's first baseline. | The link flows inline inside the detail text (and doesn't break inside itself). |
+
+### Pass 3
+Re-shot all states. The detail and link read as one gray line or two, with no overlap at 390. DO TODAY and DO TMRW are still the loudest things on each card; the chat rows are `--text-3` with no fill or color. Hover reveals × and ⋯ only. The disabled switch steps down to `--text-3` with its reason. No further issues.
+
+The demo board's end-of-session pass wasn't run with this change: the feature is off by default and the demo has no bridge, so the board is unchanged (its snapshots pass untouched).
+
 ## Word-by-word link search and the confirmed send (2026-12-10, D-140, D-143)
 
 New states: link search results with matched words in bold, the card row's always-visible send arrow, the send confirm, and the "Not sent" failure. The demo is unpaired, so the arrow never shows there; these shots come from a one-off script against the E2E fake bridge, in light and dark at 1440 and 390, plus the demo board at the same sizes.

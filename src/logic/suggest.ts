@@ -1,10 +1,12 @@
 import { addDays, startOfWeek } from 'date-fns';
 import { dayLoad, DAY_END_HOUR, formatMinutes, formatWhen, ITEM_MINUTES, matchedMeetings, matchProject, meetings } from './calendar';
+import { channelLabel, chatExpires, chatItemText, chatKey, type ChatCommitment } from './chat';
+import { insertItems, newItem } from './editor';
 import { toISODate } from './format';
 import { liveProjects } from './ops';
-import type { PlanContext } from './plan';
+import { shortDay, tomorrowName, type PlanContext } from './plan';
 import { railModel } from './rail';
-import type { ItemRef } from './schedule';
+import { setDue, type ItemRef } from './schedule';
 import type { BoardData, CalendarEvent, Project, Settings, SuggestionKind, SuggestionSettings } from './schema';
 import { fold } from './search';
 import { statusOverdue } from './stale';
@@ -22,7 +24,18 @@ export type SuggestionAction =
   | { type: 'move'; refs: ItemRef[] }
   | { type: 'status'; projectId: string }
   | { type: 'digest' }
-  | { type: 'match'; eventTitle: string };
+  | { type: 'match'; eventTitle: string }
+  /** §18.9 a commitment from my own chat messages. With no project, the user picks one when adding. */
+  | {
+      type: 'chat';
+      projectId: string | null;
+      text: string;
+      /** Any date, not just today or tomorrow (D-142). */
+      due: string | null;
+      permalink: string;
+      snippet: string | null;
+      channel: string | null;
+    };
 
 export interface Suggestion {
   /** Stable while the situation lasts, so a dismissal sticks. */
@@ -40,6 +53,8 @@ export interface Suggestion {
 export interface SuggestOptions {
   /** The bridge can reach the AI right now. */
   ai: boolean;
+  /** §18.9 the last chat read on this device. */
+  chat?: readonly ChatCommitment[];
 }
 
 /** Meetings this close are too late to prep for; follow-ups are offered for this long after one ends. */
@@ -198,6 +213,89 @@ function match(board: BoardData, ctx: PlanContext): Suggestion[] {
   ];
 }
 
+export interface ChatTarget {
+  project: Project | null;
+  /** The item's date: the meeting's day, else the commitment's own date. Never before today. */
+  due: string | null;
+  meeting: { title: string; start: string | null } | null;
+}
+
+/**
+ * Where a chat commitment goes (§18.9): the card its meeting matches (the synced calendar's title wins over the
+ * bridge's copy), else the card its own words match, else none. Matching is the meeting matching (D-120).
+ */
+export function chatTarget(board: BoardData, c: ChatCommitment, ctx: PlanContext): ChatTarget {
+  const projects = liveProjects(board);
+  const event = c.eventId ? board.calendar?.events.find((e) => e.id === c.eventId) : undefined;
+  const title = event?.title.trim() || c.eventTitle;
+  const meeting = title ? { title, start: event?.start ?? c.eventStart ?? null } : null;
+  const project = (meeting && matchProject(projects, meeting)) || matchProject(projects, { title: c.text });
+  const date = meeting?.start ? toISODate(new Date(meeting.start)) : (c.due ?? null);
+  return { project, due: date !== null && date < ctx.today ? ctx.today : date, meeting };
+}
+
+/** "Today", "Tomorrow" (or "Mon"), "Fri", "Dec 18". */
+export function dayWord(day: string, ctx: PlanContext): string {
+  if (day === ctx.today) return 'Today';
+  if (day === ctx.next) return tomorrowName(ctx);
+  return shortDay(day, ctx);
+}
+
+/** Keeps "Today 11:00 AM" on one line when the detail wraps. */
+const together = (t: string) => t.replace(/ /g, '\u00a0');
+
+/** "before Pricing review, Today 11:00 AM", "before Pricing review, due Fri", "Due today", or nothing. */
+function chatDetail(meeting: ChatTarget['meeting'], due: string | null, ctx: PlanContext): string {
+  const day = due ? dayWord(due, ctx) : null;
+  const word = day === 'Today' || day === 'Tomorrow' ? day.toLowerCase() : day;
+  if (meeting?.start) return `before ${meeting.title}, ${together(formatWhen(meeting.start, ctx.now))}`;
+  if (meeting) return word ? `before ${meeting.title}, due ${together(word)}` : `before ${meeting.title}`;
+  return word ? `Due ${together(word)}` : '';
+}
+
+/** True once the message's link is in a live item anywhere, so an added commitment never comes back. */
+const added = (board: BoardData, permalink: string) =>
+  liveProjects(board).some((p) => p.items.some((i) => !i.deletedAt && i.text.includes(permalink)));
+
+function chat(board: BoardData, ctx: PlanContext, list: readonly ChatCommitment[]): Suggestion[] {
+  const out: Suggestion[] = [];
+  for (const c of list) {
+    if (added(board, c.permalink)) continue;
+    const { project, due, meeting } = chatTarget(board, c, ctx);
+    const projectId = project?.id ?? null;
+    out.push({
+      key: chatKey(c.id),
+      kind: 'chat',
+      projectId,
+      text: `From chat: ${c.text}`,
+      detail: chatDetail(meeting, due, ctx),
+      action: { type: 'chat', projectId, text: c.text, due, permalink: c.permalink, snippet: c.sourceSnippet || null, channel: channelLabel(c.channelName) },
+      expires: chatExpires(c),
+    });
+  }
+  return out;
+}
+
+/**
+ * Add on a chat suggestion: one checkbox row with the message link in its text, dated, plus the dismissal, in one
+ * step, so Undo brings the suggestion back. Never called without the user's click.
+ */
+export function addChatItem(
+  board: BoardData,
+  s: Pick<Suggestion, 'key' | 'expires'>,
+  a: Extract<SuggestionAction, { type: 'chat' }>,
+  projectId: string,
+  id: string,
+  ctx: PlanContext,
+  now: string,
+): BoardData {
+  const row = newItem(id, 'check', chatItemText(a.text, a.permalink), 0, now);
+  const inserted = insertItems(board, projectId, null, [row], now);
+  if (inserted === board) return board;
+  const dated = a.due ? setDue(inserted, projectId, [id], a.due, ctx, now) : inserted;
+  return dismissSuggestion(dated, s, new Date(now));
+}
+
 /** Every live suggestion, minus muted kinds and dismissed keys. Card ones come first, in board order. */
 export function suggestions(board: BoardData, ctx: PlanContext, opts: SuggestOptions): Suggestion[] {
   const s = board.settings.suggestions;
@@ -206,6 +304,7 @@ export function suggestions(board: BoardData, ctx: PlanContext, opts: SuggestOpt
   const calendar = board.settings.calendar && board.calendar !== null;
   const all = [
     ...(calendar ? [...prep(board, ctx), ...followup(board, ctx, opts)] : []),
+    ...(board.settings.chat ? chat(board, ctx, opts.chat ?? []) : []),
     ...status(board, ctx, opts),
     ...(calendar ? [...overload(board, ctx), ...match(board, ctx)] : []),
     ...digest(board, ctx),
@@ -213,12 +312,15 @@ export function suggestions(board: BoardData, ctx: PlanContext, opts: SuggestOpt
   return all.filter((x) => !s.off.includes(x.kind) && !(s.dismissed[x.key] && ms(s.dismissed[x.key]!) > t));
 }
 
-const CARD_ORDER: SuggestionKind[] = ['followup', 'prep', 'status'];
+const CARD_ORDER: SuggestionKind[] = ['followup', 'chat', 'prep', 'status'];
 
 /** At most this many cards show a suggestion at once, so the board never fills up with them. */
 export const MAX_CARD_SUGGESTIONS = 2;
 
-/** A fresh follow-up beats prep, prep beats a status draft; within a kind, the sooner one (its meeting ends first). */
+/**
+ * A fresh follow-up beats a chat to-do, which beats prep, which beats a status draft; within a kind, the sooner one (its
+ * meeting ends first).
+ */
 const rank = (a: Suggestion, b: Suggestion) =>
   CARD_ORDER.indexOf(a.kind) - CARD_ORDER.indexOf(b.kind) || ms(a.expires) - ms(b.expires) || (a.key < b.key ? -1 : 1);
 
@@ -279,6 +381,7 @@ export function setKindOff(board: BoardData, kind: SuggestionKind, off: boolean,
 export const SUGGESTION_LABELS: Record<SuggestionKind, string> = {
   prep: 'Prep before meetings',
   followup: 'Follow-ups after meetings',
+  chat: 'To-dos from chat',
   overload: 'Full-day warnings',
   status: 'Status drafts',
   digest: 'Friday wrap-up',

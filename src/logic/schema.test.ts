@@ -34,6 +34,7 @@ describe('parseBoard', () => {
       suggestions: { enabled: true, off: [], mutedUntil: null, dismissed: {} },
       calendar: true,
       ai: true,
+      chat: false,
       setupDone: false,
       updatedAt: T0,
     });
@@ -139,6 +140,15 @@ describe('v2 → v3 (§18)', () => {
     expect(r.data.projects[0]!.keywords).toEqual([]);
     expect(r.data.calendar).toBeNull();
     expect(r.data.settings).toMatchObject({ calendar: true, ai: true, suggestions: { enabled: true, off: [] } });
+  });
+
+  it('leaves chat to-dos off for boards saved before them, and drops suggestion kinds it doesn’t know (D-141)', () => {
+    const settings = { updatedAt: T0, suggestions: { enabled: true, off: ['chat', 'from-a-newer-app', 'prep'], mutedUntil: null, dismissed: {} } };
+    const r = parseBoard(JSON.parse(JSON.stringify({ ...emptyBoard(T0), settings })));
+    expect(r.kind).toBe('ok');
+    if (r.kind !== 'ok') return;
+    expect(r.data.settings.chat).toBe(false);
+    expect(r.data.settings.suggestions.off).toEqual(['chat', 'prep']);
   });
 
   it('keeps keywords that are already there and tolerates odd shapes', () => {

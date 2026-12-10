@@ -20,7 +20,7 @@ export type BridgeErrorKind = 'offline' | 'unpaired' | 'needs_login' | 'needs_co
 export class BridgeError extends Error {
   constructor(
     readonly kind: BridgeErrorKind,
-    /** For needs_connect: the https page that grants calendar access. */
+    /** For needs_connect: the https page that grants calendar (or chat) access. */
     readonly connectUrl: string | null = null,
   ) {
     super(kind);
@@ -40,7 +40,7 @@ export interface BridgeInfo {
   loginHint: string;
   state: 'ready' | 'needs_login';
   paired: boolean;
-  capabilities: { ai: Capability; calendar: Capability };
+  capabilities: { ai: Capability; calendar: Capability; chat: Capability };
 }
 
 export function getToken(): string | null {
@@ -76,6 +76,7 @@ export function readInfo(raw: unknown): BridgeInfo | null {
     capabilities: {
       ai: capability((r.capabilities as Record<string, unknown> | undefined)?.ai),
       calendar: capability((r.capabilities as Record<string, unknown> | undefined)?.calendar),
+      chat: capability((r.capabilities as Record<string, unknown> | undefined)?.chat),
     },
   };
 }
@@ -101,7 +102,7 @@ const KINDS: Record<string, BridgeErrorKind> = {
   too_large: 'bad_request',
 };
 
-async function call(path: string, init: RequestInit = {}, timeoutMs = READ_TIMEOUT_MS, signal?: AbortSignal): Promise<unknown> {
+export async function call(path: string, init: RequestInit = {}, timeoutMs = READ_TIMEOUT_MS, signal?: AbortSignal): Promise<unknown> {
   const token = getToken();
   const headers = new Headers(init.headers);
   if (token) headers.set('authorization', `Bearer ${token}`);

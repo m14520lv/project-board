@@ -105,13 +105,15 @@ export const TrackerSettingsSchema = z.object({
 
 export const DEFAULT_TRACKER_SETTINGS = { name: 'Tracker', label: 'Tracker', autoPost: false } as const;
 
-export const SUGGESTION_KINDS = ['prep', 'followup', 'overload', 'status', 'digest', 'match'] as const;
+export const SUGGESTION_KINDS = ['prep', 'followup', 'chat', 'overload', 'status', 'digest', 'match'] as const;
 export const SuggestionKindSchema = z.enum(SUGGESTION_KINDS);
+const isSuggestionKind = (k: string): k is SuggestionKind => (SUGGESTION_KINDS as readonly string[]).includes(k);
 
 /** §18.4: on by default, quiet, and mutable per kind or for a while. Dismissals expire, so the map stays small. */
 export const SuggestionSettingsSchema = z.object({
   enabled: z.boolean(),
-  off: z.array(SuggestionKindSchema),
+  /** Kinds this client doesn't know (from a newer one) are dropped rather than failing the board (D-141). */
+  off: z.array(z.string()).transform((list) => list.filter(isSuggestionKind)),
   mutedUntil: ISOTime.nullable(),
   dismissed: z.record(z.string().min(1).max(120), ISOTime),
 });
@@ -151,6 +153,8 @@ export const SettingsSchema = z.object({
   calendar: z.boolean().default(true),
   /** Offer AI actions through the bridge (§18.5). */
   ai: z.boolean().default(true),
+  /** Suggest to-dos from my own chat messages through the bridge (§18.9). Opt-in. */
+  chat: z.boolean().default(false),
   /** The first-run setup was finished or skipped (§19). Syncs, so a second device on the same data skips it. */
   setupDone: z.boolean().default(false),
   updatedAt: ISOTime,

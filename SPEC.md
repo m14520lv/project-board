@@ -628,10 +628,11 @@ A project can link to one item in an external work tracker. The card previews it
 The bridge (§17) can also run AI prompts and read my work calendar (D-118). Everything here is gray and quiet. It never competes with DO TODAY, DO TMRW, or ADDRESS, and nothing changes the board until I approve it (D-121).
 
 ### 18.1 Bridge capabilities
-- `GET /health` adds `capabilities: {ai, calendar}`, each `off`, `ready`, `needs_login`, or (calendar) `needs_connect`.
+- `GET /health` adds `capabilities: {ai, calendar, chat}`, each `off`, `ready`, `needs_login`, or (calendar, chat) `needs_connect`. A missing key reads as `off`.
 - `POST /ai/json` takes `{system, user, image?}` and answers `{json}`. Images are PNG, JPEG, or WebP up to 5 MB (D-122). Rate limit 20 a minute.
 - `GET /calendar/events?days=7` answers `{events, fetchedAt}` with titles and times only (D-119). `409 needs_connect` carries the https page that grants access, shown as **Connect calendar** in Settings. Rate limit 30 a minute.
 - The calendar is read with each /health answer and on **Read now**. The snapshot syncs, so other devices show it too.
+- `GET /chat/commitments?since=&v=1` is §18.9's chat to-dos.
 
 ### 18.2 Meetings on cards and the rail
 - Meetings match projects by title words and keywords (D-120). **Meeting keywords…** in the card's ⋯ menu edits them and lists what matches now.
@@ -651,6 +652,7 @@ The bridge (§17) can also run AI prompts and read my work calendar (D-118). Eve
   - *Full day:* before 18:00, when the open items run 30+ minutes past the free time. Move pushes the last unnumbered ones to tomorrow.
   - *Friday wrap-up:* on the last workday of the week from 14:00, if anything got done.
   - *Match:* an unmatched, one-off meeting with 3+ people asks "Which project is {title} for?".
+  - *Chat to-dos:* a commitment from my own chat messages (§18.9). It beats prep on the same card and loses to a follow-up.
 - **Settings → Assist** has a master switch with the mute state and Unmute, and a switch per kind.
 
 ### 18.5 Capture
@@ -666,9 +668,43 @@ The bridge (§17) can also run AI prompts and read my work calendar (D-118). Eve
 - A sheet titled "Week of Nov 30": the count done, meeting time, overdue carry-over, each project's done items, and the statuses due. **Write a recap** adds a short AI summary. **Copy** puts the plain-text wrap-up on the clipboard.
 
 ### 18.8 Data model and tests
-- **Schema v3 (migration from v2):** `Project.keywords` (up to 12); `settings.ai`, `settings.calendar`, and `settings.suggestions: {enabled, off[], mutedUntil, dismissed{key: until}}`; the board-level `calendar: {events[], fetchedAt}` or null.
+- **Schema v3 (migration from v2):** `Project.keywords` (up to 12); `settings.ai`, `settings.calendar`, and `settings.suggestions: {enabled, off[], mutedUntil, dismissed{key: until}}`; the board-level `calendar: {events[], fetchedAt}` or null. Later, without a version bump: `settings.chat` (default false) and the `chat` kind; `off[]` drops kinds a client doesn't know (D-141).
 - **Unit tests** (100%): matching, free time and load, every suggestion rule, mute and dismiss, the capture, status, command, day-plan, and digest prompts and parsers, and keyword editing.
 - **E2E tests** run against the fake bridge with scripted AI answers: capture approval, errors, prep Add with Undo, dismiss across a reload, mute and Unmute, kinds and the master switch, the two-card cap, matching a meeting, the card and rail meeting lines, needs_connect, Plan my day, status drafts, ⌘K preview, apply, and Esc, the wrap-up, keywords, and AI off. The bridge's own tests use a fake sign-in tool and fake HTTP services and never reach real ones.
+
+### 18.9 Chat to-dos
+Opt-in to-dos from my own chat messages (D-141, D-142). The bridge reads the chat service with my own sign-in, keeps no message text, and hands the app proposed to-dos; the app only ever proposes them. The app's code and copy say "chat"; the bridge decides which service that is.
+
+- **What counts:** a commitment in a message I sent ("I'll send the deck before the review"), or any message I marked with the agreed reaction emoji.
+- **Settings → Assist → Chat to-dos**, off by default, synced like the other switches. Its hint shows why it can't run: the demo board, no paired bridge ("Needs the bridge on your Mac. Connect it under Tracker."), checking, bridge not running, or a bridge without chat ("This bridge doesn't offer chat to-dos yet. Update it, then reconnect."); then the switch is disabled unless it's already on, so it can always be turned off. When on, it shows "Needs chat access, one time." with **Connect chat**, the sign-in note, or "Synced 3m ago". The suggestion kind is "To-dos from chat".
+- **When it reads:** only when the switch is on, the bridge is paired, and `/health` says `capabilities.chat` isn't `off`: with each /health answer (load, focus at most every 30 s, every 10 min while visible), and at once when the switch turns on. Errors back off 1, 2, 4… minutes, capped at 30. A 404 means the bridge has no chat after all.
+- **Where commitments live:** in memory on the device that read them. They're never saved or synced; only my answers are (dismissals, kinds off).
+- **The suggestion:** "From chat: {text}" with "before {meeting}, Today 11:00 AM", "before {meeting}, due Fri", "Due tomorrow", "Due Jan 15", or nothing (the time never splits across lines); then **Open message** (a gray link to the https permalink in a new tab, `rel="noopener noreferrer"`, its tooltip "In #channel · “snippet”" when known), **Add**, ×, and ⋯. Everything is plain text.
+- **Which card:** the card the meeting matches (the synced calendar event by `eventId`, else `eventTitle`), else the card the to-do's own words match, using the §18.2 matching. With no match it waits in the rail's Suggestions, where **Add to…** lists the cards.
+- **Add** inserts one checkbox row, "{text} · {permalink}", dated the meeting's day, else `due`, never before today, so it shows as Do today or Do tmrw under the single date (§6), or as a date chip further out. The row and the dismissal are one undo step, so Undo brings the suggestion back. Nothing is ever added without the click.
+- **Never twice:** × and Add record `chat:{id}` in the synced dismissals until `sentAt` + 15 days. The app asks for 14 days and drops anything older, so a dismissed id can't come back; a live item that already holds the permalink also hides it.
+
+**Contract v1** (the bridge implements it; the app validates every field and drops what doesn't parse):
+
+- `GET /health` → `capabilities.chat`: `off` | `ready` | `needs_login` | `needs_connect`.
+- `GET /chat/commitments?since={ISO time}&v=1`, bearer token, exact-Origin CORS as in §17.5. It answers from the bridge's own cache; the bridge polls the chat service itself (every 10–15 min, with jitter) and never per app request.
+- `200` → `{version: 1, fetchedAt: ISO time, commitments: Commitment[]}`. Any other version is ignored.
+- `Commitment`:
+  - `id` (string, 1–100, required): stable across reads, for example a hash of the channel id and message timestamp.
+  - `text` (string, 1–200 after collapsing whitespace, required): the proposed to-do.
+  - `permalink` (https URL up to 2000, required).
+  - `sentAt` (ISO time with offset, required): from the message timestamp. Outside the last 14 days, or more than a day ahead, it's dropped.
+  - `source` (`sent` | `reacted`, required).
+  - `due` (`YYYY-MM-DD`, optional or null): any date.
+  - `eventId` (string up to 200), `eventTitle` (string up to 200), `eventStart` (ISO time), each optional or null: the meeting it's due before. `eventId` is the `/calendar/events` id.
+  - `channelName` (string up to 80, no "#", optional or null): null for direct messages.
+  - `sourceSnippet` (string up to 280, optional or null): only if the bridge has it at hand.
+  - `confidence` (0–1, optional or null): a `sent` commitment under 0.6 is dropped; absent means sure; `reacted` ones are always kept.
+  - At most 50 are kept, newest first; a repeated `id` keeps the first.
+- Errors: `401 unpaired`, `404 not_found` (no chat), `409 {error: 'needs_connect', connectUrl: https}`, `503 needs_login`, `429 rate_limited`.
+- A dismiss endpoint isn't part of v1: dismissals live in the synced board.
+
+**Tests:** unit (100%) cover parsing and validation, the version gate, de-duplication, the window and confidence, card and date resolution, the suggestion text, ranking, dismissal, kinds off, the added-link check, and Add. E2E (`e2e/chat.spec.ts`, the fake endpoint in `e2e/chatBridge.ts`) cover off by default with no reads, turning it on, a bridge without chat, Add into the matched card with Do today and Undo, a due date, dismiss across a reload, the Open message link, turning the kind off, the rail's Add to…, needs_connect, and axe.
 
 ## 19. First-run setup and forks
 

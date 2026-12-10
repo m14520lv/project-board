@@ -143,6 +143,8 @@ export class FakeBridge {
   /** Every verifier the app has claimed with, in order. */
   readonly claims: string[] = [];
   legacyPairing: boolean;
+  /** More capabilities and authorized endpoints, from helpers like `e2e/chatBridge.ts`. The first answer wins. */
+  readonly extensions: { capabilities?: () => Record<string, string>; handle?: (method: string, url: URL) => { status: number; body: unknown } | null }[] = [];
 
   private constructor(appOrigin: string, opts: FakeBridgeOptions) {
     this.allowedOrigin = opts.allowedOrigin ?? appOrigin;
@@ -226,7 +228,7 @@ export class FakeBridge {
     if (origin !== this.allowedOrigin) return route.fulfill({ status: 403, contentType: 'application/json', body: '{"error":"forbidden_origin"}' });
 
     const info = { name: 'Work tracker', label: 'WT', loginCommand: 'tracker login', loginHint: 'Sign in to the tracker' };
-    const capabilities = { ai: this.ai, calendar: this.calendar };
+    const capabilities = Object.assign({ ai: this.ai, calendar: this.calendar }, ...this.extensions.map((e) => e.capabilities?.() ?? {}));
     if (url.pathname === '/health') return this.json(route, 200, { ok: true, version: '1.1.0', ...info, state: this.state, paired: authorized, capabilities }, origin);
     if (url.pathname === '/pair/claim' && req.method() === 'POST') {
       if (this.legacyPairing) return this.json(route, 404, { error: 'not_found' }, origin);
@@ -243,6 +245,10 @@ export class FakeBridge {
       return this.json(route, 200, { status: 'paired', token: BRIDGE_TOKEN, bridge: info }, origin);
     }
     if (!authorized) return this.json(route, 401, { error: 'unpaired' }, origin);
+    for (const ext of this.extensions) {
+      const answer = ext.handle?.(req.method(), url);
+      if (answer) return this.json(route, answer.status, answer.body, origin);
+    }
     if (url.pathname === '/pair' && req.method() === 'DELETE') {
       this.tokens.delete(token!);
       return this.json(route, 200, { ok: true }, origin);

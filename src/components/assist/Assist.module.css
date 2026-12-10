@@ -178,8 +178,19 @@
   white-space: normal;
 }
 
-.dayText .link {
+.dayText .link,
+.suggestionBody .link,
+.railItem .link {
   padding: 0;
+}
+
+.railItem .link {
+  align-self: flex-start;
+}
+
+/* The chat link flows inside the detail text, so a wrapped detail never lands on top of it. */
+.suggestionDetail .link {
+  white-space: nowrap;
 }
 
 .dayLine[data-state='now'] .dayText,
@@ -916,6 +927,12 @@ button.tag:hover {
 
 .indent {
   margin: var(--space-2) 0 0 22px;
+}
+
+/* §18.9 a switch the bridge can't back yet: one gray step down, with the reason as its hint. */
+label.unavailable {
+  color: var(--text-3);
+  cursor: default;
 }
 
 /* ⌘K "Ask AI": the preview takes the result list's place. */

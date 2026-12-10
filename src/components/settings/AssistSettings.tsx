@@ -1,4 +1,5 @@
 import { ExternalLink, RefreshCw } from 'lucide-react';
+import { useChat } from '../../assist/chat';
 import { AVAILABILITY_TEXT, refreshCalendar, useAiAvailability, useAssist } from '../../assist/engine';
 import { useNow } from '../../hooks/useNow';
 import { clock } from '../../logic/calendar';
@@ -6,6 +7,7 @@ import { formatSynced } from '../../logic/tracker';
 import { SUGGESTION_KINDS, type Settings, type SuggestionKind } from '../../logic/schema';
 import { isMuted, setKindOff, setMuted, setSuggestionsEnabled, SUGGESTION_LABELS } from '../../logic/suggest';
 import { useBoard } from '../../store/board';
+import { useTracker } from '../../tracker/engine';
 import trackerStyles from '../tracker/Tracker.module.css';
 import assist from '../assist/Assist.module.css';
 import styles from '../SettingsPanel.module.css';
@@ -17,12 +19,12 @@ const SECTION_TEXT: typeof AVAILABILITY_TEXT = {
   needs_login: 'The bridge needs you to sign in again before it can reach the AI. The command is under Tracker.',
 };
 
-const setFlag = (key: 'ai' | 'calendar', value: boolean) =>
+const setFlag = (key: 'ai' | 'calendar' | 'chat', value: boolean) =>
   useBoard.getState().commit((b, at) => ({ ...b, settings: { ...b.settings, [key]: value, updatedAt: at } as Settings }));
 
 /**
- * Settings → Assist (§18.9): AI, the work calendar, and suggestions. All three sync with the board; the calendar and AI
- * themselves come through the bridge on this device.
+ * Settings → Assist (§18): AI, the work calendar, chat to-dos, and suggestions. The switches sync with the board; the
+ * calendar, chat, and AI themselves come through the bridge on this device.
  */
 export function AssistSettings() {
   const now = useNow();
@@ -32,6 +34,11 @@ export function AssistSettings() {
   const calendar = useAssist((s) => s.calendar);
   const connectUrl = useAssist((s) => s.connectUrl);
   const reading = useAssist((s) => s.reading);
+  const mode = useBoard((s) => s.mode);
+  const connection = useTracker((s) => s.connection);
+  const chat = useChat((s) => s.capability);
+  const chatConnectUrl = useChat((s) => s.connectUrl);
+  const chatReadAt = useChat((s) => s.readAt);
   if (!settings) return null;
   const sug = settings.suggestions;
   const muted = isMuted(sug, now);
@@ -46,6 +53,31 @@ export function AssistSettings() {
           ? formatSynced(fetchedAt, now)
           : 'Reads your work calendar through the bridge on your Mac.';
 
+  // §18.9 why chat to-dos can't run here; a toggle that's already on stays clickable, so it can be turned off.
+  const chatBlocked =
+    mode === 'demo'
+      ? 'Runs through the bridge on your Mac, so it’s off on the demo board.'
+      : connection === 'unpaired'
+        ? 'Needs the bridge on your Mac. Connect it under Tracker.'
+        : connection === 'checking'
+          ? 'Checking the bridge…'
+          : connection === 'offline'
+            ? 'The bridge isn’t running on this Mac.'
+            : chat === 'off'
+              ? 'This bridge doesn’t offer chat to-dos yet. Update it, then reconnect.'
+              : null;
+  const chatStatus = !settings.chat
+    ? (chatBlocked ?? 'Suggests to-dos from messages you sent or marked with a reaction. Nothing is added until you approve it.')
+    : (chatBlocked ??
+      (chat === 'needs_connect'
+        ? 'Needs chat access, one time.'
+        : chat === 'needs_login'
+          ? 'The bridge needs you to sign in again.'
+          : chatReadAt
+            ? formatSynced(chatReadAt, now)
+            : 'Reads your sent and marked messages through the bridge on your Mac.'));
+  const chatDisabled = !settings.chat && chatBlocked !== null;
+
   const write = (fn: Parameters<ReturnType<typeof useBoard.getState>['commit']>[0]) => useBoard.getState().commit(fn);
 
   return (
@@ -53,7 +85,7 @@ export function AssistSettings() {
       <h3 id="settings-assist" className={styles.heading}>
         Assist
       </h3>
-      <p className={styles.hint}>AI and your work calendar run through the bridge on your Mac. Meetings show only their titles and times.</p>
+      <p className={styles.hint}>AI, your work calendar, and chat to-dos run through the bridge on your Mac. Meetings show only their titles and times.</p>
       <div>
         <label className={trackerStyles.toggle}>
           <input type="checkbox" checked={settings.ai} onChange={(e) => setFlag('ai', e.target.checked)} />
@@ -86,6 +118,22 @@ export function AssistSettings() {
               <RefreshCw size={14} strokeWidth={1.75} aria-hidden="true" />
               {reading ? 'Reading…' : 'Read now'}
             </button>
+          </div>
+        )}
+
+        <label className={`${trackerStyles.toggle} ${chatDisabled ? assist.unavailable : ''}`}>
+          <input type="checkbox" checked={settings.chat} disabled={chatDisabled} onChange={(e) => setFlag('chat', e.target.checked)} />
+          <span>
+            Chat to-dos
+            <span className={trackerStyles.toggleHint}>{chatStatus}</span>
+          </span>
+        </label>
+        {settings.chat && chat === 'needs_connect' && chatConnectUrl && (
+          <div className={`${styles.buttons} ${assist.indent}`}>
+            <a className={styles.button} href={chatConnectUrl} target="_blank" rel="noreferrer noopener">
+              <ExternalLink size={14} strokeWidth={1.75} aria-hidden="true" />
+              Connect chat
+            </a>
           </div>
         )}
 
