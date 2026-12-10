@@ -4,6 +4,10 @@ Screenshot review loop (SPEC §14.4), run after every milestone with at least 2 
 
 ---
 
+## Settings → Tracker status-line spacing (2026-12-10)
+
+- Settings → Tracker: the "Bridge: …" status line sat flush on the Connect button (0 px), because it lives in a wrapper div that `.section`'s gap doesn't reach. Now hints and buttons after a status line in a wrapper get `margin-top: var(--space-2)` (8 px in light and dark, 1440 and 390). Sync, Assist, and the setup sheet's Bridge section were already spaced, and they're unchanged.
+
 ## Pairing without an opener (2026-12-08, D-135)
 
 New state: Settings → Tracker while waiting for Allow. The demo's Settings is inert, so these shots come from a one-off script against the E2E fake bridge, in light and dark at 1440 and 390.

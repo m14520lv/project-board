@@ -304,6 +304,11 @@
   font: var(--font-control);
 }
 
+/* Inside a wrapper (not a direct child of .section), rows after a status line get the section's gap. */
+:not(.section) > .syncLine ~ :is(.hint, .buttons) {
+  margin-top: var(--space-2);
+}
+
 .syncLine[data-state='error'] {
   color: var(--alert-text);
 }
