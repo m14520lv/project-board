@@ -560,3 +560,33 @@
   border-radius: var(--r-button);
   background: var(--surface-2);
 }
+
+/* Settings switches (Assist): a checkbox, its label, and a meta-size hint under it. */
+.toggle {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+  color: var(--text-2);
+  font: var(--font-control);
+  cursor: pointer;
+}
+
+.toggle > input {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin: 2px 0 0;
+  accent-color: var(--text-2);
+}
+
+.toggle > input:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.toggleHint {
+  display: block;
+  color: var(--text-3);
+  font: var(--font-meta);
+}

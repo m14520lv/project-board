@@ -305,7 +305,7 @@
 }
 
 /* Inside a wrapper (not a direct child of .section), rows after a status line get the section's gap. */
-:not(.section) > .syncLine ~ :is(.hint, .buttons) {
+:not(.section) > .syncLine ~ :is(.hint, .buttons, [data-reach]) {
   margin-top: var(--space-2);
 }
 

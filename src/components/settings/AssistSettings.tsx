@@ -3,6 +3,7 @@ import { useChat } from '../../assist/chat';
 import { AVAILABILITY_TEXT, refreshCalendar, useAiAvailability, useAssist } from '../../assist/engine';
 import { useNow } from '../../hooks/useNow';
 import { clock } from '../../logic/calendar';
+import { reachReason } from '../../logic/reach';
 import { formatSynced } from '../../logic/tracker';
 import { SUGGESTION_KINDS, type Settings, type SuggestionKind } from '../../logic/schema';
 import { isMuted, setKindOff, setMuted, setSuggestionsEnabled, SUGGESTION_LABELS } from '../../logic/suggest';
@@ -12,12 +13,15 @@ import trackerStyles from '../tracker/Tracker.module.css';
 import assist from '../assist/Assist.module.css';
 import styles from '../SettingsPanel.module.css';
 
-/** This section shows in Settings and in setup, so it never says "in Settings"; the pairing lives in the Tracker section. */
-const SECTION_TEXT: typeof AVAILABILITY_TEXT = {
+/**
+ * This section shows in Settings and in setup, so it never says "in Settings"; the pairing lives in the tracker section,
+ * which is titled with the bridge's name.
+ */
+const sectionText = (name: string): typeof AVAILABILITY_TEXT => ({
   ...AVAILABILITY_TEXT,
-  unpaired: 'AI runs through the bridge on your Mac. Connect it under Tracker.',
-  needs_login: 'The bridge needs you to sign in again before it can reach the AI. The command is under Tracker.',
-};
+  unpaired: `AI runs through the bridge on your Mac. Connect it under ${name}.`,
+  needs_login: `The bridge needs you to sign in again before it can reach the AI. The command is under ${name}.`,
+});
 
 const setFlag = (key: 'ai' | 'calendar' | 'chat', value: boolean) =>
   useBoard.getState().commit((b, at) => ({ ...b, settings: { ...b.settings, [key]: value, updatedAt: at } as Settings }));
@@ -36,10 +40,12 @@ export function AssistSettings() {
   const reading = useAssist((s) => s.reading);
   const mode = useBoard((s) => s.mode);
   const connection = useTracker((s) => s.connection);
+  const reach = useTracker((s) => s.reach);
   const chat = useChat((s) => s.capability);
   const chatConnectUrl = useChat((s) => s.connectUrl);
   const chatReadAt = useChat((s) => s.readAt);
   if (!settings) return null;
+  const name = settings.tracker.name;
   const sug = settings.suggestions;
   const muted = isMuted(sug, now);
 
@@ -58,11 +64,13 @@ export function AssistSettings() {
     mode === 'demo'
       ? 'Runs through the bridge on your Mac, so it’s off on the demo board.'
       : connection === 'unpaired'
-        ? 'Needs the bridge on your Mac. Connect it under Tracker.'
+        ? `Needs the bridge on your Mac. Connect it under ${name}.`
         : connection === 'checking'
           ? 'Checking the bridge…'
           : connection === 'offline'
-            ? 'The bridge isn’t running on this Mac.'
+            ? reachReason(reach) === 'bridge not running'
+              ? 'The bridge isn’t running on this Mac.'
+              : 'This browser can’t reach the bridge.'
             : chat === 'off'
               ? 'This bridge doesn’t offer chat to-dos yet. Update it, then reconnect.'
               : null;
@@ -92,7 +100,7 @@ export function AssistSettings() {
           <span>
             AI capture, drafts, and plans
             <span className={trackerStyles.toggleHint}>
-              {settings.ai && availability !== 'ready' ? SECTION_TEXT[availability] : 'Nothing is added until you approve it.'}
+              {settings.ai && availability !== 'ready' ? sectionText(name)[availability] : 'Nothing is added until you approve it.'}
             </span>
           </span>
         </label>

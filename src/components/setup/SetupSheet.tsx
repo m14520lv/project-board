@@ -1,21 +1,23 @@
-import { Check, CloudOff, Copy, RefreshCw } from 'lucide-react';
+import { AlertTriangle, CloudOff, RefreshCw } from 'lucide-react';
 import { AnimatePresence } from 'motion/react';
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { bridgeInstallCommand, moveStep, SETUP_STEPS, SETUP_TITLES, stepNumber, type SetupStep } from '../../logic/setup';
+import { reachLabel } from '../../logic/reach';
+import { DEFAULT_TRACKER_SETTINGS } from '../../logic/schema';
+import { moveStep, SETUP_STEPS, SETUP_TITLES, stepNumber, type SetupStep } from '../../logic/setup';
+import { useBoard } from '../../store/board';
 import { finishSetup } from '../../store/setup';
 import { useUi } from '../../store/ui';
-import * as bridge from '../../tracker/bridge';
-import { useTracker } from '../../tracker/engine';
+import { probeBridge, useTracker } from '../../tracker/engine';
 import { Sheet } from '../assist/Sheet';
 import { AssistSettings } from '../settings/AssistSettings';
+import { BridgeReachHelp } from '../settings/BridgeReachHelp';
 import { SyncSettings } from '../settings/SyncSettings';
 import { TrackerSettings } from '../settings/TrackerSettings';
 import assist from '../assist/Assist.module.css';
 import panel from '../SettingsPanel.module.css';
 import styles from './Setup.module.css';
 
-const COPIED_MS = 1500;
 
 /** §19 first-run setup. Its own chunk; every step is the matching Settings section, so behavior lives in one place. */
 export function SetupSheet() {
@@ -96,31 +98,23 @@ function Welcome() {
   );
 }
 
-type BridgeCheck = 'checking' | 'found' | 'absent';
-
 function Connections() {
   const paired = useTracker((s) => s.connection !== 'unpaired');
-  const [check, setCheck] = useState<BridgeCheck>('checking');
-  const [copied, setCopied] = useState(false);
-  const command = bridgeInstallCommand(window.location.origin);
+  const reach = useTracker((s) => s.reach);
+  const probing = useTracker((s) => s.probing);
+  const name = useBoard((b) => b.board?.settings.tracker.name);
+  const known = name && name !== DEFAULT_TRACKER_SETTINGS.name ? name : null;
+  const [checked, setChecked] = useState(false);
 
   const ping = () => {
-    setCheck('checking');
-    bridge.health().then(
-      () => setCheck('found'),
-      () => setCheck('absent'),
-    );
+    void probeBridge().then(() => setChecked(true));
   };
   useEffect(ping, []);
 
-  const copy = () => {
-    void navigator.clipboard?.writeText(command).then(() => {
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), COPIED_MS);
-    });
-  };
-
-  const label = paired ? 'Connected to this browser' : check === 'checking' ? 'Checking…' : check === 'found' ? 'Running on this Mac' : 'Not found on this Mac';
+  const checking = probing || !checked;
+  const missing = !paired && !checking && reach !== null && reach !== 'found' ? reach : null;
+  const label = paired ? 'Connected to this browser' : checking ? 'Checking…' : missing ? reachLabel(missing) : 'Running on this Mac';
+  const blocked = missing !== null && missing !== 'absent';
 
   return (
     <section className={panel.section} aria-labelledby="setup-bridge">
@@ -128,34 +122,29 @@ function Connections() {
         Bridge
       </h3>
       <p className={assist.hint}>
-        The bridge is optional: a small helper on your Mac that links cards to a work tracker and runs AI and your work calendar. Without
-        it, everything else works the same.
+        The bridge is optional: a small helper on your Mac that links cards to {known ?? 'a work tracker'} and runs AI and your work
+        calendar. Without it, everything else works the same.
       </p>
-      <p className={panel.syncLine} data-state={paired || check === 'found' ? 'synced' : 'local'} aria-live="polite">
-        {check === 'absent' && !paired ? <CloudOff size={13} strokeWidth={2} aria-hidden="true" /> : <span className={panel.syncDot} aria-hidden="true" />}
+      <p className={panel.syncLine} data-state={paired || (!checking && !missing) ? 'synced' : blocked ? 'pending' : 'local'} aria-live="polite">
+        {blocked ? (
+          <AlertTriangle size={13} strokeWidth={2} aria-hidden="true" />
+        ) : missing ? (
+          <CloudOff size={13} strokeWidth={2} aria-hidden="true" />
+        ) : (
+          <span className={panel.syncDot} aria-hidden="true" />
+        )}
         Bridge: {label}
       </p>
-      {check === 'absent' && !paired && (
-        <>
-          <p className={assist.hint}>If you have the bridge, run this once in its folder so it answers this page, then check again:</p>
-          <div className={styles.command}>
-            <code className={styles.code}>{command}</code>
-            <button type="button" className={panel.linkButton} onClick={copy}>
-              {copied ? <Check size={13} strokeWidth={2} aria-hidden="true" /> : <Copy size={13} strokeWidth={1.75} aria-hidden="true" />}
-              {copied ? 'Copied' : 'Copy'}
-            </button>
-          </div>
-        </>
-      )}
+      {missing && <BridgeReachHelp reach={missing} />}
       {!paired && (
         <div className={panel.buttons}>
-          <button type="button" className={panel.button} onClick={ping} disabled={check === 'checking'}>
+          <button type="button" className={panel.button} onClick={ping} disabled={checking}>
             <RefreshCw size={14} strokeWidth={1.75} aria-hidden="true" />
             Check again
           </button>
         </div>
       )}
-      {!paired && check === 'found' && <p className={assist.hint}>Connect it to this browser in the next step.</p>}
+      {!paired && !checking && !missing && <p className={assist.hint}>Connect it to this browser in the next step.</p>}
     </section>
   );
 }

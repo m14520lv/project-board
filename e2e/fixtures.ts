@@ -69,6 +69,7 @@ export const test = base.extend<Fixtures & Options>({
   noRealBridge: [
     async ({ context }, use) => {
       await context.route('http://127.0.0.1:47321/**', (route) => route.abort('connectionrefused'));
+      await context.route('https://127.0.0.1:47322/**', (route) => route.abort('connectionrefused'));
       await use();
     },
     { auto: true },
@@ -76,16 +77,28 @@ export const test = base.extend<Fixtures & Options>({
   consoleGuard: [
     async ({ page }, use) => {
       const problems: string[] = [];
+      // WebKit follows its mixed-content warning for the bridge's http port with a bare error that names no URL.
+      let bridgeBlocked = false;
       page.on('console', (msg) => {
         if (msg.type() !== 'error' && msg.type() !== 'warning') return;
+        if (bridgeBlocked && msg.text() === 'Not allowed to request resource') {
+          bridgeBlocked = false;
+          return;
+        }
+        bridgeBlocked = /requested insecure content from http:\/\/127\.0\.0\.1:47321\//.test(msg.text());
         // The browser's own network log for an HTTP error from the (mocked) GitHub API is expected in sync tests;
         // the app itself never logs, so anything else still fails.
         if (/^Failed to load resource/.test(msg.text()) && msg.location().url.startsWith('https://api.github.com/')) return;
-        // Same for the (mocked) local tracker bridge: refused connections, HTTP errors, and its CORS rejections (§17).
-        if (/127\.0\.0\.1:47321/.test(msg.text()) || msg.location().url.startsWith('http://127.0.0.1:47321/')) return;
+        // Same for the (mocked) local tracker bridge on either port: refused connections, HTTP errors, its CORS
+        // rejections, and WebKit's mixed-content block of its http port from an https page (§17, D-148).
+        if (/127\.0\.0\.1:4732[12]/.test(msg.text()) || /^https?:\/\/127\.0\.0\.1:4732[12]\//.test(msg.location().url)) return;
         problems.push(`[${msg.type()}] ${msg.text()}`);
       });
-      page.on('pageerror', (err) => problems.push(`[pageerror] ${err.message}`));
+      // WebKit also reports that blocked request as a page error ("… 127.0.0.1:47321/health due to access control checks").
+      page.on('pageerror', (err) => {
+        if (/127\.0\.0\.1:4732[12]\/\S* due to access control checks/.test(err.message)) return;
+        problems.push(`[pageerror] ${err.message}`);
+      });
       await use();
       expect(problems, 'console errors or warnings').toEqual([]);
     },

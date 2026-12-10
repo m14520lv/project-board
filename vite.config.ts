@@ -3,7 +3,7 @@ import react from '@vitejs/plugin-react';
 
 const CSP = [
   "default-src 'self'",
-  "connect-src 'self' https://api.github.com http://127.0.0.1:47321",
+  "connect-src 'self' https://api.github.com https://127.0.0.1:47322 http://127.0.0.1:47321",
   "img-src 'self' data:",
   "style-src 'self' 'unsafe-inline'",
   "script-src 'self'",

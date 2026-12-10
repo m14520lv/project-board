@@ -1,4 +1,5 @@
 import { useNow } from '../hooks/useNow';
+import { reachReason, type BridgeReach } from '../logic/reach';
 import { syncIndicator } from '../logic/sync';
 import { useBoard } from '../store/board';
 import { useSync } from '../sync/engine';
@@ -9,9 +10,9 @@ import styles from './SyncDot.module.css';
 export type SyncState = 'local' | 'synced' | 'syncing' | 'pending' | 'error';
 
 /** A tracker problem worth surfacing in the header (§17.5), or null. */
-export function trackerIssue(c: Connection, name: string): { state: SyncState; text: string } | null {
+export function trackerIssue(c: Connection, name: string, reach: BridgeReach | null = null): { state: SyncState; text: string } | null {
   if (c === 'needs_login') return { state: 'error', text: `${name}: sign-in needed` };
-  if (c === 'offline') return { state: 'pending', text: `${name}: bridge not running` };
+  if (c === 'offline') return { state: 'pending', text: `${name}: ${reachReason(reach)}` };
   if (c === 'error') return { state: 'pending', text: `${name}: not responding` };
   return null;
 }
@@ -24,12 +25,13 @@ export function LiveSyncDot({ onOpenSettings }: { onOpenSettings?: ((section?: '
   const now = useNow();
   const s = useSync();
   const connection = useTracker((t) => t.connection);
+  const reach = useTracker((t) => t.reach);
   const name = useBoard((b) => b.board?.settings.tracker.name ?? 'Tracker');
   const sync = syncIndicator(
     { enabled: s.enabled, phase: s.phase, pending: s.pending, online: s.online, error: s.error, lastSyncedAt: s.lastSyncedAt, choosing: !!s.choice },
     now,
   );
-  const issue = trackerIssue(connection, name);
+  const issue = trackerIssue(connection, name, reach);
   if (issue && sync.state !== 'error') {
     const state = issue.state === 'error' || sync.state !== 'syncing' ? issue.state : sync.state;
     return <SyncDot state={state} label={`${sync.label} · ${issue.text}`} onOpenSettings={() => onOpenSettings?.('tracker')} />;

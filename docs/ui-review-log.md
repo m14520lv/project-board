@@ -4,6 +4,23 @@ Screenshot review loop (SPEC §14.4), run after every milestone with at least 2 
 
 ---
 
+## Reaching the bridge in Safari and Chrome, and its name (2026-12-10, D-148)
+
+New states: first-run Connections and Features (Settings' tracker section) for Safari with no trusted certificate, Chrome with Local network access denied, and Chrome while it asks. The shots come from a one-off Playwright script that serves the preview build from an https origin with the bridge ports refused, in WebKit (Safari user agent) and Chromium (Chrome user agent, permission stubbed), in light and dark at 1440 and 390. Plus the demo board and demo Settings.
+
+### Pass 1
+| # | Checklist item | Finding | Fix |
+|---|---|---|---|
+| 1 | Calm and warm; warnings pair color with a word or icon | The blocked states used the red error line. A setup step the user can fix in a minute read like a failure. | The blocked states use the amber `pending` line (warning icon in `--warn-text`, words in `--text-2`). Red stays for real errors. |
+| 2 | Copy reads naturally | Safari's steps were three dense paragraphs, and the last ran to three lines at 1440. | Two short paragraphs around the command: "Run this once in the bridge’s folder, and approve the macOS password prompt that trusts its certificate. Then check again." and "Still stuck? Open the bridge’s HTTPS check: a certificate warning means it isn’t trusted yet, and “can’t connect” means the bridge isn’t running." |
+| 3 | 4 px rhythm | In Settings (and setup's Features step), the help block sat directly under "Bridge: …" with no gap, unlike the hints. | The status line's follow-on gap also covers the help block (`[data-reach]`). |
+| 4 | Intentional details (demo Settings and setup) | Every Assist switch was unstyled: the checkbox, label, and hint ran together as one wrapped line ("AI capture, drafts, and plansAI runs through…"). The auto-post retirement (D-143) deleted `.toggle` and `.toggleHint` from `Tracker.module.css` with its own switch, while Assist still used them. This was live on the hosted site. | Restored both classes, unchanged. The Assist hints also said "Connect it under Tracker"; they now use the tracker's name. |
+
+### Pass 2
+Re-shot all states after a rebuild. The amber line with its icon is the only accent; DO TODAY, DO TMRW, and ADDRESS are still the loudest things on the board, and nothing on it changed. The Assist switches line up as checkbox, label, and a `--text-3` hint, with the indented suggestion kinds under them. Safari's steps read as one short instruction, the command, and a one-line fallback. Nothing clips at 390, in light or dark. No further issues.
+
+The three weakest details this session were the unstyled Assist switches (on the demo board's Settings too), the red line for a fixable block, and the dense Safari copy with no gap under the status line. All three are fixed above.
+
 ## Chat to-dos (2026-12-10, D-141, D-142)
 
 New states: a chat suggestion on a card (with and without hover), a due-dated one, the rail's unmatched one with Add to…, and Settings → Assist with the Chat to-dos switch. The demo has no bridge, so the shots come from a one-off Playwright script against the fake bridge's chat endpoint, in light and dark at 1440 and 390.

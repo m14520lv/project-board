@@ -125,9 +125,13 @@ or posts.
 In the bridge's folder:
 
 ```sh
-npm run bridge:install    # starts it now and at every login, on 127.0.0.1:47321
-npm run bridge:status     # running? signed in?
+npm run bridge:install    # starts it now and at every login, on 127.0.0.1:47321 (http) and :47322 (https)
+npm run bridge:status     # running? signed in? certificate trusted?
 ```
+
+Install also makes a certificate for `127.0.0.1` on your Mac and asks macOS to trust it: approve the password prompt.
+Safari needs it to reach the bridge from the hosted (https) site; it blocks plain http to your own Mac from https pages.
+In Chrome, allow **Local network access** when the site asks.
 
 If you use a fork of this app on a different URL, add its origin once:
 `npm run bridge:install -- --origin https://your-name.github.io`.

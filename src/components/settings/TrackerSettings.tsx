@@ -1,32 +1,38 @@
 import { AlertTriangle, CloudOff, ExternalLink, Plug, RefreshCw, Unplug } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useNow } from '../../hooks/useNow';
+import { reachLabel, type BridgeReach } from '../../logic/reach';
 import { formatSynced } from '../../logic/tracker';
 import { useBoard } from '../../store/board';
 import { cancelPairing, connectBridge, disconnectBridge, probeBridge, syncTracker, useTracker, type Connection } from '../../tracker/engine';
 import trackerStyles from '../tracker/Tracker.module.css';
+import { BridgeReachHelp } from './BridgeReachHelp';
 import styles from '../SettingsPanel.module.css';
 
-export function connectionLabel(c: Connection, name: string): string {
+/** What stands between this browser and the bridge, when something does (D-148). */
+export const unreachableAs = (reach: BridgeReach | null): Exclude<BridgeReach, 'found'> | null => (reach === null || reach === 'found' ? null : reach);
+
+export function connectionLabel(c: Connection, name: string, reach: BridgeReach | null = null): string {
+  const missing = unreachableAs(reach);
   switch (c) {
     case 'connected':
       return 'Connected';
     case 'checking':
       return 'Connecting…';
     case 'offline':
-      return 'Not running on this Mac';
+      return missing && missing !== 'absent' ? reachLabel(missing) : 'Not running on this Mac';
     case 'needs_login':
       return `Needs ${name} sign-in`;
     case 'error':
       return 'Not responding. Retrying with backoff.';
     default:
-      return 'Not connected on this device';
+      return missing ? reachLabel(missing) : 'Not connected on this device';
   }
 }
 
 /**
- * Settings → linked tracker (§17.5). The section takes the bridge's name ("Work Tracker"); before any pairing it reads
- * "Tracker". The connection is per device; links and imports sync with the board.
+ * Settings → linked tracker (§17.5). The section takes the bridge's name as soon as the bridge answers, paired or not;
+ * until one ever has, it reads "Tracker". The connection is per device; links and imports sync with the board.
  */
 export function TrackerSettings() {
   const now = useNow();
@@ -40,11 +46,13 @@ export function TrackerSettings() {
   useEffect(() => {
     if (!paired) void probeBridge();
   }, [paired]);
+  const missing = unreachableAs(t.reach);
+  const showHelp = missing !== null && !t.pairingUrl && (t.connection === 'unpaired' || t.connection === 'offline');
+  const blocked = missing !== null && missing !== 'absent' && showHelp;
 
   const connect = async () => {
     setNote(null);
     const r = await connectBridge();
-    if (r === 'not_running') setNote('The bridge isn’t running on this Mac. Install it once with npm run bridge:install (see the README), then try again.');
     if (r === 'cancelled') setNote('Not connected.');
     if (r === 'expired') setNote('Not connected: the Allow page timed out. Click Connect to try again.');
   };
@@ -61,17 +69,23 @@ export function TrackerSettings() {
       {demo && <p className={styles.hint}>This is the demo board. It never connects; open the app without ?demo=1 to connect.</p>}
 
       <div inert={demo}>
-        <p className={styles.syncLine} data-state={t.connection === 'connected' ? 'synced' : t.connection === 'checking' || !paired ? 'local' : 'error'} aria-live="polite">
-          {t.connection === 'offline' ? (
-            <CloudOff size={13} strokeWidth={2} aria-hidden="true" />
-          ) : t.connection === 'needs_login' || t.connection === 'error' ? (
+        <p
+          className={styles.syncLine}
+          data-state={t.connection === 'connected' ? 'synced' : blocked ? 'pending' : t.connection === 'checking' || !paired ? 'local' : 'error'}
+          aria-live="polite"
+        >
+          {blocked || t.connection === 'needs_login' || t.connection === 'error' ? (
             <AlertTriangle size={13} strokeWidth={2} aria-hidden="true" />
+          ) : t.connection === 'offline' || showHelp ? (
+            <CloudOff size={13} strokeWidth={2} aria-hidden="true" />
           ) : (
             <span className={styles.syncDot} aria-hidden="true" />
           )}
-          Bridge: {t.pairingUrl ? 'Waiting for Allow…' : connectionLabel(t.connection, name)}
+          Bridge: {t.pairingUrl ? 'Waiting for Allow…' : t.probing && !paired ? 'Checking…' : connectionLabel(t.connection, name, t.reach)}
           {paired && t.lastSyncAt !== null && ` · ${formatSynced(t.lastSyncAt, now)}`}
         </p>
+
+        {showHelp && missing && <BridgeReachHelp reach={missing} />}
 
         {t.connection === 'needs_login' && t.info?.loginCommand && (
           <p className={styles.hint}>

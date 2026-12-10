@@ -622,6 +622,8 @@ test.describe('pairing', () => {
     await setup(page, [checkout()], { paired: false, offline: true });
     await openSettings(page);
     await page.getByRole('button', { name: 'Connect Work tracker' }).click();
-    await expect(page.getByText(/The bridge isn’t running on this Mac/)).toBeVisible();
+    const settings = page.getByRole('dialog', { name: 'Settings' });
+    await expect(settings.getByText('Bridge: Not found on this Mac')).toBeVisible();
+    await expect(settings.locator('code')).toHaveText(`npm run bridge:install -- --origin ${APP_ORIGIN}`);
   });
 });

@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import type { BoardData, TrackerSettings } from '../logic/schema';
+import { reachReason, type BridgeReach } from '../logic/reach';
 import { flattenStatus } from '../logic/status';
 import {
   applyRefresh,
@@ -40,11 +41,16 @@ export interface TrackerState {
   sends: Record<string, SendState>;
   /** While waiting for Allow: the bridge's Allow page, never a secret. */
   pairingUrl: string | null;
+  /** What the last bridge check found (D-148): null until one ran. */
+  reach: BridgeReach | null;
+  probing: boolean;
 }
 
 export const useTracker = create<TrackerState>(() => ({
   connection: bridge.getToken() ? 'checking' : 'unpaired',
   pairingUrl: null,
+  reach: null,
+  probing: false,
   info: null,
   lastSyncAt: null,
   syncing: false,
@@ -69,7 +75,22 @@ function onError(err: unknown): void {
   }
   const failures = useTracker.getState().failures + 1;
   set({ connection: kind === 'offline' ? 'offline' : kind === 'needs_login' ? 'needs_login' : 'error', failures, syncing: false });
+  if (kind === 'offline') void unreached();
   schedule(backoffMs(failures));
+}
+
+let watching = false;
+
+/** Nothing answered: work out whether the browser blocked it, and check again once the user allows it. */
+async function unreached(): Promise<void> {
+  set({ reach: await bridge.diagnose() });
+  if (watching) return;
+  watching = true;
+  await bridge.watchLocalNetwork(() => {
+    void probeBridge().then(() => {
+      if (bridge.getToken()) void syncTracker();
+    });
+  });
 }
 
 /** The bridge names itself; keep the synced labels in step without an undo step. */
@@ -105,7 +126,7 @@ export async function syncTracker(): Promise<void> {
   try {
     const info = await bridge.health();
     if (!info.paired) throw new BridgeError('unpaired');
-    set({ info });
+    set({ info, reach: 'found' });
     adoptInfo(info);
     onHealth(info);
     if (info.state === 'needs_login') throw new BridgeError('needs_login');
@@ -147,14 +168,26 @@ export function startTracker(): void {
   if (bridge.getToken()) void syncTracker();
 }
 
-/** Settings, before pairing: asks a running bridge for its name, so the button can say "Connect Work Tracker". */
-export async function probeBridge(): Promise<void> {
-  if (bridge.getToken() || useBoard.getState().mode !== 'local') return;
+/**
+ * Setup and Settings: asks the bridge for its name as soon as it answers, before any pairing, and keeps it in the board's
+ * settings, so every label uses it from then on. If nothing answers, says why (D-148). Resolves whether it answered.
+ */
+export async function probeBridge(): Promise<boolean> {
+  if (useBoard.getState().mode !== 'local') return false;
+  set({ probing: true });
   try {
     const info = await bridge.health();
-    set({ info });
-  } catch {
-    // Not running: the section keeps its generic name.
+    set({ reach: 'found', probing: false, ...(bridge.getToken() ? {} : { info }) });
+    adoptInfo(info);
+    return true;
+  } catch (err) {
+    if (err instanceof BridgeError && err.kind !== 'offline') {
+      set({ reach: 'found', probing: false });
+      return true;
+    }
+    await unreached();
+    set({ probing: false });
+    return false;
   }
 }
 
@@ -162,9 +195,7 @@ let pairing: bridge.PairSession | null = null;
 
 /** Settings → Connect: after Allow on the bridge's page, the app claims a per-browser token from the bridge. */
 export async function connectBridge(): Promise<'paired' | 'cancelled' | 'expired' | 'not_running'> {
-  try {
-    await bridge.health();
-  } catch {
+  if (!(await probeBridge())) {
     set({ connection: bridge.getToken() ? 'offline' : 'unpaired' });
     return 'not_running';
   }
@@ -269,7 +300,9 @@ export async function sendEntry(projectId: string, entryId: string): Promise<boo
     const ref = trackerRef(label(), project.tracker!.id);
     const why =
       kind === 'offline'
-        ? 'The bridge isn’t running on this Mac.'
+        ? reachReason(useTracker.getState().reach) === 'bridge not running'
+          ? 'The bridge isn’t running on this Mac.'
+          : 'This browser can’t reach the bridge. See Settings.'
         : kind === 'needs_login'
           ? 'Sign in is needed (see the banner).'
           : kind === 'unpaired'

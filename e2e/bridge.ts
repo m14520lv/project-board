@@ -7,6 +7,8 @@ import type { BrowserContext, Page, Route } from '@playwright/test';
  * app claims its token once with the verifier (`POST /pair/claim`), with or without an opener.
  */
 export const BRIDGE = 'http://127.0.0.1:47321';
+/** The bridge's HTTPS port (D-148). Off unless `secure`, like a bridge with no certificate (or an untrusted one). */
+export const SECURE_BRIDGE = 'https://127.0.0.1:47322';
 export const BRIDGE_TOKEN = 'fake-bridge-token-e2e';
 export const TOKEN_KEY = 'project-board:bridge-token';
 
@@ -86,6 +88,8 @@ export interface FakeBridgeOptions {
   events?: FakeEvent[];
   /** Answer like a bridge from before claims: 404 on /pair/claim, and the page posts the token to its opener. */
   legacyPairing?: boolean;
+  /** Also answer on the HTTPS port, like a bridge whose certificate this Mac trusts. */
+  secure?: boolean;
 }
 
 interface FakePairing {
@@ -117,7 +121,7 @@ export interface AiCall {
 export const APP_ORIGIN = `http://localhost:${process.env.PW_PORT ?? 4173}`;
 
 export class FakeBridge {
-  readonly log: Logged[] = [];
+  readonly log: (Logged & { secure: boolean })[] = [];
   readonly posts: { id: number; text: string; key: string }[] = [];
   /** Every search query, in order. */
   readonly searches: string[] = [];
@@ -143,6 +147,7 @@ export class FakeBridge {
   /** Every verifier the app has claimed with, in order. */
   readonly claims: string[] = [];
   legacyPairing: boolean;
+  readonly secure: boolean;
   /** More capabilities and authorized endpoints, from helpers like `e2e/chatBridge.ts`. The first answer wins. */
   readonly extensions: { capabilities?: () => Record<string, string>; handle?: (method: string, url: URL) => { status: number; body: unknown } | null }[] = [];
 
@@ -154,6 +159,7 @@ export class FakeBridge {
     this.calendar = opts.calendar ?? 'off';
     this.events = opts.events ?? [];
     this.legacyPairing = opts.legacyPairing ?? false;
+    this.secure = opts.secure ?? false;
     if (opts.paired) this.tokens.add(BRIDGE_TOKEN);
   }
 
@@ -179,6 +185,7 @@ export class FakeBridge {
 
   private async attach(context: BrowserContext) {
     await context.route(`${BRIDGE}/**`, (route) => this.handle(route));
+    if (this.secure) await context.route(`${SECURE_BRIDGE}/**`, (route) => this.handle(route));
   }
 
   private cors(origin: string | undefined): Record<string, string> {
@@ -196,7 +203,7 @@ export class FakeBridge {
     const origin = headers.origin;
     const token = /^Bearer (.+)$/.exec(headers.authorization ?? '')?.[1];
     const authorized = token !== undefined && this.tokens.has(token);
-    this.log.push({ method: req.method(), path: url.pathname, origin, authorized });
+    this.log.push({ method: req.method(), path: url.pathname, origin, authorized, secure: url.protocol === 'https:' });
     if (this.offline) return route.abort('connectionrefused');
 
     if (url.pathname === '/pair' && req.method() === 'GET') return this.pairPage(route, url);
@@ -341,4 +348,43 @@ document.getElementById('cancel')?.addEventListener('click', async () => {
 async function sha256(text: string): Promise<string> {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
   return Buffer.from(digest).toString('base64url');
+}
+
+/** An https origin for the app under test, so specs can see what an https page (like the hosted site) gets (D-148). */
+export const HTTPS_APP_ORIGIN = 'https://board.example.test';
+
+/** Serves the built app at HTTPS_APP_ORIGIN by proxying the preview server. Returns the app's URL there. */
+export async function serveOverHttps(context: BrowserContext): Promise<string> {
+  await context.route(`${HTTPS_APP_ORIGIN}/**`, async (route) => {
+    const url = new URL(route.request().url());
+    const response = await route.fetch({ url: `${APP_ORIGIN}${url.pathname}${url.search}` });
+    await route.fulfill({ response });
+  });
+  return `${HTTPS_APP_ORIGIN}/project-board/`;
+}
+
+/**
+ * Chromium's Local network access permission, as the app reads it, set by the spec: `setLocalNetwork(page, 'granted')`
+ * answers the prompt and fires the change the app listens for.
+ */
+export async function stubLocalNetwork(context: BrowserContext, state: 'granted' | 'denied' | 'prompt'): Promise<void> {
+  await context.addInitScript((initial) => {
+    const lna = { state: initial, statuses: [] as { onchange: (() => void) | null }[] };
+    (window as unknown as { __lna: typeof lna }).__lna = lna;
+    const real = navigator.permissions.query.bind(navigator.permissions);
+    navigator.permissions.query = (async (d: { name: string }) => {
+      if (d.name !== 'loopback-network' && d.name !== 'local-network-access') return real(d as PermissionDescriptor);
+      const status = { name: d.name, onchange: null as (() => void) | null, get state() { return lna.state; } };
+      lna.statuses.push(status);
+      return status;
+    }) as unknown as typeof navigator.permissions.query;
+  }, state);
+}
+
+export async function setLocalNetwork(page: Page, state: 'granted' | 'denied' | 'prompt'): Promise<void> {
+  await page.evaluate((next) => {
+    const lna = (window as unknown as { __lna: { state: string; statuses: { onchange: (() => void) | null }[] } }).__lna;
+    lna.state = next;
+    for (const s of lna.statuses) s.onchange?.();
+  }, state);
 }

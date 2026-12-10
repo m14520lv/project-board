@@ -1,14 +1,24 @@
 import type { AiRequest } from '../logic/ai';
 import { readBridgeEvents } from '../logic/calendar';
+import { browserEngine, httpBlocked, unreachable, type BridgeReach, type LocalNetworkPermission } from '../logic/reach';
 import type { CalendarEvent } from '../logic/schema';
 import { readBridgeItem, readBridgeUpdate, readBridgeUpdates, type BridgeItem, type BridgeUpdate } from '../logic/tracker';
 
 /**
- * §17.5 client for the local bridge. The bridge listens on 127.0.0.1 only, on this fixed port (D-110). Its token is
- * device-only: it lives in localStorage, is never synced, logged, or rendered, and is sent only to this origin.
+ * §17.5 client for the local bridge. The bridge listens on 127.0.0.1 only, on these fixed ports (D-110): http, and https
+ * with a certificate made on that Mac (D-148), which is the only way Safari reaches it from an https page. Its token is
+ * device-only: it lives in localStorage, is never synced, logged, or rendered, and is sent only to these origins.
  */
 export const BRIDGE_PORT = 47321;
-export const BRIDGE_ORIGIN = `http://127.0.0.1:${BRIDGE_PORT}`;
+export const BRIDGE_TLS_PORT = 47322;
+export const BRIDGE_HTTP_ORIGIN = `http://127.0.0.1:${BRIDGE_PORT}`;
+export const BRIDGE_HTTPS_ORIGIN = `https://127.0.0.1:${BRIDGE_TLS_PORT}`;
+/** Tried together, HTTPS first. Safari on an https page gets only HTTPS: it blocks the other as mixed content. */
+const bridgeOrigins = (): string[] =>
+  httpBlocked(window.location, browserEngine(navigator.userAgent)) ? [BRIDGE_HTTPS_ORIGIN] : [BRIDGE_HTTPS_ORIGIN, BRIDGE_HTTP_ORIGIN];
+let active: string | null = null;
+/** The origin the last good check reached, else http. */
+export const bridgeOrigin = (): string => active ?? BRIDGE_HTTP_ORIGIN;
 const TOKEN_KEY = 'project-board:bridge-token';
 const READ_TIMEOUT_MS = 15_000;
 const POST_TIMEOUT_MS = 30_000;
@@ -103,13 +113,18 @@ const KINDS: Record<string, BridgeErrorKind> = {
 };
 
 export async function call(path: string, init: RequestInit = {}, timeoutMs = READ_TIMEOUT_MS, signal?: AbortSignal): Promise<unknown> {
+  if (active === null) await health().catch(() => undefined);
+  return request(bridgeOrigin(), path, init, timeoutMs, signal);
+}
+
+async function request(origin: string, path: string, init: RequestInit, timeoutMs: number, signal?: AbortSignal): Promise<unknown> {
   const token = getToken();
   const headers = new Headers(init.headers);
   if (token) headers.set('authorization', `Bearer ${token}`);
   const timeout = AbortSignal.timeout(timeoutMs);
   let res: Response;
   try {
-    res = await fetch(`${BRIDGE_ORIGIN}${path}`, {
+    res = await fetch(`${origin}${path}`, {
       ...init,
       headers,
       mode: 'cors',
@@ -134,10 +149,59 @@ export async function call(path: string, init: RequestInit = {}, timeoutMs = REA
   throw new BridgeError(kind, kind === 'needs_connect' ? httpsUrl(err.connectUrl) : null);
 }
 
+/**
+ * Asks both origins at once and uses HTTPS if it answers, else http; that origin serves every other call. If neither
+ * answers, an error from a bridge that did answer (say, rate_limited) beats offline.
+ */
 export async function health(): Promise<BridgeInfo> {
-  const info = readInfo(await call('/health', {}, 4000));
+  const tries = bridgeOrigins().map((origin) => request(origin, '/health', {}, 4000).then((body) => ({ origin, body })));
+  for (const t of tries) t.catch(() => undefined);
+  let reached: { origin: string; body: unknown } | null = null;
+  const errors: unknown[] = [];
+  for (const t of tries) {
+    try {
+      reached = await t;
+      break;
+    } catch (err) {
+      errors.push(err);
+    }
+  }
+  if (!reached) {
+    active = null;
+    throw errors.find((e) => e instanceof BridgeError && e.kind !== 'offline') ?? new BridgeError('offline');
+  }
+  active = reached.origin;
+  const info = readInfo(reached.body);
   if (!info) throw new BridgeError('error');
   return info;
+}
+
+const PERMISSION_NAMES = ['loopback-network', 'local-network-access'] as const;
+
+/** Chromium's "Local network access" permission for loopback (its name changed across versions), if it has one. */
+async function localNetworkStatus(): Promise<PermissionStatus | null> {
+  for (const name of PERMISSION_NAMES) {
+    try {
+      return await navigator.permissions.query({ name } as unknown as PermissionDescriptor);
+    } catch {
+      // Not a permission this browser knows.
+    }
+  }
+  return null;
+}
+
+/** Why the last check reached nothing, in this browser on this page. */
+export async function diagnose(): Promise<Exclude<BridgeReach, 'found'>> {
+  const engine = browserEngine(navigator.userAgent);
+  const status = engine === 'blink' ? await localNetworkStatus() : null;
+  return unreachable(window.location, engine, (status?.state as LocalNetworkPermission | undefined) ?? 'unknown');
+}
+
+/** Calls `onChange` when the user answers the browser's Local network access prompt or changes it in site settings. */
+export async function watchLocalNetwork(onChange: () => void): Promise<void> {
+  if (browserEngine(navigator.userAgent) !== 'blink') return;
+  const status = await localNetworkStatus();
+  if (status) status.onchange = onChange;
 }
 
 export async function searchItems(q: string, signal?: AbortSignal): Promise<BridgeItem[]> {
@@ -230,7 +294,8 @@ export interface PairSession {
 export async function startPairing(): Promise<PairSession> {
   const verifier = base64url(crypto.getRandomValues(new Uint8Array(32)));
   const challenge = base64url(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))));
-  const url = `${BRIDGE_ORIGIN}/pair?origin=${encodeURIComponent(window.location.origin)}&challenge=${challenge}`;
+  const from = bridgeOrigin();
+  const url = `${from}/pair?origin=${encodeURIComponent(window.location.origin)}&challenge=${challenge}`;
   const popup = window.open(url, 'project-board-bridge', 'popup,width=460,height=600');
 
   let finish: (value: PairOutcome) => void = () => undefined;
@@ -271,7 +336,7 @@ export async function startPairing(): Promise<PairSession> {
     if (document.visibilityState === 'visible') void check();
   };
   const onMessage = (e: MessageEvent) => {
-    if (e.origin !== BRIDGE_ORIGIN) return;
+    if (e.origin !== from) return;
     const data = e.data as { type?: unknown; token?: unknown; bridge?: unknown } | null;
     if (data?.type === 'project-board-bridge:cancel' && !claims && e.source === popup) return end('cancelled');
     if (data?.type === 'project-board-bridge:approved' || data?.type === 'project-board-bridge:cancel') return void check();
