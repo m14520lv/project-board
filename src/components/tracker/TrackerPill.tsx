@@ -9,7 +9,7 @@ import { linkItem, refreshItem, searchItems, unlinkItem, useTracker, type Connec
 import { Popover } from '../Popover';
 import styles from './Tracker.module.css';
 
-/** Short: the bridge caches each word's results, so typing on mostly answers from memory (D-138). */
+/** Short: the bridge caches each word's results, so typing on mostly answers from memory (D-140). */
 const SEARCH_DEBOUNCE_MS = 150;
 
 const TONE_WORD: Record<TrackerTone, string> = { on_track: 'On track', at_risk: 'At risk', off_track: 'Off track', unknown: 'No status' };

@@ -26,7 +26,7 @@ export function connectionLabel(c: Connection, name: string): string {
 
 /**
  * Settings → linked tracker (§17.5). The section takes the bridge's name ("Work Tracker"); before any pairing it reads
- * "Tracker". The connection is per device; links, imports and the auto-post choice sync with the board.
+ * "Tracker". The connection is per device; links and imports sync with the board.
  */
 export function TrackerSettings() {
   const now = useNow();
@@ -48,9 +48,6 @@ export function TrackerSettings() {
     if (r === 'cancelled') setNote('Not connected.');
     if (r === 'expired') setNote('Not connected: the Allow page timed out. Click Connect to try again.');
   };
-
-  const setAutoPost = (autoPost: boolean) =>
-    useBoard.getState().commit((b, at) => ({ ...b, settings: { ...b.settings, tracker: { ...b.settings.tracker, autoPost }, updatedAt: at } }));
 
   return (
     <section className={styles.section} aria-labelledby="settings-tracker" data-settings-section="tracker">
@@ -120,13 +117,6 @@ export function TrackerSettings() {
           </p>
         )}
 
-        <label className={trackerStyles.toggle}>
-          <input type="checkbox" checked={tracker?.autoPost ?? false} onChange={(e) => setAutoPost(e.target.checked)} />
-          <span>
-            Auto-post new statuses to linked {name} items
-            <span className={trackerStyles.toggleHint}>A new status on a linked card posts after 10 seconds, with Undo.</span>
-          </span>
-        </label>
       </div>
     </section>
   );

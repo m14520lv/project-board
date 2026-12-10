@@ -6,12 +6,14 @@ import {
   applyRefresh,
   backoffMs,
   cacheFrom,
+  alreadyPosted,
   canSend,
   formatSynced,
   importUpdates,
   importedEntryId,
   linkProject,
   linkedProjects,
+  lastPostedAt,
   markSent,
   postKey,
   readBridgeItem,
@@ -298,6 +300,37 @@ describe('sending', () => {
     expect(project(sent).status.current?.id).toBe('mine');
     expect(markSent(sent, 'p1', 'mine', upd('u10', T2), T2)).toBe(sent);
     expect(markSent(sent, 'p1', 'missing', upd('u10', T2), T2)).toBe(sent);
+  });
+
+  it('lastPostedAt: the newest live sent entry', () => {
+    expect(lastPostedAt(project(linkedBoard()))).toBeNull();
+    const a = makeStatus({ id: 'a', archivedAt: T1, sentAt: T0 });
+    const b = makeStatus({ id: 'b', createdAt: T1, updatedAt: T1, sentAt: T2 });
+    const gone = makeStatus({ id: 'gone', archivedAt: T1, sentAt: T2.replace('04', '05'), deletedAt: T2 });
+    const older = makeStatus({ id: 'older', archivedAt: T1, sentAt: T1 });
+    expect(lastPostedAt(project(linkedBoard({ current: b, history: [a, gone, older] })))).toBe(T2);
+    expect(lastPostedAt(project(linkedBoard({ current: null, history: [older, a] })))).toBe(T1);
+  });
+
+  it('alreadyPosted: the same text (ignoring spacing) as a sent entry, an import, or the latest update', () => {
+    const mine = makeStatus({ id: 'mine', text: 'Beta  is out', createdAt: T2, updatedAt: T2 });
+    const board = (history: StatusEntry[], latest: string | null = null) => {
+      const b = linkedBoard({ current: mine, history });
+      const p = project(b);
+      return { ...p, tracker: { ...p.tracker!, cached: { ...p.tracker!.cached, latestUpdate: latest === null ? null : { id: 'u1', text: latest, createdAt: T0 } } } };
+    };
+    expect(alreadyPosted(board([]), mine)).toBeNull();
+    expect(alreadyPosted(board([], ' Beta is out ')!, mine)).toBe(T0);
+    expect(alreadyPosted(board([], 'Something else'), mine)).toBeNull();
+    const sent = makeStatus({ id: 's', text: 'Beta is out', archivedAt: T1, sentAt: T1 });
+    expect(alreadyPosted(board([sent], 'Beta is out'), mine)).toBe(T1);
+    const imported = makeStatus({ id: 'trk-u2', text: 'Beta is out', source: 'tracker', createdAt: T1, updatedAt: T1, archivedAt: T1 });
+    expect(alreadyPosted(board([imported]), mine)).toBe(T1);
+    const unsent = makeStatus({ id: 'u', text: 'Beta is out', archivedAt: T1 });
+    const deleted = { ...sent, id: 'd', deletedAt: T1 };
+    expect(alreadyPosted(board([unsent, deleted]), mine)).toBeNull();
+    expect(alreadyPosted(board([sent, { ...imported, createdAt: T0 }]), mine)).toBe(T1);
+    expect(alreadyPosted(makeProject(), mine)).toBeNull();
   });
 
   it('after sending, the next import skips my own update', () => {

@@ -99,7 +99,8 @@ export const ProjectSchema = z.object({
 export const TrackerSettingsSchema = z.object({
   name: z.string().min(1).max(40),
   label: z.string().min(1).max(8),
-  autoPost: z.boolean(),
+  /** Retired (D-141): posting always asks first. Read as false from any board, and still written, so older apps parse it. */
+  autoPost: z.literal(false).catch(false),
 });
 
 export const DEFAULT_TRACKER_SETTINGS = { name: 'Tracker', label: 'Tracker', autoPost: false } as const;

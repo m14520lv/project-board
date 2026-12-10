@@ -1,9 +1,9 @@
-import { Check, Loader2, Send } from 'lucide-react';
-import { useState } from 'react';
+import { AlertTriangle, Check, Loader2, Send } from 'lucide-react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { formatTimestamp } from '../../logic/format';
 import type { Project, Settings, StatusEntry } from '../../logic/schema';
-import { canSend, trackerRef } from '../../logic/tracker';
-import { sendEntry, useTracker } from '../../tracker/engine';
+import { alreadyPosted, canSend, lastPostedAt, trackerRef } from '../../logic/tracker';
+import { sendEntry, useTracker, type Connection } from '../../tracker/engine';
 import { Popover } from '../Popover';
 import { Tooltip } from '../Tooltip';
 import styles from './Tracker.module.css';
@@ -27,16 +27,26 @@ interface SendProps {
   settings: Settings;
   /** Inside the history popover the confirm shows in place, since a second popover would close the first. */
   inline?: boolean;
+  /** Hover-reveal for the history list and the quiet check; the card row's arrow always shows. */
   className?: string | undefined;
 }
 
+/** Why the arrow can't post right now, or null when it can. */
+function blocked(connection: Connection): string | null {
+  if (connection === 'connected') return null;
+  if (connection === 'checking') return 'Checking the bridge…';
+  if (connection === 'needs_login') return 'Sign-in needed first (see the banner)';
+  return 'Bridge not reachable';
+}
+
 /**
- * §17.3 the send arrow on my own entries of a linked card: click → "Post to WT #2062?" → spinner → a quiet "Sent".
- * A sent entry never offers to post again.
+ * §17.4 the send arrow on my own entries of a linked card. It never posts on its own: a click opens a confirm with the
+ * item and the exact text, Cancel focused, and only "Post update" posts. Then a spinner, a toast, and a quiet "Sent"
+ * check whose tooltip says when. A failed post shows "Not sent" with a warning icon; trying again confirms again.
  */
 export function SendControl({ project, entry, settings, inline = false, className }: SendProps) {
   const state = useTracker((s) => s.sends[entry.id]);
-  const paired = useTracker((s) => s.connection !== 'unpaired');
+  const connection = useTracker((s) => s.connection);
   const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null);
   const [confirming, setConfirming] = useState(false);
   const link = project.tracker;
@@ -61,51 +71,119 @@ export function SendControl({ project, entry, settings, inline = false, classNam
       </span>
     );
   }
-  if (!paired || !canSend(project, entry)) return null;
+  if (connection === 'unpaired' || !canSend(project, entry) || !entry.text.trim()) return null;
 
+  const why = blocked(connection);
+  const failed = state === 'error';
+  const close = () => setConfirming(false);
   const post = () => {
-    setConfirming(false);
+    close();
     void sendEntry(project.id, entry.id);
   };
+  const tip = why ?? (failed ? `Not posted to ${ref}. Review and try again` : `Post this status to ${ref}…`);
+  const reveal = inline && !failed && !confirming ? (className ?? '') : '';
 
   const confirm = (
-    <div className={inline ? styles.confirmInline : undefined}>
-      <p className={styles.confirmTitle}>Post to {ref}?</p>
-      <p className={styles.confirmText}>{entry.text}</p>
-      <div className={styles.confirmActions}>
-        <button type="button" className={styles.action} onClick={() => setConfirming(false)}>
-          Cancel
-        </button>
-        <button type="button" className={styles.primary} data-autofocus onClick={post}>
-          Post
-        </button>
-      </div>
-    </div>
+    <SendConfirm
+      project={project}
+      entry={entry}
+      refLabel={ref}
+      inline={inline}
+      onCancel={() => {
+        close();
+        anchor?.focus();
+      }}
+      onPost={post}
+    />
   );
 
   return (
     <>
-      <Tooltip content={`Post to ${ref}`}>
+      <Tooltip content={tip}>
         <button
           ref={setAnchor}
           type="button"
-          className={`${styles.send} ${confirming ? '' : (className ?? '')}`}
+          className={`${styles.send} ${reveal}`}
           data-open={confirming ? '' : undefined}
-          aria-label={`Post this status to ${ref}`}
+          data-failed={failed ? '' : undefined}
+          aria-label={failed ? `Not sent to ${ref}. Review and post this status again` : `Post this status to ${ref}`}
           aria-haspopup="dialog"
           aria-expanded={confirming}
-          onClick={() => setConfirming((c) => !c)}
+          aria-disabled={why ? true : undefined}
+          onClick={() => {
+            if (!why) setConfirming((c) => !c);
+          }}
         >
-          <Send size={14} strokeWidth={1.75} aria-hidden="true" />
+          {failed ? (
+            <>
+              <AlertTriangle size={13} strokeWidth={2} aria-hidden="true" />
+              <span className={styles.failedWord}>Not sent</span>
+            </>
+          ) : (
+            <Send size={14} strokeWidth={1.75} aria-hidden="true" />
+          )}
         </button>
       </Tooltip>
       {inline ? (
-        confirming && confirm
+        confirming && !why && confirm
       ) : (
-        <Popover anchor={anchor} open={confirming} onClose={() => setConfirming(false)} label={`Post to ${ref}?`} align="end" className={styles.confirm}>
+        <Popover anchor={anchor} open={confirming && !why} onClose={close} label={`Post update to ${ref}?`} align="end" className={styles.confirm}>
           {confirm}
         </Popover>
       )}
     </>
+  );
+}
+
+interface ConfirmProps {
+  project: Project;
+  entry: StatusEntry;
+  refLabel: string;
+  inline: boolean;
+  onCancel: () => void;
+  onPost: () => void;
+}
+
+/** The second look before posting: where it goes, exactly what it says, and whether that text already went there. */
+function SendConfirm({ project, entry, refLabel, inline, onCancel, onPost }: ConfirmProps) {
+  const cancel = useRef<HTMLButtonElement>(null);
+  const repeat = alreadyPosted(project, entry);
+  const last = lastPostedAt(project);
+  const title = project.tracker?.cached.name;
+
+  // The popover focuses [data-autofocus] itself; in the history list the confirm opens in place, so focus it here.
+  useEffect(() => {
+    if (inline) cancel.current?.focus({ preventScroll: true });
+  }, [inline]);
+
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (inline && e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      onCancel();
+    }
+  };
+
+  return (
+    <div className={inline ? styles.confirmInline : undefined} role={inline ? 'group' : undefined} aria-label={inline ? `Post update to ${refLabel}?` : undefined} onKeyDown={onKeyDown}>
+      <p className={styles.confirmTitle}>Post update to {refLabel}?</p>
+      {title && <p className={styles.confirmItem}>{title}</p>}
+      <p className={styles.confirmText}>{entry.text}</p>
+      {repeat && (
+        <p className={styles.confirmWarn}>
+          <AlertTriangle size={12} strokeWidth={2} aria-hidden="true" />
+          <span>Already posted: this exact text went to {refLabel} on {formatTimestamp(repeat)}.</span>
+        </p>
+      )}
+      {last && !repeat && <p className={styles.confirmMeta}>Last posted from this card {formatTimestamp(last)}</p>}
+      <div className={styles.confirmActions}>
+        <button ref={cancel} type="button" className={styles.action} data-autofocus onClick={onCancel}>
+          Cancel
+        </button>
+        <button type="button" className={styles.primary} onClick={onPost}>
+          Post update
+        </button>
+      </div>
+    </div>
   );
 }

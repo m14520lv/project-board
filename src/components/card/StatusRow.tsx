@@ -9,7 +9,6 @@ import type { Project, Settings } from '../../logic/schema';
 import { statusOverdue, type Warning } from '../../logic/stale';
 import { visibleHistory } from '../../logic/status';
 import { useBoard } from '../../store/board';
-import { autoPost } from '../../tracker/engine';
 import { ImportedPill, SendControl } from '../tracker/StatusExtras';
 import { dur, easeOut, springPop } from '../../styles/motion';
 import { Popover } from '../Popover';
@@ -70,10 +69,7 @@ function StatusRowView({ project, settings, now }: StatusRowProps) {
   const write = (value: string, viaKey: boolean) => {
     const entryId = crypto.randomUUID();
     const step = useBoard.getState().commit((b, t) => addStatus(b, project.id, entryId, value, t));
-    if (step) {
-      setFlashId(entryId);
-      autoPost(project.id, entryId);
-    }
+    if (step) setFlashId(entryId);
     close(viaKey ? 'text' : null);
   };
 

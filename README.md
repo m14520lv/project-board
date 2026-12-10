@@ -142,8 +142,8 @@ Copy button.
 In **Settings**, the tracker section (the bridge gives it its name) has **Connect**. It opens the bridge's Allow page, as a popup or a new tab. Click **Allow**, and the app connects on its own; you can close that tab. If no page appeared, use **Open the Allow page** in Settings. Do this once in each browser
 on that Mac. Then hover a card and click **+ WT** to link it: search by name, or paste `#2062` or the item's link.
 
-- **Auto-post:** "Auto-post new statuses to linked … items" in the same Settings section posts each new status after
-  10 seconds, with Undo. It's off by default.
+- **Posting a status:** on a linked card, the arrow next to your status opens a confirm with the item and the exact
+  text; only **Post update** sends it. Nothing posts on its own.
 - **Disconnect** in Settings revokes this browser. `npm run bridge:uninstall` removes the bridge.
 - **Other devices** (a phone, another computer) show the cached previews and history, and say "Live updates need the
   bridge on your Mac".

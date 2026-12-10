@@ -20,7 +20,7 @@ import { nextWorkday, toLocalDay, workdayNAgo } from '../logic/workdays';
  */
 export function demoBoard(now: Date): BoardData {
   // §17: the demo shows one linked card with cached data only; it never talks to a bridge. All of it is made up.
-  const settings = { ...defaultSettings(now.toISOString()), tracker: { name: 'Work tracker', label: 'WT', autoPost: false } };
+  const settings = { ...defaultSettings(now.toISOString()), tracker: { name: 'Work tracker', label: 'WT', autoPost: false as const } };
   const today = toISODate(now);
   const tomorrow = nextWorkday(now, settings);
 

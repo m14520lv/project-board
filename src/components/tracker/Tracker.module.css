@@ -362,6 +362,37 @@
   outline-offset: 0;
 }
 
+/* Paired but not connected: the arrow stays put and its tooltip says why (aria-disabled keeps it focusable). */
+.send[aria-disabled='true'] {
+  color: var(--text-4);
+  cursor: default;
+}
+
+.send[aria-disabled='true']:hover {
+  background: none;
+  color: var(--text-4);
+}
+
+/* A failed post: the warning color always pairs with its icon and the words "Not sent". */
+.send[data-failed] {
+  gap: 3px;
+  width: auto;
+  padding: 0 6px;
+  color: var(--warn-text);
+}
+
+.send[data-failed]:hover,
+.send[data-failed][data-open] {
+  background: var(--warn-bg);
+  color: var(--warn-text);
+}
+
+.failedWord {
+  font: var(--font-meta);
+  font-weight: var(--fw-medium);
+  white-space: nowrap;
+}
+
 .sent {
   display: inline-flex;
   flex: none;
@@ -383,17 +414,45 @@
   font-weight: var(--fw-semibold);
 }
 
-.confirmText {
-  display: -webkit-box;
-  margin-top: 4px;
+.confirmItem {
+  margin-top: 2px;
   overflow: hidden;
+  color: var(--text-3);
+  font: var(--font-meta);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The exact text that will post, in full: it scrolls rather than clamps, so nothing is hidden before sending. */
+.confirmText {
+  max-height: 160px;
+  margin-top: var(--space-2);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   color: var(--text-2);
   font: var(--font-control);
   white-space: pre-line;
   overflow-wrap: break-word;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 4;
-  line-clamp: 4;
+}
+
+.confirmWarn {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  margin-top: var(--space-2);
+  color: var(--warn-text);
+  font: var(--font-meta);
+}
+
+.confirmWarn > svg {
+  flex: none;
+  align-self: center;
+}
+
+.confirmMeta {
+  margin-top: var(--space-2);
+  color: var(--text-3);
+  font: var(--font-meta);
 }
 
 .confirmActions {
@@ -493,33 +552,4 @@
   padding: var(--space-2);
   border-radius: var(--r-button);
   background: var(--surface-2);
-}
-
-.toggle {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-2);
-  margin-top: var(--space-3);
-  color: var(--text-2);
-  font: var(--font-control);
-  cursor: pointer;
-}
-
-.toggle > input {
-  flex: none;
-  width: 14px;
-  height: 14px;
-  margin: 2px 0 0;
-  accent-color: var(--text-2);
-}
-
-.toggle > input:focus-visible {
-  outline: var(--focus-ring);
-  outline-offset: 2px;
-}
-
-.toggleHint {
-  display: block;
-  color: var(--text-3);
-  font: var(--font-meta);
 }

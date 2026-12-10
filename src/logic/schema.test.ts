@@ -93,6 +93,19 @@ describe('migrate', () => {
   });
 });
 
+describe('retired auto-post (D-141)', () => {
+  it('reads every board as auto-post off, and still writes the field for older apps', () => {
+    const on = { ...emptyBoard(T0), settings: { ...defaultSettings(T0), tracker: { name: 'WT', label: 'WT', autoPost: true } } };
+    const r = parseBoard(JSON.parse(JSON.stringify(on)));
+    expect(r.kind).toBe('ok');
+    if (r.kind !== 'ok') return;
+    expect(r.data.settings.tracker).toEqual({ name: 'WT', label: 'WT', autoPost: false });
+    const { autoPost: _a, ...without } = on.settings.tracker;
+    const r2 = parseBoard(JSON.parse(JSON.stringify({ ...on, settings: { ...on.settings, tracker: without } })));
+    expect(r2.kind === 'ok' && r2.data.settings.tracker.autoPost).toBe(false);
+  });
+});
+
 describe('v1 → v2 (D-108)', () => {
   const v1Project = () => {
     const { tracker: _t, trackerUpdatedAt: _u, keywords: _k, ...rest } = makeProject({ createdAt: '2026-11-01T00:00:00.000Z' });

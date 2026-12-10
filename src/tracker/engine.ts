@@ -1,5 +1,4 @@
 import { create } from 'zustand';
-import { createPostQueue } from '../logic/postQueue';
 import type { BoardData, TrackerSettings } from '../logic/schema';
 import { flattenStatus } from '../logic/status';
 import {
@@ -26,7 +25,6 @@ import { BridgeError, type BridgeInfo } from './bridge';
  */
 export const REFRESH_MS = 10 * 60_000;
 const FOCUS_THROTTLE_MS = 30_000;
-export const AUTO_POST_MS = 10_000;
 const PARALLEL = 3;
 
 export type Connection = 'unpaired' | 'checking' | 'connected' | 'offline' | 'needs_login' | 'error';
@@ -249,8 +247,9 @@ const setSend = (entryId: string, state: SendState | null) =>
   });
 
 /**
- * Posts one entry. Idempotent: a sent entry never posts again, and the key makes a retried request replay the first
- * post on the tracker side.
+ * Posts one entry, only ever from the send confirm (§17.4). Idempotent: a sent entry never posts again, and the key
+ * makes a retried request replay the first post on the tracker side. A failure leaves the arrow in its "Not sent"
+ * state, and trying again goes through the confirm again, so nothing posts without a second look.
  */
 export async function sendEntry(projectId: string, entryId: string): Promise<boolean> {
   const board = useBoard.getState().board;
@@ -262,6 +261,7 @@ export async function sendEntry(projectId: string, entryId: string): Promise<boo
     const update = await bridge.postUpdate(project.tracker!.id, entry.text, postKey(entry));
     useBoard.getState().applyBackground((b, now) => markSent(b, projectId, entryId, update, now));
     setSend(entryId, 'sent');
+    useToasts.getState().show(`Posted to ${trackerRef(label(), project.tracker!.id)}`);
     return true;
   } catch (err) {
     setSend(entryId, 'error');
@@ -275,43 +275,10 @@ export async function sendEntry(projectId: string, entryId: string): Promise<boo
           : kind === 'unpaired'
             ? 'This browser isn’t connected. Connect it in Settings.'
             : 'Try again in a moment.';
-    useToasts.getState().show(`Couldn’t post to ${ref}. ${why}`, { label: 'Retry', run: () => void sendEntry(projectId, entryId) });
+    useToasts.getState().show(`Not posted to ${ref}. ${why}`);
     if (kind === 'unpaired' || kind === 'needs_login' || kind === 'offline') onError(err);
     return false;
   }
-}
-
-const queue = createPostQueue(AUTO_POST_MS, {
-  set: (fn, ms) => window.setTimeout(fn, ms),
-  clear: (id) => window.clearTimeout(id),
-});
-
-/**
- * After a new status on a linked card, with auto-post on: a 10 s "Posting… Undo" toast, then the post. Undo cancels the
- * post only; the status stays.
- */
-export function autoPost(projectId: string, entryId: string): void {
-  const board = useBoard.getState().board;
-  const found = board && findEntry(board, projectId, entryId);
-  if (!found || !board.settings.tracker.autoPost || !canSend(found.project, found.entry) || !bridge.getToken()) return;
-  const ref = trackerRef(label(), found.project.tracker!.id);
-  const toasts = useToasts.getState();
-  const toast = toasts.show(
-    `Posting to ${ref}…`,
-    {
-      label: 'Undo',
-      run: () => {
-        if (queue.cancel(entryId)) useToasts.getState().show(`Not posted to ${ref}`);
-      },
-    },
-    AUTO_POST_MS,
-  );
-  queue.schedule(entryId, () => {
-    useToasts.getState().dismiss(toast);
-    void sendEntry(projectId, entryId).then((ok) => {
-      if (ok) useToasts.getState().show(`Posted to ${ref}`);
-    });
-  });
 }
 
 export const isPaired = () => bridge.getToken() !== null;

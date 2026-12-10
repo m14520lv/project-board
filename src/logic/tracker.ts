@@ -207,6 +207,30 @@ export function canSend(project: Project, entry: StatusEntry): boolean {
   return Boolean(project.tracker) && entry.source !== 'tracker' && !entry.sentAt && !entry.deletedAt;
 }
 
+const sameText = (a: string, b: string) => a.trim().replace(/\s+/g, ' ') === b.trim().replace(/\s+/g, ' ');
+
+/** When this card last posted an update to its linked item (from any device), or null. */
+export function lastPostedAt(project: Project): string | null {
+  let last: string | null = null;
+  for (const e of flattenStatus(project.status)) if (e.sentAt && !e.deletedAt && (!last || e.sentAt > last)) last = e.sentAt;
+  return last;
+}
+
+/**
+ * When the linked item already has this exact text (ignoring spacing), so the confirm can say so before a repeat post:
+ * another entry of mine that was posted, an imported update, or the item's latest update. The newest time, or null.
+ */
+export function alreadyPosted(project: Project, entry: StatusEntry): string | null {
+  const latest = project.tracker?.cached.latestUpdate;
+  let at = latest && sameText(latest.text, entry.text) ? latest.createdAt : null;
+  for (const e of flattenStatus(project.status)) {
+    if (e.id === entry.id || e.deletedAt || !sameText(e.text, entry.text)) continue;
+    const when = e.sentAt ?? (e.source === 'tracker' ? e.createdAt : null);
+    if (when && (!at || when > at)) at = when;
+  }
+  return at;
+}
+
 /** 32-bit FNV-1a, as 8 hex digits. */
 function fnv(text: string): string {
   let h = 0x811c9dc5;

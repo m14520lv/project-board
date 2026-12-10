@@ -547,7 +547,7 @@ Record what was fixed in `docs/ui-review-log.md`.
 | M7 | Card drag reorder, collapse, project archive drawer, ⌘K |
 | M8 | Responsive / mobile, full dark-mode pass, reduced motion |
 | M9 | Full test suite green, two screenshot-review passes, performance pass, README with setup steps §2.1 |
-| M10 | Linked tracker items (§17): pill, search, preview, imported and sent statuses, auto-post, bridge client, Settings |
+| M10 | Linked tracker items (§17): pill, search, preview, imported and sent statuses, confirmed posting, bridge client, Settings |
 | M11 | Assist (§18): AI capture, meeting notes, status drafts, ⌘K commands, Plan my day, week wrap-up, the work calendar, and quiet suggestions |
 
 ---
@@ -569,7 +569,7 @@ A project can link to one item in an external work tracker. The card previews it
 
 ### 17.1 Link pill and search
 - An unlinked card shows a **+ {label}** pill after the title (11 px, `--text-3`, hairline outline). It appears on card hover or focus, and always on touch. It only appears on a device with a paired bridge.
-- Clicking it opens a search popover. Typing searches by name with a 150 ms debounce. The search is word by word (D-138): every word has to be in the name, in any order, ignoring case, accents, and punctuation, and a plural or -ing form finds its stem ("glow filter" finds "Glow/PBR Store Filters"). The bridge ranks the results; the popover bolds the words it matched. Pasting `#2062`, `2062`, or an item link works too, because the bridge resolves all three (D-111). Each result shows `#id`, name, a status dot with its word, and the DRI (when the bridge already knows the name).
+- Clicking it opens a search popover. Typing searches by name with a 150 ms debounce. The search is word by word (D-140): every word has to be in the name, in any order, ignoring case, accents, and punctuation, and a plural or -ing form finds its stem ("glow filter" finds "Glow/PBR Store Filters"). The bridge ranks the results; the popover bolds the words it matched. Pasting `#2062`, `2062`, or an item link works too, because the bridge resolves all three (D-111). Each result shows `#id`, name, a status dot with its word, and the DRI (when the bridge already knows the name).
 - Each keystroke cancels the search before it. While the next one runs, the last results stay up (the list is `aria-busy`) and the note says "Searching…" at once.
 - Arrows move, and Enter or a click links. Enter before results arrive links the first match when it lands. Esc cancels. The popover says "Searching…", "No matches. Every word has to be in the name.", or "The bridge isn't running on this Mac." as needed.
 - Linking imports right away (§17.3).
@@ -588,12 +588,15 @@ A project can link to one item in an external work tracker. The card previews it
 - Entries are de-duplicated by ID and sorted with local ones by `createdAt`. An edited update replaces its entry's text.
 - The newest entry overall is the current status. If an import is newer than my own status, it becomes current and the overdue clock (§5.3) restarts from it. Importing never counts as a touch, so "last edited" doesn't move.
 - Imported entries show an **Imported** pill (10 px, `--text-3` on `--surface-2`) whose tooltip reads "Imported from {name} #2062". They're read-only: clicking an imported current status opens the history.
-- My own entries on a linked card get a send arrow (paper plane, 14 px, revealed on hover like the archive icon). It opens a confirm, "Post to {label} #2062?", with the text, Cancel, and Post. Then a spinner, then **Sent**. After that the card row shows a quiet check (the word stays for screen readers and in history). The tooltip says when it was posted.
+- My own entries on a linked card get a send arrow (paper plane, 14 px). On the card row it always shows for an unsent current status; in the history list it's revealed on hover like the archive icon. It only shows on a device paired with a bridge, and works only while the bridge is connected; otherwise it stays, `aria-disabled`, with its tooltip saying why (checking, sign-in needed, or not reachable). Posting is §17.4.
 - Sending is idempotent. The post carries an idempotency key, `pb-<entryId>-<hash of text>`, so a retry never double-posts. `sentAt` and `sentExternalId` are stored on the entry, and the import skips the update with that ID, so my own post never comes back as a duplicate.
 
-### 17.4 Auto-post
-- Settings has "Auto-post new statuses to linked {name} items", which is off by default.
-- When it's on, saving a new status on a linked card shows a toast for 10 s: "Posting to {label} #2062… Undo". Undo cancels it ("Not posted to …"). Otherwise it posts once and the toast reads "Posted to …". A failed post toasts with Retry.
+### 17.4 Posting always asks first (D-141)
+- Nothing posts on its own: auto-post is gone. Saving a status never posts.
+- The arrow opens a confirm (a popover; in place inside the history list): "Post update to {label} #2062?", the linked item's title, and the exact text that will post, in full (it scrolls rather than clamps), as text. If that same text (ignoring spacing) already went to the item, from this card, as an import, or as its latest update, a warning line with an icon says "Already posted: this exact text went to {label} #2062 on {time}." Otherwise it shows "Last posted from this card {time}" when there is one.
+- **Cancel** has focus, so Enter or Esc backs out (Esc in the history list closes only the confirm). Only **Post update** calls the bridge.
+- Then a spinner (no second post can start), a "Posted to {label} #2062" toast, and **Sent**. After that the card row shows a quiet check (the word stays for screen readers and in history), whose tooltip says when it was posted.
+- A failed post shows "Not sent" with a warning icon in `--warn-text` where the arrow was, and a toast says why. Trying again opens the confirm again; nothing retries by itself.
 
 ### 17.5 Bridge, sync, and Settings
 - **Where it listens:** `http://127.0.0.1:47321` only (D-110). The production CSP's `connect-src` allows exactly that origin.
@@ -605,17 +608,17 @@ A project can link to one item in an external work tracker. The card previews it
 - **Background writes:** refreshes are background changes. They're saved and synced like edits but never add an undo step. The link merges on its own `trackerUpdatedAt` clock (D-109).
 - **Sign-in:** when the tracker CLI needs a sign-in the bridge can't do itself, the app shows a banner under the header, "{hint}: run `{command}`", with Copy. The header sync dot's tooltip adds "{name}: sign-in needed", and Settings says the same.
 - **Devices without a bridge:** they make no bridge requests at all and show cached data.
-- **The Settings section** is titled with the bridge's name. It shows the state and the last sync, plus Sync now, Connect or Disconnect, and the auto-post toggle. In the demo it's inert.
+- **The Settings section** is titled with the bridge's name. It shows the state and the last sync, plus Sync now and Connect or Disconnect. In the demo it's inert.
 
 ### 17.6 Data model and tests
 - **Schema v2 (migration from v1):**
   - `Project.tracker`: `{id, orgId, url (https only), cached: {name, status, statusLabel, dri, shipDate, latestUpdate, fetchedAt}}` or null;
   - `Project.trackerUpdatedAt`;
   - on `StatusEntry`, optional `source`, `externalId`, `externalVersion`, `sentAt`, and `sentExternalId`;
-  - `settings.tracker`: `{name, label, autoPost}`.
+  - `settings.tracker`: `{name, label, autoPost}`. `autoPost` is retired (D-141): it reads as `false` from any board and is still written, so older app versions keep parsing it.
 - **The cache** is written only when its content changes, so refreshes don't churn sync. "Synced …" uses this device's last sync time.
-- **Unit tests** (100%) cover reading bridge payloads, import, de-duplication, edits, supersede, sending and own-post recognition, the post queue with undo, ship-date tone, backoff, merge, and undo.
-- **E2E tests** run against a fake bridge served through Playwright routes on the real bridge URL. They cover linking by search, by number, and by link, plus Esc; the preview; import; send; auto-post with and without Undo; needs sign-in; bridge offline; a device with no bridge; Origin rejection; and pairing (with and without an opener, the in-app Allow link, a single-use claim, a claim from another origin, expiry, Cancel on either side, and an older opener-only bridge), Disconnect, and bridge-side revoke.
+- **Unit tests** (100%) cover reading bridge payloads, import, de-duplication, edits, supersede, sending, own-post recognition, the last post time, and repeat-text detection, ship-date tone, backoff, merge, and undo.
+- **E2E tests** run against a fake bridge served through Playwright routes on the real bridge URL. They cover linking by search, by number, and by link, plus Esc; the preview; import; send through the confirm (Cancel, Esc, Post update, a repeat warning, a failed post, a disconnected bridge), and that an old board with auto-post on never posts by itself; needs sign-in; bridge offline; a device with no bridge; Origin rejection; and pairing (with and without an opener, the in-app Allow link, a single-use claim, a claim from another origin, expiry, Cancel on either side, and an older opener-only bridge), Disconnect, and bridge-side revoke.
 - **Isolation:** a fixture aborts every request to the bridge port, so no test can reach a real bridge on the machine running it. The bridge's own tests (in its repo) use a fake CLI on `PATH` and never call the real tracker.
 
 ---
@@ -680,7 +683,7 @@ Anyone can use the app, from the hosted link or their own fork, with their own d
 - **Welcome:** what the board is, and **Try the demo** (opens `?demo=1`).
 - **Your data:** this browser only is the default and needs nothing; or the Settings → Sync section, as is, for a private GitHub repo.
 - **Connections:** pings the bridge's `/health` and says "Bridge: Checking… / Running on this Mac / Not found on this Mac / Connected to this browser" (an icon with every state). When it's not found, it says the bridge is optional and shows `npm run bridge:install -- --origin <this page's origin>` with **Copy** and **Check again**. No internal tool names; the detailed steps live in the bridge's private README.
-- **Features:** the Settings → Assist and tracker sections, as is (AI, calendar, suggestions, the tracker connection and auto-post).
+- **Features:** the Settings → Assist and tracker sections, as is (AI, calendar, suggestions, and the tracker connection).
 - **Done**, **Skip**, Esc, ×, and the backdrop all finish setup. Every step's controls are the Settings ones, so there's one source of behavior.
 
 ### 19.3 What persists where

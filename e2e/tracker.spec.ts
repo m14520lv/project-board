@@ -6,7 +6,7 @@ import { expect, expectNoSeriousA11yViolations, openBoard, test } from './fixtur
 
 /** §17 linked tracker items, against a fake bridge. Nothing here can reach a real bridge or tracker. */
 
-const TRACKER = { name: 'Work tracker', label: 'WT', autoPost: false };
+const TRACKER = { name: 'Work tracker', label: 'WT', autoPost: false as const };
 
 const status = (id: string, text: string, createdAt: string, over: Partial<StatusEntry> = {}): StatusEntry => ({
   id,
@@ -269,17 +269,41 @@ test.describe('import', () => {
 });
 
 test.describe('sending', () => {
-  test('confirm, spinner, Sent; posted once; never re-imported as a duplicate', async ({ page }) => {
+  const sendButton = (page: Page) => card(page).getByRole('button', { name: 'Post this status to WT #2062' });
+
+  test('the arrow asks first: item, exact text, Cancel focused; only Post update posts, once, never re-imported', async ({ page }) => {
     const bridge = await setup(page, [linkedCheckout()]);
     const c = card(page);
-    await c.getByRole('button', { name: 'Payment form is done' }).hover();
-    await c.getByRole('button', { name: 'Post this status to WT #2062' }).click();
-    const confirm = page.getByRole('dialog', { name: 'Post to WT #2062?' });
-    await expect(confirm.getByText('Payment form is done')).toBeVisible();
+    // On the card row the arrow shows without hovering, and works once the bridge answers.
+    await expect(sendButton(page)).toBeVisible();
+    await expect(sendButton(page)).not.toHaveAttribute('aria-disabled', 'true');
+    await sendButton(page).click();
+    const confirm = page.getByRole('dialog', { name: 'Post update to WT #2062?' });
+    await expect(confirm).toHaveCSS('opacity', '1');
+    // The linked item's title, as this card last cached it.
+    await expect(confirm.getByText('Old cached name')).toBeVisible();
+    await expect(confirm.getByText('Payment form is done', { exact: true })).toBeVisible();
+    await expect(confirm.getByRole('button', { name: 'Cancel' })).toBeFocused();
     await expectNoSeriousA11yViolations(page);
-    await confirm.getByRole('button', { name: 'Post' }).click();
+
+    // Esc and Cancel both back out without posting.
+    await page.keyboard.press('Escape');
+    await expect(confirm).toBeHidden();
+    await sendButton(page).click();
+    await confirm.getByRole('button', { name: 'Cancel' }).click();
+    await expect(confirm).toBeHidden();
+    await expect(sendButton(page)).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(confirm.getByRole('button', { name: 'Cancel' })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(confirm).toBeHidden();
+    expect(bridge.posts).toHaveLength(0);
+
+    await sendButton(page).click();
+    await confirm.getByRole('button', { name: 'Post update' }).click();
+    await expect(toast(page, /^Posted to WT #2062$/)).toBeVisible();
     await expect(c.getByText('Sent', { exact: true }).locator('..')).toHaveAccessibleDescription(/^Posted to WT #2062 · /);
-    await expect(c.getByRole('button', { name: 'Post this status to WT #2062' })).toHaveCount(0);
+    await expect(sendButton(page)).toHaveCount(0);
     expect(bridge.posts).toHaveLength(1);
     expect(bridge.posts[0]).toMatchObject({ id: 2062, text: 'Payment form is done' });
     expect(bridge.posts[0]!.key).toMatch(/^pb-[A-Za-z0-9_-]+-[0-9a-f]{8}$/);
@@ -292,7 +316,7 @@ test.describe('sending', () => {
     await expect(history.getByText('Payment form is done')).toHaveCount(0);
   });
 
-  test('older own entries can be posted from history', async ({ page }) => {
+  test('older own entries can be posted from history, through the same confirm', async ({ page }) => {
     const bridge = await setup(page, [
       linkedCheckout({
         status: {
@@ -305,49 +329,70 @@ test.describe('sending', () => {
     const history = page.getByRole('dialog', { name: 'Status history for Checkout' });
     await history.getByRole('listitem').first().hover();
     await history.getByRole('button', { name: 'Post this status to WT #2062' }).click();
-    await history.getByRole('button', { name: 'Post', exact: true }).click();
+    const confirm = history.getByRole('group', { name: 'Post update to WT #2062?' });
+    await expect(confirm.getByRole('button', { name: 'Cancel' })).toBeFocused();
+    // Esc closes only the confirm, not the history.
+    await page.keyboard.press('Escape');
+    await expect(confirm).toHaveCount(0);
+    await expect(history).toBeVisible();
+    await history.getByRole('button', { name: 'Post this status to WT #2062' }).click();
+    await confirm.getByRole('button', { name: 'Post update' }).click();
     await expect(history.getByText('Sent', { exact: true }).locator('..')).toHaveAccessibleDescription(/^Posted to WT #2062 · /);
     expect(bridge.posts.map((p) => p.text)).toEqual(['Started the payment form']);
   });
 
-  test('auto-post: 10 s with Undo, then posts', async ({ page }) => {
-    const bridge = await setup(page, [linkedCheckout()], { paired: true }, { tracker: { ...TRACKER, autoPost: true } });
-    const c = card(page);
-    const write = async (text: string) => {
-      await c.getByRole('button', { name: 'Payment form is done' }).hover();
-      await c.getByRole('button', { name: 'Archive status for Checkout' }).click();
-      await c.getByRole('textbox', { name: 'New status for Checkout' }).fill(text);
-      await c.getByRole('textbox', { name: 'New status for Checkout' }).press('Enter');
-    };
-
-    await write('Undo me');
-    await toast(page, 'Posting to WT #2062…').getByRole('button', { name: 'Undo' }).click();
-    await expect(toast(page, 'Not posted to WT #2062')).toBeVisible();
-    await page.clock.runFor(11_000);
-    expect(bridge.posts).toHaveLength(0);
-    await expect(c.getByRole('button', { name: 'Undo me' })).toBeVisible();
+  test('the same text again: the confirm flags it, with the last post time', async ({ page }) => {
+    const sent = status('s-sent', 'Payment form is done', '2026-12-01T16:00:00.000Z', {
+      archivedAt: '2026-12-02T16:00:00.000Z',
+      sentAt: '2026-12-01T16:05:00.000Z',
+      sentExternalId: 'posted-old',
+    });
+    await setup(page, [linkedCheckout({ status: { current: status('s-mine', 'Payment form is done', '2026-12-02T16:00:00.000Z'), history: [sent] } })]);
+    await sendButton(page).click();
+    const confirm = page.getByRole('dialog', { name: 'Post update to WT #2062?' });
+    await expect(confirm.getByText(/^Already posted: this exact text went to WT #2062 on Tue, Dec 1, 2026 at 8:05 AM\.$/)).toBeVisible();
+    await expectNoSeriousA11yViolations(page);
+    await page.keyboard.press('Escape');
   });
 
-  test('auto-post without undo posts once after 10 s', async ({ page }) => {
-    const bridge = await setup(page, [checkout({ tracker: link() })], { paired: true }, { tracker: { ...TRACKER, autoPost: true } });
-    const c = card(page);
-    await c.getByRole('button', { name: 'Old local status' }).hover();
-    await c.getByRole('button', { name: 'Archive status for Checkout' }).click();
-    await c.getByRole('textbox', { name: 'New status for Checkout' }).fill('Posted by itself');
-    await c.getByRole('textbox', { name: 'New status for Checkout' }).press('Enter');
-    await expect(toast(page, 'Posting to WT #2062…')).toBeVisible();
+  test('a failed post says Not sent with an icon, posts nothing, and trying again confirms again', async ({ page }) => {
+    const bridge = await setup(page, [linkedCheckout()]);
+    bridge.postError = { status: 502, error: 'upstream' };
+    await sendButton(page).click();
+    const confirm = page.getByRole('dialog', { name: 'Post update to WT #2062?' });
+    await confirm.getByRole('button', { name: 'Post update' }).click();
+    await expect(toast(page, 'Not posted to WT #2062. Try again in a moment.')).toBeVisible();
+    const failed = card(page).getByRole('button', { name: 'Not sent to WT #2062. Review and post this status again' });
+    await expect(failed).toBeVisible();
+    await expect(failed).toHaveText('Not sent');
+    await expect(failed.locator('svg')).toBeVisible();
+    await expectNoSeriousA11yViolations(page);
     expect(bridge.posts).toHaveLength(0);
-    await page.clock.runFor(10_500);
-    await expect.poll(() => bridge.posts.length).toBe(1);
-    await expect(c.getByText('Sent', { exact: true })).toBeAttached();
-    await page.clock.runFor(11_000);
+
+    bridge.postError = null;
+    await failed.click();
+    await expect(confirm.getByRole('button', { name: 'Cancel' })).toBeFocused();
+    expect(bridge.posts).toHaveLength(0);
+    await confirm.getByRole('button', { name: 'Post update' }).click();
+    await expect(toast(page, /^Posted to WT #2062$/)).toBeVisible();
     expect(bridge.posts).toHaveLength(1);
   });
 
-  test('auto-post stays off by default', async ({ page }) => {
-    const bridge = await setup(page, [linkedCheckout()]);
+  test('without a connected bridge the arrow stays, disabled, and says why', async ({ page }) => {
+    const bridge = await setup(page, [linkedCheckout()], { paired: true, offline: true });
+    await expect(page.getByRole('button', { name: /^Sync status: .*Work tracker: bridge not running/ })).toBeVisible();
+    await expect(sendButton(page)).toHaveAttribute('aria-disabled', 'true');
+    await expect(sendButton(page)).toHaveAccessibleDescription('Bridge not reachable');
+    // aria-disabled keeps it focusable for its tooltip; Playwright won't click it unforced, a user still can.
+    await sendButton(page).click({ force: true });
+    await expect(page.getByRole('dialog', { name: 'Post update to WT #2062?' })).toHaveCount(0);
+    expect(bridge.posts).toHaveLength(0);
+  });
+
+  test('auto-post is gone: no setting, and a board that had it on never posts by itself', async ({ page }) => {
+    const bridge = await setup(page, [linkedCheckout()], { paired: true }, { tracker: { ...TRACKER, autoPost: true as unknown as false } } /* as an older app saved it */);
     await openSettings(page);
-    await expect(page.getByRole('checkbox', { name: /Auto-post new statuses to linked Work tracker items/ })).not.toBeChecked();
+    await expect(page.getByRole('dialog', { name: 'Settings' }).getByText(/Auto-post/)).toHaveCount(0);
     await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog', { name: 'Settings' })).toBeHidden();
     const c = card(page);
@@ -355,9 +400,11 @@ test.describe('sending', () => {
     await c.getByRole('button', { name: 'Archive status for Checkout' }).click();
     await c.getByRole('textbox', { name: 'New status for Checkout' }).fill('Not auto');
     await c.getByRole('textbox', { name: 'New status for Checkout' }).press('Enter');
+    await expect(c.getByRole('button', { name: 'Not auto' })).toBeVisible();
     await expect(toast(page, 'Posting to')).toHaveCount(0);
-    await page.clock.runFor(11_000);
+    await page.clock.runFor(15_000);
     expect(bridge.posts).toHaveLength(0);
+    await expect(sendButton(page)).toBeVisible();
   });
 });
 
