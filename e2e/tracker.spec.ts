@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import type { Project, StatusEntry } from '../src/logic/schema';
 import { boardOf, importBoard, item, openSettings, project } from './boards';
-import { BRIDGE, BRIDGE_TOKEN, FakeBridge, ITEMS, TOKEN_KEY } from './bridge';
+import { APP_ORIGIN, BRIDGE, BRIDGE_TOKEN, FakeBridge, ITEMS, TOKEN_KEY } from './bridge';
 import { expect, expectNoSeriousA11yViolations, openBoard, test } from './fixtures';
 
 /** §17 linked tracker items, against a fake bridge. Nothing here can reach a real bridge or tracker. */
@@ -106,6 +106,34 @@ test.describe('linking', () => {
     await expect(c.getByRole('img', { name: 'Overdue' })).toHaveCount(0);
     // Linking and importing are not edits.
     await expect(c.locator('time').first()).toHaveText(edited!);
+  });
+
+  test('by name, word by word: any order, matched words in bold', async ({ page }) => {
+    await setup(page, [checkout()]);
+    const dialog = await openLink(page);
+    await dialog.getByRole('combobox').fill('redesign checkout');
+    const options = dialog.getByRole('option');
+    await expect(options).toHaveCount(1);
+    await expect(options.first().locator('mark')).toHaveText(['Checkout', 'redesign']);
+    await expect(options.first()).toContainText('Checkout redesign');
+  });
+
+  test('typing on keeps the last results up while the next search runs, and only the latest answer lands', async ({ page }) => {
+    const bridge = await setup(page, [checkout()]);
+    const dialog = await openLink(page);
+    const input = dialog.getByRole('combobox');
+    await input.fill('checkout');
+    await expect(dialog.getByRole('option')).toHaveCount(2);
+    bridge.searchDelayMs = 600;
+    await input.fill('checkout lat');
+    await expect(dialog.getByRole('status')).toHaveText('Searching…');
+    await expect(dialog.getByRole('listbox')).toHaveAttribute('aria-busy', 'true');
+    await expect(dialog.getByRole('option')).toHaveCount(2);
+    await input.fill('checkout late');
+    await expect(dialog.getByRole('option')).toHaveCount(1);
+    await expect(dialog.getByRole('option').first()).toContainText('Checkout latency');
+    await expect(dialog.getByRole('listbox')).toHaveAttribute('aria-busy', 'false');
+    expect(bridge.searches.at(-1)).toBe('checkout late');
   });
 
   test('by number: Enter before results arrive links the match', async ({ page }) => {
@@ -384,7 +412,7 @@ test.describe('bridge states', () => {
     await page.getByRole('button', { name: 'Sync now' }).click();
     await expect(page.getByText(/^Bridge: Not responding/)).toBeVisible();
     expect(bridge.log.length).toBeGreaterThan(0);
-    expect(bridge.log.every((l) => l.origin === 'http://localhost:4173')).toBe(true);
+    expect(bridge.log.every((l) => l.origin === APP_ORIGIN)).toBe(true);
     await page.keyboard.press('Escape');
     const dialog = await openPreview(page);
     await expect(dialog.getByText('Old cached name')).toBeVisible();

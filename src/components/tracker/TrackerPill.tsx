@@ -3,12 +3,14 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { useNow } from '../../hooks/useNow';
 import { formatShortDate } from '../../logic/format';
 import type { Project, Settings, TrackerTone } from '../../logic/schema';
+import { highlightParts, nameRanges } from '../../logic/search';
 import { formatSynced, shipTone, trackerRef, type BridgeItem } from '../../logic/tracker';
 import { linkItem, refreshItem, searchItems, unlinkItem, useTracker, type Connection } from '../../tracker/engine';
 import { Popover } from '../Popover';
 import styles from './Tracker.module.css';
 
-const SEARCH_DEBOUNCE_MS = 250;
+/** Short: the bridge caches each word's results, so typing on mostly answers from memory (D-138). */
+const SEARCH_DEBOUNCE_MS = 150;
 
 const TONE_WORD: Record<TrackerTone, string> = { on_track: 'On track', at_risk: 'At risk', off_track: 'Off track', unknown: 'No status' };
 
@@ -87,10 +89,13 @@ export function TrackerPill({ project, settings }: { project: Project; settings:
   );
 }
 
-/** `query` is the search a result answers: right after typing, the state still holds the previous one for a render. */
+/**
+ * `query` is the search a result answers: right after typing, the state still holds the previous one for a render.
+ * While a new search runs, the last results stay up under the query they answer, so the list doesn't blink.
+ */
 type SearchState =
   | { kind: 'idle' }
-  | { kind: 'loading' }
+  | { kind: 'loading'; query: string; items: BridgeItem[] }
   | { kind: 'done'; query: string; items: BridgeItem[] }
   | { kind: 'error'; query: string; offline: boolean };
 
@@ -117,7 +122,7 @@ function LinkPanel({ project, settings, onDone }: { project: Project; settings: 
       setState({ kind: 'idle' });
       return;
     }
-    setState({ kind: 'loading' });
+    setState((s) => (s.kind === 'done' || s.kind === 'loading' ? { kind: 'loading', query: s.query, items: s.items } : { kind: 'loading', query: '', items: [] }));
     const ctrl = new AbortController();
     const t = window.setTimeout(() => {
       searchItems(query, ctrl.signal).then(
@@ -140,7 +145,8 @@ function LinkPanel({ project, settings, onDone }: { project: Project; settings: 
     };
   }, [q]);
 
-  const items = state.kind === 'done' ? state.items : [];
+  const items = state.kind === 'done' || state.kind === 'loading' ? state.items : [];
+  const shownQuery = state.kind === 'done' || state.kind === 'loading' ? state.query : '';
 
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
@@ -177,7 +183,13 @@ function LinkPanel({ project, settings, onDone }: { project: Project; settings: 
         onChange={(e) => setQ(e.target.value)}
         onKeyDown={onKeyDown}
       />
-      <div id={`${id}-list`} role="listbox" aria-label="Results" className={styles.results}>
+      <div
+        id={`${id}-list`}
+        role="listbox"
+        aria-label="Results"
+        aria-busy={state.kind === 'loading'}
+        className={styles.results}
+      >
         {items.map((item, i) => (
           <div
             key={item.id}
@@ -189,7 +201,17 @@ function LinkPanel({ project, settings, onDone }: { project: Project; settings: 
             onClick={() => choose(item)}
           >
             <span className={`${styles.resultId} tabular`}>#{item.id}</span>
-            <span className={styles.resultName}>{item.name}</span>
+            <span className={styles.resultName}>
+              {highlightParts(item.name, nameRanges(shownQuery, item.name)).map((part, j) =>
+                part.hit ? (
+                  <mark key={j} className={styles.hit}>
+                    {part.text}
+                  </mark>
+                ) : (
+                  part.text
+                ),
+              )}
+            </span>
             <span className={styles.resultMeta}>
               <Dot tone={item.status} />
               {toneWord(item.status, item.statusLabel)}
@@ -201,7 +223,7 @@ function LinkPanel({ project, settings, onDone }: { project: Project; settings: 
       <p className={styles.note} role="status">
         {state.kind === 'idle' && (project.tracker ? `Linked to ${trackerRef(label, project.tracker.id)}. Pick another to change it.` : 'Type a name, an id like #2062, or paste a link.')}
         {state.kind === 'loading' && 'Searching…'}
-        {state.kind === 'done' && items.length === 0 && 'No matches.'}
+        {state.kind === 'done' && items.length === 0 && 'No matches. Every word has to be in the name.'}
         {state.kind === 'error' && (state.offline ? 'The bridge isn’t running on this Mac.' : 'Search didn’t work. Try again in a moment.')}
       </p>
     </div>

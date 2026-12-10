@@ -569,8 +569,9 @@ A project can link to one item in an external work tracker. The card previews it
 
 ### 17.1 Link pill and search
 - An unlinked card shows a **+ {label}** pill after the title (11 px, `--text-3`, hairline outline). It appears on card hover or focus, and always on touch. It only appears on a device with a paired bridge.
-- Clicking it opens a search popover. Typing searches by name with a 250 ms debounce. Pasting `#2062`, `2062`, or an item link works too, because the bridge resolves all three (D-111). Each result shows `#id`, name, a status dot with its word, and the DRI.
-- Arrows move, and Enter or a click links. Enter before results arrive links the first match when it lands. Esc cancels. The popover says "Searching…", "No matches.", or "The bridge isn't running on this Mac." as needed.
+- Clicking it opens a search popover. Typing searches by name with a 150 ms debounce. The search is word by word (D-138): every word has to be in the name, in any order, ignoring case, accents, and punctuation, and a plural or -ing form finds its stem ("glow filter" finds "Glow/PBR Store Filters"). The bridge ranks the results; the popover bolds the words it matched. Pasting `#2062`, `2062`, or an item link works too, because the bridge resolves all three (D-111). Each result shows `#id`, name, a status dot with its word, and the DRI (when the bridge already knows the name).
+- Each keystroke cancels the search before it. While the next one runs, the last results stay up (the list is `aria-busy`) and the note says "Searching…" at once.
+- Arrows move, and Enter or a click links. Enter before results arrive links the first match when it lands. Esc cancels. The popover says "Searching…", "No matches. Every word has to be in the name.", or "The bridge isn't running on this Mac." as needed.
 - Linking imports right away (§17.3).
 
 ### 17.2 Linked pill and preview

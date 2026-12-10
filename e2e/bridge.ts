@@ -113,9 +113,18 @@ export interface AiCall {
   image?: { type: string; data: string };
 }
 
+/** The app's origin under test (playwright.config's port). */
+export const APP_ORIGIN = `http://localhost:${process.env.PW_PORT ?? 4173}`;
+
 export class FakeBridge {
   readonly log: Logged[] = [];
   readonly posts: { id: number; text: string; key: string }[] = [];
+  /** Every search query, in order. */
+  readonly searches: string[] = [];
+  /** How long a search takes to answer, in ms. */
+  searchDelayMs = 0;
+  /** When set, posting an update answers with this error (nothing is posted). */
+  postError: { status: number; error: string } | null = null;
   readonly tokens = new Set<string>();
   readonly items = structuredClone(ITEMS);
   readonly updates = structuredClone(UPDATES);
@@ -147,7 +156,7 @@ export class FakeBridge {
   }
 
   /** Install before the page loads. With `paired`, the token is also put in the app's storage. */
-  static async install(page: Page, opts: FakeBridgeOptions = {}, appOrigin = 'http://localhost:4173'): Promise<FakeBridge> {
+  static async install(page: Page, opts: FakeBridgeOptions = {}, appOrigin = APP_ORIGIN): Promise<FakeBridge> {
     const bridge = new FakeBridge(appOrigin, opts);
     await bridge.attach(page.context());
     if (opts.paired) {
@@ -257,7 +266,11 @@ export class FakeBridge {
     if (url.pathname === '/items/search') {
       const q = (url.searchParams.get('q') ?? '').trim();
       const id = /^#?(\d+)$/.exec(q)?.[1] ?? /highlight=(\d+)/.exec(q)?.[1];
-      const items = id ? this.items.filter((i) => i.id === Number(id)) : this.items.filter((i) => i.name.toLowerCase().includes(q.toLowerCase()));
+      // Word by word, like the real bridge: every word somewhere in the name, in any order.
+      const words = q.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+      const items = id ? this.items.filter((i) => i.id === Number(id)) : this.items.filter((i) => words.every((w) => i.name.toLowerCase().includes(w)));
+      this.searches.push(q);
+      if (this.searchDelayMs) await new Promise((r) => setTimeout(r, this.searchDelayMs));
       return this.json(route, 200, { items }, origin);
     }
     const m = /^\/items\/(\d+)(\/tldrs)?$/.exec(url.pathname);
@@ -266,6 +279,7 @@ export class FakeBridge {
     if (!m[2]) return this.json(route, 200, { item }, origin);
     if (req.method() === 'GET') return this.json(route, 200, { tldrs: this.updates[item.id] ?? [] }, origin);
 
+    if (this.postError) return this.json(route, this.postError.status, { error: this.postError.error }, origin);
     const body = JSON.parse(req.postData() ?? '{}') as { text: string; key: string };
     const replay = this.byKey.get(body.key);
     if (replay) return this.json(route, 200, { tldr: replay }, origin);

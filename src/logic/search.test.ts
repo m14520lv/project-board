@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { d, makeBoard, makeItem, makeProject, makeStatus, T0 } from '../test/factories';
-import { fold, fuzzyMatch, highlightParts, rankCommands, searchBoard } from './search';
+import { fold, fuzzyMatch, highlightParts, nameRanges, rankCommands, searchBoard } from './search';
 
 describe('fold', () => {
   it('lowercases and strips accents, one character per character', () => {
@@ -58,6 +58,29 @@ describe('highlightParts', () => {
       { text: 'a', hit: false },
       { text: 'b', hit: true },
     ]);
+  });
+});
+
+describe('nameRanges (§17.1 link results)', () => {
+  const bold = (q: string, name: string) => highlightParts(name, nameRanges(q, name)).filter((p) => p.hit).map((p) => p.text);
+
+  it('bolds each word at a word start, whatever the order, case, accents, or punctuation', () => {
+    expect(bold('glow filter', 'Glow/PBR Store Filters')).toEqual(['Glow', 'Filter']);
+    expect(bold('FILTER glow', 'Glow/PBR Store Filters')).toEqual(['Glow', 'Filter']);
+    expect(bold('cafe', 'Filtering for the Café menu')).toEqual(['Café']);
+    expect(bold('store-filter', 'Restore the Store filter')).toEqual(['Store', 'filter']);
+  });
+
+  it('falls back to the stem, then to anywhere in a word, and skips a word found nowhere', () => {
+    expect(bold('filters', 'Filtering for the menu')).toEqual(['Filter']);
+    expect(bold('class', 'Classes list')).toEqual(['Class']);
+    expect(bold('ter', 'Filters')).toEqual(['ter']);
+    expect(bold('glow nothing', 'Glow shader')).toEqual(['Glow']);
+    expect(nameRanges('  ', 'Glow')).toEqual([]);
+  });
+
+  it('merges overlapping words into one range', () => {
+    expect(nameRanges('glo glow', 'Glow shader')).toEqual([[0, 4]]);
   });
 });
 

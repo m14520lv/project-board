@@ -1,6 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 
-const PORT = 4173;
+/** Overridable so a second checkout can run its own server alongside one already on 4173. */
+const PORT = Number(process.env.PW_PORT ?? 4173);
 const isCI = !!process.env.CI;
 
 // Workers re-evaluate this file, so the run id lives in the env they inherit.

@@ -125,6 +125,12 @@
   white-space: nowrap;
 }
 
+.hit {
+  background: none;
+  color: inherit;
+  font-weight: 600;
+}
+
 .resultMeta {
   display: flex;
   grid-column: 2;

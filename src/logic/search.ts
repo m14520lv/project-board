@@ -81,6 +81,30 @@ export function fuzzyMatch(query: string, text: string): Match | null {
   return { score, ranges: mergeRanges(ranges) };
 }
 
+/** Where `needle` first occurs in `hay`, at the start of a word if `wordStart`. */
+function findAt(hay: string, needle: string, wordStart: boolean): Range | null {
+  for (let i = hay.indexOf(needle); i >= 0; i = hay.indexOf(needle, i + 1)) {
+    if (!wordStart || isWordStart(hay, i)) return [i, i + needle.length];
+  }
+  return null;
+}
+
+/**
+ * §17.1 the words of a link search inside a result's name, for bold. The bridge matches word by word, so each query
+ * word is looked for at the start of a name word, then by its stem ("filters" bolds "Filter" in "Filtering"), then
+ * anywhere. A word found nowhere is just not bold: which results match is the bridge's call, not this one's.
+ */
+export function nameRanges(query: string, name: string): Range[] {
+  const hay = fold(name);
+  const ranges: Range[] = [];
+  for (const w of fold(query).split(/[^\p{L}\p{N}]+/u).filter(Boolean)) {
+    const stem = w.length > 4 ? w.replace(/(?:ing|ed|es|(?<!s)s)$/, '') : w;
+    const found = findAt(hay, w, true) ?? findAt(hay, stem, true) ?? findAt(hay, w, false);
+    if (found) ranges.push(found);
+  }
+  return mergeRanges(ranges);
+}
+
 /** Splits text into plain and matched parts for rendering as text (never HTML). */
 export function highlightParts(text: string, ranges: readonly Range[]): { text: string; hit: boolean }[] {
   const out: { text: string; hit: boolean }[] = [];
