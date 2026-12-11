@@ -86,7 +86,13 @@ function StatusRowView({ project, settings, now }: StatusRowProps) {
   const history = visibleHistory(project.status);
 
   return (
-    <div ref={geometry.row} className={styles.row} data-jump="status" data-expanded={expanded ? '' : undefined}>
+    <div
+      ref={geometry.row}
+      className={styles.row}
+      data-jump="status"
+      data-expanded={expanded ? '' : undefined}
+      data-editing={current && mode !== 'view' ? '' : undefined}
+    >
       <Tooltip content="Status history">
         <button
           ref={chevron}

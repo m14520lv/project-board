@@ -4,6 +4,21 @@ Screenshot review loop (SPEC §14.4), run after every milestone with at least 2 
 
 ---
 
+## Status field: a white patch over the end of the text while editing (2026-12-11, D-151 follow-up)
+
+Reported in Safari: editing a long status, a card-white rectangle covered the end of the gray field, just left of the caret. States: a status in quick-fix and new-status editing with long text, linked (unsent and sent) and not linked, pointer on the row and away, in light and dark at 1440 and 390, Chromium and WebKit.
+
+### Pass 1
+| # | Checklist item | Finding | Fix |
+|---|---|---|---|
+| 1 | Intentional details | D-151's reveal (the trailing group slides left on a `--surface` backdrop with a fade, and the actions' strip turns opaque) also fired while editing. A focused text field matches `:focus-visible`, so `.row:has(:focus-visible)` revealed it, and so did hover on desktop. The backdrop is the card's color, not the field's `--surface-2` fill, so it showed as a white block over the text in both themes. On a phone only the fade showed, as a smaller patch. The invisible actions strip also took clicks meant for the end of the field. | While the status is being edited, the row carries `data-editing` and every reveal rule (hover, focus, reduced-motion variants) skips it. Nothing there is useful while editing: the marker isn't rendered and the archive icon is hidden. The actions strip lets clicks through. A new E2E test checks, pixel by pixel with the text made transparent, that the field's middle strip is only its own fill in every state above, and that the field's right end gets the click. |
+| 2 | Same pattern elsewhere | Checklist item rows use the same `--surface` fade for their hover actions. | No change: the item editor has no fill, so the fade matches the card behind it. |
+
+### Pass 2
+Re-shot the demo board's first status in edit mode with extra text typed, pointer on the field, both themes, both widths, both engines: the text scrolls to the caret on the field's own fill, with nothing over it. No issues.
+
+---
+
 ## First-run tour and sync setup cards (2026-12-10, D-154 to D-156)
 
 New states: every tour stop with and without a bridge, the Sync stop with its cards open, Settings → Sync on each card, and the demo board, in light and dark at 1440 and 390 (Chromium).

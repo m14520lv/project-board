@@ -238,8 +238,9 @@
   opacity: 1;
 }
 
-/* While writing, the icon steps aside. */
-.row .archive[data-hidden] {
+/* While writing, the icon steps aside, and its invisible strip over the end of the field lets clicks through. */
+.row .archive[data-hidden],
+.row[data-editing] .actions {
   opacity: 0;
   pointer-events: none;
 }
@@ -316,29 +317,32 @@
     opacity: 1;
   }
 
-  .row:hover .lead {
+  .row:not([data-editing]):hover .lead {
     background-color: var(--surface);
     transform: translateX(calc(-1 * var(--trail-shift, 0px)));
     transition-delay: var(--dur-reveal-delay);
   }
 
-  .row:hover .lead::before,
-  .row:hover .actions {
+  .row:not([data-editing]):hover .lead::before,
+  .row:not([data-editing]):hover .actions {
     opacity: 1;
     transition-delay: var(--dur-reveal-delay);
   }
 }
 
-/* Also revealed by keyboard focus anywhere in the row, an open send confirm, or a running draft. */
-.row:has(:focus-visible) .lead,
+/*
+ * Also revealed by keyboard focus anywhere in the row, an open send confirm, or a running draft. Never while the status
+ * is being edited: a focused field matches :focus-visible, and the card-colored backdrop would cover its filled end.
+ */
+.row:not([data-editing]):has(:focus-visible) .lead,
 .trail:has(.marker [aria-expanded='true'], [data-busy]) .lead {
   background-color: var(--surface);
   transform: translateX(calc(-1 * var(--trail-shift, 0px)));
   transition-delay: 0s;
 }
 
-.row:has(:focus-visible) .lead::before,
-.row:has(:focus-visible) .actions,
+.row:not([data-editing]):has(:focus-visible) .lead::before,
+.row:not([data-editing]):has(:focus-visible) .actions,
 .trail:has(.marker [aria-expanded='true'], [data-busy]) .lead::before,
 .trail:has(.marker [aria-expanded='true'], [data-busy]) .actions {
   opacity: 1;
@@ -372,14 +376,14 @@
     animation: lead-rest var(--dur-fast) var(--ease-out);
   }
 
-  .row:has(:focus-visible) .lead,
+  .row:not([data-editing]):has(:focus-visible) .lead,
   .trail:has(.marker [aria-expanded='true'], [data-busy]) .lead {
     animation-name: lead-shown;
   }
 }
 
 @media (prefers-reduced-motion: reduce) and (hover: hover) {
-  .row:hover .lead {
+  .row:not([data-editing]):hover .lead {
     animation-name: lead-shown;
     animation-delay: var(--dur-reveal-delay);
     animation-fill-mode: backwards;

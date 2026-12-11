@@ -293,6 +293,92 @@ test.describe('long status', () => {
   });
 });
 
+/**
+ * Pixels across the middle of a focused status field that differ from its own fill, with its text and caret made
+ * transparent: anything painted over the field (a fade, a backdrop, a slid-in button) shows up here.
+ */
+async function paintOverField(page: Page, field: Locator) {
+  const bg = await field.evaluate((el) => {
+    el.style.color = 'transparent';
+    el.style.caretColor = 'transparent';
+    return getComputedStyle(el).backgroundColor;
+  });
+  await page.waitForTimeout(150); // past the reveal delay, so a reveal would have started
+  await row(page).evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)));
+  const b = (await field.boundingBox())!;
+  const shot = await page.screenshot({ clip: { x: b.x + 1, y: b.y + b.height / 2 - 3, width: b.width - 2, height: 6 }, animations: 'disabled', caret: 'hide' });
+  return page.evaluate(
+    async ([png, fill]) => {
+      const bytes = Uint8Array.from(atob(png!), (ch) => ch.charCodeAt(0));
+      const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+      const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+      const ctx = canvas.getContext('2d')!;
+      ctx.drawImage(bitmap, 0, 0);
+      const data = ctx.getImageData(0, 0, bitmap.width, bitmap.height).data;
+      const want = fill!.match(/\d+/g)!.slice(0, 3).map(Number);
+      let off = 0;
+      for (let i = 0; i < data.length; i += 4) if (want.some((v, c) => Math.abs(data[i + c]! - v) > 6)) off++;
+      return { off, fill };
+    },
+    [shot.toString('base64'), bg] as const,
+  );
+}
+
+test.describe('editing the status: nothing covers the field', () => {
+  const variants: Array<[string, Project]> = [
+    ['linked, unsent', checkout(LONG)],
+    ['linked, sent', checkout(LONG, { sentAt: '2026-12-02T16:05:00.000Z', sentExternalId: 'u-1' })],
+    ['not linked', checkout(LONG, {}, { tracker: null })],
+    ['short status made long while typing', checkout('Payment form is done')],
+  ];
+  for (const scheme of ['light', 'dark'] as const) {
+    for (const [name, p] of variants) {
+      test(`${scheme}, ${name}: the end of the field stays the field's own fill, pointer on the row or away`, async ({ page }) => {
+        await page.emulateMedia({ colorScheme: scheme });
+        await setup(page, [p]);
+        await card(page).getByRole('button', { name: p.status.current!.text }).click();
+        const field = card(page).getByRole('textbox', { name: 'Status for Checkout' });
+        await expect(field).toBeFocused();
+        await field.press('End');
+        await field.pressSequentially(' and more words typed at the end');
+        await field.hover();
+        expect(await paintOverField(page, field)).toMatchObject({ off: 0 });
+        await page.mouse.move(2, 2);
+        expect(await paintOverField(page, field)).toMatchObject({ off: 0 });
+        // The hidden archive button doesn't catch clicks meant for the end of the field.
+        const b = (await field.boundingBox())!;
+        expect(await page.evaluate(([x, y]) => document.elementFromPoint(x!, y!)?.tagName, [b.x + b.width - 3, b.y + b.height / 2])).toBe('INPUT');
+      });
+    }
+  }
+
+  test('writing a new status after archiving: nothing covers the field either', async ({ page }) => {
+    await setup(page, [checkout(LONG)]);
+    await row(page).hover({ position: { x: 4, y: 8 } });
+    await archiveButton(page).click();
+    const field = card(page).getByRole('textbox', { name: 'New status for Checkout' });
+    await expect(field).toBeFocused();
+    await field.pressSequentially(LONG);
+    await field.hover();
+    expect(await paintOverField(page, field)).toMatchObject({ off: 0 });
+  });
+});
+
+test.describe('editing the status on a phone', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+
+  for (const scheme of ['light', 'dark'] as const) {
+    test(`${scheme}: nothing covers the field`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      await setup(page, [checkout(LONG)]);
+      await card(page).getByRole('button', { name: LONG }).tap();
+      const field = card(page).getByRole('textbox', { name: 'Status for Checkout' });
+      await expect(field).toBeFocused();
+      expect(await paintOverField(page, field)).toMatchObject({ off: 0 });
+    });
+  }
+});
+
 test.describe('long status on touch', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
