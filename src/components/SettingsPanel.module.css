@@ -320,8 +320,11 @@
   color: var(--alert-text);
 }
 
+/* On the first line's center, so a line that wraps keeps its dot by the state word. */
 .syncDot {
   flex: none;
+  align-self: flex-start;
+  margin-top: calc((1lh - 7px) / 2);
   width: 7px;
   height: 7px;
   border-radius: var(--r-round);

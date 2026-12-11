@@ -14,7 +14,9 @@ export function trackerIssue(c: Connection, name: string, reach: BridgeReach | n
   if (c === 'needs_login') return { state: 'error', text: `${name}: sign-in needed` };
   // Red, like the Settings line: the bridge is disconnected for now (D-152).
   if (c === 'offline') return { state: 'error', text: `${name}: ${reachReason(reach)}` };
-  if (c === 'error') return { state: 'error', text: `${name}: not responding` };
+  if (c === 'needs_network') return { state: 'error', text: `${name}: not reachable from this network` };
+  if (c === 'slow') return { state: 'error', text: `${name}: slow to answer` };
+  if (c === 'error') return { state: 'error', text: `${name}: last sync failed` };
   return null;
 }
 

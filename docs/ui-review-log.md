@@ -4,6 +4,19 @@ Screenshot review loop (SPEC §14.4), run after every milestone with at least 2 
 
 ---
 
+## Bridge failure states (2026-12-11, D-157)
+Settings → tracker section with the bridge answering `needs_network`, in light and dark at 1440 and 390 (WebKit).
+
+### Pass 1
+- The failing line still ended "· Synced just now" (an earlier good sync), which read as healthy next to a red word. It now says "· last synced just now" in any failing state.
+- The new message wraps at both widths, and the 7 px dot centered itself between the two lines, away from the state word. It now sits on the first line's center (`align-self: flex-start` plus a half-line offset; static, nothing animates).
+- The hint "The bridge is running. Connect to the office VPN, then Sync now." stays `--text-2` hint gray; only the state word is red, so nothing competes with the board.
+
+### Pass 2
+Re-shot after both fixes. The dot is level with "Bridge:", the time reads as past, and contrast holds in dark mode. No further issues.
+
+---
+
 ## Status field: a white patch over the end of the text while editing (2026-12-11, D-151 follow-up)
 
 Reported in Safari: editing a long status, a card-white rectangle covered the end of the gray field, just left of the caret. States: a status in quick-fix and new-status editing with long text, linked (unsent and sent) and not linked, pointer on the row and away, in light and dark at 1440 and 390, Chromium and WebKit.

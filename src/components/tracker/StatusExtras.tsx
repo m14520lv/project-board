@@ -54,6 +54,8 @@ function blocked(connection: Connection): string | null {
   if (connection === 'connected') return null;
   if (connection === 'checking') return 'Checking the bridge…';
   if (connection === 'needs_login') return 'Sign-in needed first (see the banner)';
+  if (connection === 'needs_network') return 'Tracker not reachable from this network (see Settings)';
+  if (connection === 'slow' || connection === 'error') return 'Last sync failed (see Settings)';
   return 'Bridge not reachable';
 }
 

@@ -499,6 +499,38 @@ test.describe('bridge states', () => {
     await expect(dialog.getByText(/Bridge not reachable/)).toBeVisible();
   });
 
+  test('tracker off its network: the bridge is running, the VPN hint shows, and Sync now recovers', async ({ page }) => {
+    const bridge = await setup(page, [linkedCheckout({ tracker: link(2062, { name: 'Cached name', status: 'at_risk', statusLabel: 'At Risk' }) })], { paired: true });
+    bridge.itemError = { status: 503, error: 'needs_network' };
+    await openSettings(page);
+    const settings = page.getByRole('dialog', { name: 'Settings' });
+    await settings.getByRole('button', { name: 'Sync now' }).click();
+    await expect(settings.getByText('Bridge: Can’t reach Work tracker from this network')).toBeVisible();
+    await expect(settings.getByText('The bridge is running. Connect to the office VPN, then Sync now.')).toBeVisible();
+    await expect(settings.locator('[data-settings-section="tracker"] p[data-state]')).toHaveAttribute('data-state', 'error');
+    expect(await page.evaluate((key) => localStorage.getItem(key), TOKEN_KEY)).toBe(BRIDGE_TOKEN);
+    await expectNoSeriousA11yViolations(page);
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('button', { name: /^Sync status: .*Work tracker: not reachable from this network/ })).toBeVisible();
+    const dialog = await openPreview(page);
+    await expect(dialog.getByText('Cached name')).toBeVisible();
+    await expect(dialog.getByText('Not reachable from this network. Showing saved data')).toBeVisible();
+    await page.keyboard.press('Escape');
+    bridge.itemError = null;
+    await syncNow(page);
+  });
+
+  test('a slow tracker call says so, not that the bridge is gone', async ({ page }) => {
+    const bridge = await setup(page, [linkedCheckout()], { paired: true });
+    bridge.itemError = { status: 504, error: 'timeout' };
+    await openSettings(page);
+    const settings = page.getByRole('dialog', { name: 'Settings' });
+    await settings.getByRole('button', { name: 'Sync now' }).click();
+    await expect(settings.getByText('Bridge: Work tracker is slow to answer. Retrying soon.')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('button', { name: /^Sync status: .*Work tracker: slow to answer/ })).toBeVisible();
+  });
+
   test('another device without a bridge: cached data only, no + pill, no requests', async ({ page }) => {
     const bridge = await setup(page, [linkedCheckout(), project('p2', 'Hiring', [])], { paired: false });
     await card(page, 'Hiring').hover();
@@ -518,7 +550,7 @@ test.describe('bridge states', () => {
     const bridge = await setup(page, [linkedCheckout()], { paired: true, allowedOrigin: 'https://someone-else.example' });
     await openSettings(page);
     await page.getByRole('button', { name: 'Sync now' }).click();
-    await expect(page.getByText(/^Bridge: Not responding/)).toBeVisible();
+    await expect(page.getByText(/^Bridge: Work tracker returned an error/)).toBeVisible();
     expect(bridge.log.length).toBeGreaterThan(0);
     expect(bridge.log.every((l) => l.origin === APP_ORIGIN)).toBe(true);
     await page.keyboard.press('Escape');

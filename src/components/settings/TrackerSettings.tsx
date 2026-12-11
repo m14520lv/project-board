@@ -4,7 +4,7 @@ import { useNow } from '../../hooks/useNow';
 import { reachLabel, type BridgeReach } from '../../logic/reach';
 import { formatSynced } from '../../logic/tracker';
 import { useBoard } from '../../store/board';
-import { cancelPairing, connectBridge, disconnectBridge, probeBridge, syncTracker, useTracker, type Connection } from '../../tracker/engine';
+import { cancelPairing, connectBridge, disconnectBridge, networkHint, probeBridge, syncTracker, useTracker, type Connection } from '../../tracker/engine';
 import trackerStyles from '../tracker/Tracker.module.css';
 import { BridgeReachHelp } from './BridgeReachHelp';
 import styles from '../SettingsPanel.module.css';
@@ -23,12 +23,20 @@ export function connectionLabel(c: Connection, name: string, reach: BridgeReach 
       return missing && missing !== 'absent' ? reachLabel(missing) : 'Not running on this Mac';
     case 'needs_login':
       return `Needs ${name} sign-in`;
+    case 'needs_network':
+      return `Can’t reach ${name} from this network`;
+    case 'slow':
+      return `${name} is slow to answer. Retrying soon.`;
     case 'error':
-      return 'Not responding. Retrying with backoff.';
+      return `${name} returned an error. Retrying soon.`;
     default:
       return missing ? reachLabel(missing) : 'Disconnected';
   }
 }
+
+/** While a sync is failing, the time reads as the last good one ("last synced 3m ago"), not as the current state. */
+export const lastSynced = (c: Connection, synced: string): string =>
+  c === 'connected' || c === 'checking' ? synced : `last ${synced.charAt(0).toLowerCase()}${synced.slice(1)}`;
 
 /** The status dot (D-152): green when connected, amber while something is on its way, red for every other state. */
 export function lineState(c: Connection, waiting: boolean, reach: BridgeReach | null): 'synced' | 'pending' | 'error' {
@@ -79,7 +87,7 @@ export function TrackerSettings() {
           <span className={styles.syncDot} aria-hidden="true" />
           <span>
             Bridge: <span className={styles.syncWord}>{t.pairingUrl ? 'Waiting for Allow…' : waiting ? 'Checking…' : connectionLabel(t.connection, name, t.reach)}</span>
-            {paired && t.lastSyncAt !== null && ` · ${formatSynced(t.lastSyncAt, now)}`}
+            {paired && t.lastSyncAt !== null && ` · ${lastSynced(t.connection, formatSynced(t.lastSyncAt, now))}`}
           </span>
         </p>
 
@@ -90,6 +98,8 @@ export function TrackerSettings() {
             Run <code>{t.info.loginCommand}</code> in Terminal, then Sync now.
           </p>
         )}
+
+        {t.connection === 'needs_network' && <p className={styles.hint}>The bridge is running. {networkHint(t.info)}, then Sync now.</p>}
 
         <div className={styles.buttons}>
           {paired ? (

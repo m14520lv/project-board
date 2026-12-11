@@ -21,11 +21,27 @@ let active: string | null = null;
 export const bridgeOrigin = (): string => active ?? BRIDGE_HTTP_ORIGIN;
 export const TOKEN_KEY = 'project-board:bridge-token';
 const READ_TIMEOUT_MS = 15_000;
+/** The update list reads every page of the item's history, one tracker call after another (D-150). */
+const LIST_TIMEOUT_MS = 60_000;
 const POST_TIMEOUT_MS = 30_000;
 /** The bridge waits up to 60 s on the model; this leaves room for the upload. */
 const AI_TIMEOUT_MS = 75_000;
 
-export type BridgeErrorKind = 'offline' | 'unpaired' | 'needs_login' | 'needs_connect' | 'not_found' | 'rate_limited' | 'bad_request' | 'error';
+/**
+ * `needs_network`: the bridge answered, but the tracker isn't reachable from this network (say, a VPN is off).
+ * `timeout`: the bridge took too long, here or on its side; it may still be working on it.
+ */
+export type BridgeErrorKind =
+  | 'offline'
+  | 'unpaired'
+  | 'needs_login'
+  | 'needs_connect'
+  | 'needs_network'
+  | 'timeout'
+  | 'not_found'
+  | 'rate_limited'
+  | 'bad_request'
+  | 'error';
 
 export class BridgeError extends Error {
   constructor(
@@ -48,6 +64,8 @@ export interface BridgeInfo {
   label: string;
   loginCommand: string;
   loginHint: string;
+  /** What to do when the tracker can't be reached from this network. Empty from older bridges. */
+  networkHint: string;
   state: 'ready' | 'needs_login';
   paired: boolean;
   capabilities: { ai: Capability; calendar: Capability; chat: Capability };
@@ -81,6 +99,7 @@ export function readInfo(raw: unknown): BridgeInfo | null {
     label: text(r.label, 8, 'Tracker'),
     loginCommand: text(r.loginCommand, 80, ''),
     loginHint: text(r.loginHint, 80, 'Sign in'),
+    networkHint: text(r.networkHint, 120, ''),
     state: r.state === 'needs_login' ? 'needs_login' : 'ready',
     paired: r.paired === true,
     capabilities: {
@@ -106,6 +125,8 @@ const KINDS: Record<string, BridgeErrorKind> = {
   no_cli: 'needs_login',
   no_signin: 'needs_login',
   needs_connect: 'needs_connect',
+  needs_network: 'needs_network',
+  timeout: 'timeout',
   not_found: 'not_found',
   rate_limited: 'rate_limited',
   bad_request: 'bad_request',
@@ -135,7 +156,8 @@ async function request(origin: string, path: string, init: RequestInit, timeoutM
     });
   } catch (err) {
     if (signal?.aborted) throw err;
-    throw new BridgeError('offline');
+    // A bridge that took the connection but not its time is busy, not missing; /health keeps calling that offline.
+    throw new BridgeError(timeout.aborted && path !== '/health' ? 'timeout' : 'offline');
   }
   let body: unknown = null;
   try {
@@ -217,7 +239,7 @@ export async function getItem(id: number): Promise<BridgeItem> {
 }
 
 export async function getUpdates(id: number): Promise<BridgeUpdateList> {
-  return readBridgeUpdateList(await call(`/items/${id}/tldrs`));
+  return readBridgeUpdateList(await call(`/items/${id}/tldrs`, {}, LIST_TIMEOUT_MS));
 }
 
 export async function postUpdate(id: number, textValue: string, key: string): Promise<BridgeUpdate> {

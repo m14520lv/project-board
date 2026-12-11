@@ -22,6 +22,16 @@ export function Dot({ tone }: { tone: TrackerTone }) {
 
 const canReach = (c: Connection) => c !== 'unpaired';
 
+/** Why the preview shows saved data, when it does. */
+const previewNote = (c: Connection): string =>
+  c === 'unpaired'
+    ? 'Live updates need the bridge on your Mac'
+    : c === 'needs_network'
+      ? 'Not reachable from this network. Showing saved data'
+      : c === 'slow' || c === 'error'
+        ? 'Last sync failed. Showing saved data'
+        : 'Bridge not reachable';
+
 /**
  * §17.1 the card's tracker pill, right after the title. Unlinked: "+ WT", shown on card hover or focus, and only on a
  * device paired with a bridge. Linked: always visible, "WT 2062" with a status dot; opens the preview.
@@ -303,7 +313,7 @@ function PreviewPanel({ project, settings, onChangeLink, onClose }: { project: P
 
       <div role="status">
         <p className={styles.synced}>{synced}</p>
-        {!live && <p className={styles.bridgeNote}>{connection === 'unpaired' ? 'Live updates need the bridge on your Mac' : 'Bridge not reachable'}</p>}
+        {!live && <p className={styles.bridgeNote}>{previewNote(connection)}</p>}
       </div>
 
       <div className={styles.actions}>

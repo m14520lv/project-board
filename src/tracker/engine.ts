@@ -28,7 +28,18 @@ export const REFRESH_MS = 10 * 60_000;
 const FOCUS_THROTTLE_MS = 30_000;
 const PARALLEL = 3;
 
-export type Connection = 'unpaired' | 'checking' | 'connected' | 'offline' | 'needs_login' | 'error';
+/**
+ * `offline`: nothing answered. `needs_network`: the bridge answered but can't reach the tracker from this network.
+ * `slow`: a call timed out. `error`: the bridge answered with some other failure.
+ */
+export type Connection = 'unpaired' | 'checking' | 'connected' | 'offline' | 'needs_login' | 'needs_network' | 'slow' | 'error';
+
+const CONNECTION_OF: Partial<Record<bridge.BridgeErrorKind, Connection>> = {
+  offline: 'offline',
+  needs_login: 'needs_login',
+  needs_network: 'needs_network',
+  timeout: 'slow',
+};
 export type SendState = 'sending' | 'sent' | 'error';
 
 export interface TrackerState {
@@ -77,7 +88,7 @@ function onError(err: unknown): void {
     return;
   }
   const failures = useTracker.getState().failures + 1;
-  set({ connection: kind === 'offline' ? 'offline' : kind === 'needs_login' ? 'needs_login' : 'error', failures, syncing: false });
+  set({ connection: CONNECTION_OF[kind] ?? 'error', failures, syncing: false });
   if (kind === 'offline') void unreached();
   schedule(backoffMs(failures));
 }
@@ -341,11 +352,18 @@ export async function sendEntry(projectId: string, entryId: string): Promise<boo
           ? 'Sign in is needed (see the banner).'
           : kind === 'unpaired'
             ? 'This browser isn’t connected. Connect it in Settings.'
-            : 'Try again in a moment.';
+            : kind === 'needs_network'
+              ? `${networkHint()}, then try again.`
+              : kind === 'timeout'
+                ? 'No answer in time. Trying again won’t post it twice.'
+                : 'Try again in a moment.';
     useToasts.getState().show(`Not posted to ${ref}. ${why}`);
-    if (kind === 'unpaired' || kind === 'needs_login' || kind === 'offline') onError(err);
+    if (kind === 'unpaired' || kind === 'needs_login' || kind === 'offline' || kind === 'needs_network') onError(err);
     return false;
   }
 }
 
 export const isPaired = () => bridge.getToken() !== null;
+
+/** The bridge's words for getting onto the tracker's network, or a generic line from an older bridge. */
+export const networkHint = (info: BridgeInfo | null = useTracker.getState().info): string => info?.networkHint || 'Check your VPN or network connection';

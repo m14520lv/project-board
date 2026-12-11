@@ -131,6 +131,8 @@ export class FakeBridge {
   listComplete = true;
   /** When set, posting an update answers with this error (nothing is posted). */
   postError: { status: number; error: string } | null = null;
+  /** When set, every item read answers with this error, like a tracker off its network (503 needs_network) or slow (504 timeout). */
+  itemError: { status: number; error: string } | null = null;
   readonly tokens = new Set<string>();
   readonly items = structuredClone(ITEMS);
   readonly updates = structuredClone(UPDATES);
@@ -259,7 +261,7 @@ export class FakeBridge {
     }
     if (origin !== this.allowedOrigin) return route.fulfill({ status: 403, contentType: 'application/json', body: '{"error":"forbidden_origin"}' });
 
-    const info = { name: 'Work tracker', label: 'WT', loginCommand: 'tracker login', loginHint: 'Sign in to the tracker' };
+    const info = { name: 'Work tracker', label: 'WT', loginCommand: 'tracker login', loginHint: 'Sign in to the tracker', networkHint: 'Connect to the office VPN' };
     const capabilities = Object.assign({ ai: this.ai, calendar: this.calendar }, ...this.extensions.map((e) => e.capabilities?.() ?? {}));
     if (url.pathname === '/health') return this.json(route, 200, { ok: true, version: '1.1.0', ...info, state: this.state, paired: authorized, capabilities }, origin);
     if (url.pathname === '/pair/claim' && req.method() === 'POST') {
@@ -317,6 +319,7 @@ export class FakeBridge {
     const m = /^\/items\/(\d+)(\/tldrs)?$/.exec(url.pathname);
     const item = m && this.items.find((i) => i.id === Number(m[1]));
     if (!m || !item) return this.json(route, 404, { error: 'not_found' }, origin);
+    if (this.itemError && req.method() === 'GET') return this.json(route, this.itemError.status, { error: this.itemError.error }, origin);
     if (!m[2]) return this.json(route, 200, { item }, origin);
     if (req.method() === 'GET') {
       const tldrs = this.updates[item.id] ?? [];
