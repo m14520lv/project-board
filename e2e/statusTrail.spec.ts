@@ -126,6 +126,32 @@ test.describe('trailing marker', () => {
     await expect(confirm).toBeHidden();
   });
 
+  test('clicking the arrow at rest: the archive icon that slides under the still pointer shows no tooltip over the confirm', async ({ page }) => {
+    await setup(page, [checkout()]);
+    await expect(draftButton(page)).toBeAttached();
+    await expect(sendArrow(page)).not.toHaveAttribute('aria-disabled', 'true');
+    await expectAtRest(page, sendArrow(page));
+    const spot = (await sendArrow(page).boundingBox())!;
+    // Clicks the arrow's center straight away, before the row's reveal delay, then leaves the pointer there.
+    await sendArrow(page).click();
+    const confirm = page.getByRole('dialog', { name: 'Post update to WT #2062?' });
+    await expect(confirm).toHaveCSS('opacity', '1');
+    // The open confirm keeps the actions revealed, so the archive icon now sits where the arrow was, under the pointer.
+    await expectRevealed(page, sendArrow(page));
+    const archive = (await archiveButton(page).boundingBox())!;
+    expect(spot.x + spot.width / 2).toBeGreaterThan(archive.x);
+    expect(spot.x + spot.width / 2).toBeLessThan(archive.x + archive.width);
+    await page.waitForTimeout(600); // longer than the 400 ms tooltip delay
+    await expect(page.locator('[class*="bubble"]')).toHaveCount(0);
+    await expectNoSeriousA11yViolations(page);
+
+    // Moving the pointer onto it is a real hover, and the tooltip shows as usual.
+    await page.keyboard.press('Escape');
+    await expect(confirm).toBeHidden();
+    await page.mouse.move(archive.x + 2, archive.y + archive.height / 2);
+    await expect(page.locator('[class*="bubble"]', { hasText: 'Archive and write a new status' })).toBeVisible();
+  });
+
   test('the Sent check rests at the far right, and slides left on hover', async ({ page }) => {
     await setup(page, [checkout('Payment form is done', { sentAt: '2026-12-02T16:05:00.000Z', sentExternalId: 'u-1' })]);
     const sent = card(page).getByText('Sent', { exact: true }).locator('..');

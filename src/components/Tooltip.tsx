@@ -18,9 +18,26 @@ import styles from './Tooltip.module.css';
 const EDGE_PX = 8;
 const OFFSET_PX = 6;
 
+/**
+ * Where the mouse last moved to. Boundary events fire before the pointermove that caused them, so an enter at exactly
+ * this spot means the trigger slid or appeared under a resting pointer, not that the pointer moved onto it (D-153).
+ */
+let lastPointer: { x: number; y: number } | null = null;
+if (typeof window !== 'undefined') {
+  window.addEventListener(
+    'pointermove',
+    (e) => {
+      if (e.pointerType === 'mouse') lastPointer = { x: e.clientX, y: e.clientY };
+    },
+    { capture: true, passive: true },
+  );
+}
+const pointerAt = (e: PointerEvent<HTMLElement>) => lastPointer !== null && lastPointer.x === e.clientX && lastPointer.y === e.clientY;
+
 interface TriggerProps {
   'aria-describedby'?: string;
   onPointerEnter?: (e: PointerEvent<HTMLElement>) => void;
+  onPointerMove?: (e: PointerEvent<HTMLElement>) => void;
   onPointerLeave?: (e: PointerEvent<HTMLElement>) => void;
   onPointerDown?: (e: PointerEvent<HTMLElement>) => void;
   onFocus?: (e: FocusEvent<HTMLElement>) => void;
@@ -40,6 +57,8 @@ export function Tooltip({ content, children }: TooltipProps) {
   const timer = useRef<number | undefined>(undefined);
   /** After a press, stay hidden until the pointer leaves, so a tooltip never covers the menu its trigger opened. */
   const pressed = useRef(false);
+  /** Set when the trigger arrived under a still pointer: the first real move onto it counts as the hover. */
+  const resting = useRef<{ x: number; y: number } | null>(null);
 
   const show = useCallback((el: HTMLElement, delay: number) => {
     window.clearTimeout(timer.current);
@@ -74,11 +93,21 @@ export function Tooltip({ content, children }: TooltipProps) {
     'aria-describedby': [p['aria-describedby'], id].filter(Boolean).join(' '),
     onPointerEnter: (e) => {
       p.onPointerEnter?.(e);
-      if (e.pointerType === 'mouse' && !pressed.current) show(e.currentTarget, cssMs('--dur-tooltip-delay', 400));
+      if (e.pointerType !== 'mouse' || pressed.current) return;
+      if (pointerAt(e)) resting.current = { x: e.clientX, y: e.clientY };
+      else show(e.currentTarget, cssMs('--dur-tooltip-delay', 400));
+    },
+    onPointerMove: (e) => {
+      p.onPointerMove?.(e);
+      const r = resting.current;
+      if (!r || pressed.current || (r.x === e.clientX && r.y === e.clientY)) return;
+      resting.current = null;
+      show(e.currentTarget, cssMs('--dur-tooltip-delay', 400));
     },
     onPointerLeave: (e) => {
       p.onPointerLeave?.(e);
       pressed.current = false;
+      resting.current = null;
       hide();
     },
     onPointerDown: (e) => {

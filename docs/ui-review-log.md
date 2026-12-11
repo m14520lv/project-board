@@ -4,6 +4,18 @@ Screenshot review loop (SPEC §14.4), run after every milestone with at least 2 
 
 ---
 
+## Tooltips under a resting pointer (2026-12-10, D-153)
+
+New state: the send confirm opened by clicking the arrow at rest, so the archive icon slides in under the still pointer. Shot in WebKit, light and dark at 1440 px, plus the demo board (`?demo=1`) in light and dark at 1440 px and 390 px.
+
+### Pass 1
+| # | Checklist item | Finding | Fix |
+|---|---|---|---|
+| 1 | Glass only on floating layers, nothing covers what a press opened | Found by CI: 400 ms after the confirm opened, "Archive and write a new status" covered it, glass on glass, and axe failed its contrast. | `Tooltip` opens on a real pointer move onto its trigger, not on a trigger arriving under a resting pointer. Re-shot: only the icon's hover fill shows, and the confirm is uncovered. |
+
+### Pass 2
+Re-shot both modes after the fix, and moved the pointer within the archive icon: the tooltip opens after the usual delay. The demo board is unchanged in light and dark at 1440 px and 390 px (the visual snapshots still pass). No further issues.
+
 ## Safari's popup blocker and the bridge status dot (2026-12-10, D-149, D-152)
 
 New states: Settings' bridge line connected, disconnected, waiting with the Allow window blocked, and not found; setup's Bridge and Features steps; the bridge's Allow page after Allow (its own repo). Shots from a one-off Playwright script against the fake bridge, in WebKit, light and dark at 1440 and 390, plus the demo board at both sizes; the Allow page from a throwaway bridge copy at 460 × 600.

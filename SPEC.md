@@ -477,6 +477,7 @@ When a pill appears, it scales from .8 to 1 with a small spring bounce (`bounce:
 
 ## 13. Accessibility
 - The checkbox is a `<button role="checkbox" aria-checked>`. Pills and badges have `aria-label`s, e.g. "Do today, priority 1". Tooltips are linked with `aria-describedby`.
+- A tooltip opens on keyboard focus or when the mouse moves onto its trigger, after the tooltip delay. A trigger that slides or appears under a resting pointer waits for a real move, and a press keeps its own tooltip off what it opened (D-153).
 - The whole app is usable by keyboard, with logical tab order and focus traps in popovers and the palette.
 - Contrast: all text pairs listed above are ≥ 4.5:1. `--text-4` is decorative only.
 - Live region announces "Completed", "Synced", and undo prompts.
