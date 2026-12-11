@@ -259,6 +259,67 @@ test.describe('import', () => {
     await expectNoSeriousA11yViolations(page);
   });
 
+  test('new updates posted in the tracker arrive on a later sync; deleted ones are kept, marked, and unmarked if they return (D-150)', async ({ page }) => {
+    const sent = status('s-sent', 'Posted from this card', '2026-11-28T18:00:00.000Z', {
+      archivedAt: '2026-11-29T18:00:00.000Z',
+      sentAt: '2026-11-28T18:05:00.000Z',
+      sentExternalId: 'u-0',
+      externalItemId: 2062,
+    });
+    const bridge = await setup(page, [linkedCheckout({ status: { current: status('s-mine', 'Payment form is done', '2026-12-02T16:00:00.000Z'), history: [sent] } })]);
+    bridge.addUpdate(2062, { id: 'u-0', text: 'Posted from this card', createdAt: '2026-11-28T18:05:00.000Z', updatedAt: '2026-11-28T18:05:00.000Z', version: 1 });
+    await syncNow(page);
+    const c = card(page);
+    const openHistory = async () => {
+      await c.getByRole('button', { name: 'Status history for Checkout' }).click();
+      const history = page.getByRole('dialog', { name: 'Status history for Checkout' });
+      await expect(history).toHaveCSS('opacity', '1');
+      return history;
+    };
+    let history = await openHistory();
+    await expect(history.getByRole('listitem')).toHaveCount(4);
+    await expect(history.getByText(/^Deleted in /)).toHaveCount(0);
+    await page.keyboard.press('Escape');
+
+    // Deleted in the tracker, but the list stopped at its page cap: nothing is marked.
+    bridge.deleteUpdate(2062, 'u-2');
+    bridge.deleteUpdate(2062, 'u-0');
+    bridge.listComplete = false;
+    await syncNow(page);
+    history = await openHistory();
+    await expect(history.getByText(/^Deleted in /)).toHaveCount(0);
+    await page.keyboard.press('Escape');
+
+    // A complete list: the import and my post stay in the history, struck through and marked, in gray.
+    bridge.listComplete = true;
+    await syncNow(page);
+    history = await openHistory();
+    await expect(history.getByRole('listitem')).toHaveCount(4);
+    const marks = history.getByText('Deleted in Work tracker', { exact: true });
+    await expect(marks).toHaveCount(2);
+    for (const text of ['Design review done', 'Posted from this card']) {
+      const entry = history.getByRole('listitem').filter({ hasText: text });
+      await expect(entry.getByText('Deleted in Work tracker', { exact: true })).toBeVisible();
+      await expect(entry.getByText(text, { exact: true })).toHaveCSS('text-decoration-line', 'line-through');
+    }
+    await expect(history.getByRole('listitem').filter({ hasText: 'Kickoff' }).getByText(/^Deleted in /)).toHaveCount(0);
+    await marks.first().hover();
+    await expect(page.locator('[class*="bubble"]', { hasText: 'Deleted in' })).toHaveText(/^Deleted in Work tracker #2062 · noticed /);
+    await page.waitForFunction(() => document.getAnimations().length === 0);
+    await expectNoSeriousA11yViolations(page);
+    await page.keyboard.press('Escape');
+
+    // Someone posts in the tracker, and the deleted update comes back: the next sync shows both.
+    bridge.addUpdate(2062, { id: 'u-4', text: 'Shipped to 10%', createdAt: '2026-12-02T17:00:00.000Z', updatedAt: '2026-12-02T17:00:00.000Z', version: 1 });
+    bridge.updates[2062]!.push({ id: 'u-2', text: 'Design review done', createdAt: '2026-11-24T18:00:00.000Z', updatedAt: '2026-11-24T18:00:00.000Z', version: 1 });
+    await syncNow(page);
+    await expect(c.getByRole('button', { name: 'Shipped to 10%' })).toBeVisible();
+    history = await openHistory();
+    await expect(history.getByRole('listitem')).toHaveCount(5);
+    await expect(history.getByText('Deleted in Work tracker', { exact: true })).toHaveCount(1);
+    await expect(history.getByRole('listitem').filter({ hasText: 'Posted from this card' }).getByText('Deleted in Work tracker', { exact: true })).toBeVisible();
+  });
+
   test('the Imported pill explains itself', async ({ page }) => {
     await setup(page, [checkout({ tracker: link() })]);
     await syncNow(page);

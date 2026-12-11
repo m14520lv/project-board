@@ -299,6 +299,14 @@
   white-space: pre-line;
 }
 
+/* Deleted in the linked tracker (D-150): kept for history, a step down the gray ramp and struck through, beside its word. */
+.entryText[data-gone] {
+  color: var(--text-3);
+  text-decoration: line-through;
+  text-decoration-color: var(--text-4);
+  text-decoration-thickness: 1px;
+}
+
 .readonly {
   cursor: default;
 }

@@ -2,7 +2,7 @@ import type { AiRequest } from '../logic/ai';
 import { readBridgeEvents } from '../logic/calendar';
 import { browserEngine, httpBlocked, unreachable, type BridgeReach, type LocalNetworkPermission } from '../logic/reach';
 import type { CalendarEvent } from '../logic/schema';
-import { readBridgeItem, readBridgeUpdate, readBridgeUpdates, type BridgeItem, type BridgeUpdate } from '../logic/tracker';
+import { readBridgeItem, readBridgeUpdate, readBridgeUpdateList, type BridgeItem, type BridgeUpdate, type BridgeUpdateList } from '../logic/tracker';
 
 /**
  * §17.5 client for the local bridge. The bridge listens on 127.0.0.1 only, on these fixed ports (D-110): http, and https
@@ -216,9 +216,8 @@ export async function getItem(id: number): Promise<BridgeItem> {
   return item;
 }
 
-export async function getUpdates(id: number): Promise<BridgeUpdate[]> {
-  const body = (await call(`/items/${id}/tldrs`)) as { tldrs?: unknown };
-  return readBridgeUpdates(body?.tldrs);
+export async function getUpdates(id: number): Promise<BridgeUpdateList> {
+  return readBridgeUpdateList(await call(`/items/${id}/tldrs`));
 }
 
 export async function postUpdate(id: number, textValue: string, key: string): Promise<BridgeUpdate> {

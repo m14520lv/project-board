@@ -404,6 +404,30 @@
   font: var(--font-meta);
 }
 
+/* D-150 deleted in the tracker: gray, never a warning color; the icon always pairs with the word or its tooltip. */
+.gone {
+  display: inline-flex;
+  flex: none;
+  align-self: center;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  color: var(--text-3);
+  font: var(--font-meta);
+}
+
+.gone:focus-visible {
+  border-radius: var(--r-pill);
+  outline: var(--focus-ring);
+  outline-offset: 1px;
+}
+
+.goneWord {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .confirm {
   width: 300px;
   padding: var(--space-1) var(--space-2) var(--space-2);

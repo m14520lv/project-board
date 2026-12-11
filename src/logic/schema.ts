@@ -28,6 +28,10 @@ export const StatusEntrySchema = z.object({
   /** Set once a local entry was posted to the linked item, with the id the tracker gave it. */
   sentAt: ISOTime.optional(),
   sentExternalId: z.string().min(1).optional(),
+  /** The linked item an imported or sent entry belongs to, so a later link never reads its updates as deleted (D-150). */
+  externalItemId: z.number().int().positive().optional(),
+  /** Set while the linked item no longer has this imported or sent update; cleared if it comes back (D-150). */
+  externalDeletedAt: ISOTime.optional(),
 });
 
 export const TRACKER_TONES = ['on_track', 'at_risk', 'off_track', 'unknown'] as const;

@@ -1,4 +1,4 @@
-import { AlertTriangle, Check, Loader2, Send } from 'lucide-react';
+import { AlertTriangle, Check, CircleSlash2, Loader2, Send } from 'lucide-react';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { formatTimestamp } from '../../logic/format';
 import type { Project, Settings, StatusEntry } from '../../logic/schema';
@@ -16,6 +16,24 @@ export function ImportedPill({ project, settings }: { project: Project; settings
     <Tooltip content={from}>
       <span className={styles.imported} tabIndex={0}>
         Imported
+      </span>
+    </Tooltip>
+  );
+}
+
+/**
+ * §17.3 an imported or sent update that its item no longer has (D-150). It takes the place of the arrow or the Sent
+ * check and always shows: an icon and "Deleted in {name}" in the history, the icon alone on the card row, where the
+ * word stays in its accessible name and tooltip.
+ */
+function DeletedMark({ entry, settings, inline }: { entry: StatusEntry; settings: Settings; inline: boolean }) {
+  const name = settings.tracker.name;
+  const where = entry.externalItemId === undefined ? name : trackerRef(name, entry.externalItemId);
+  return (
+    <Tooltip content={`Deleted in ${where} · noticed ${formatTimestamp(entry.externalDeletedAt!)}`}>
+      <span className={styles.gone} tabIndex={0}>
+        <CircleSlash2 size={12} strokeWidth={1.75} aria-hidden="true" />
+        <span className={inline ? styles.goneWord : 'sr-only'}>Deleted in {name}</span>
       </span>
     </Tooltip>
   );
@@ -50,6 +68,7 @@ export function SendControl({ project, entry, settings, inline = false, classNam
   const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null);
   const [confirming, setConfirming] = useState(false);
   const link = project.tracker;
+  if (entry.externalDeletedAt) return <DeletedMark entry={entry} settings={settings} inline={inline} />;
   if (!link) return null;
   const ref = trackerRef(settings.tracker.label, link.id);
 

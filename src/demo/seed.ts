@@ -206,6 +206,14 @@ export function demoBoard(now: Date): BoardData {
           source: 'tracker',
           externalId: 'demo-u1',
           externalVersion: 1,
+          externalItemId: 2062,
+        },
+        {
+          ...status('demo-s5', 'Beta slips a week: the signing cert expired.', workdaysAgo(6), workdaysAgo(4)),
+          sentAt: workdaysAgo(6),
+          sentExternalId: 'demo-u0',
+          externalItemId: 2062,
+          externalDeletedAt: workdaysAgo(5),
         },
       ],
       {

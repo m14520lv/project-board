@@ -112,8 +112,9 @@ async function pool<T>(list: readonly T[], run: (t: T) => Promise<void>): Promis
 }
 
 async function refreshOne(projectId: string, itemId: number): Promise<void> {
+  const askedAt = new Date().toISOString();
   const [item, updates] = await Promise.all([bridge.getItem(itemId), bridge.getUpdates(itemId)]);
-  useBoard.getState().applyBackground((b, now) => applyRefresh(b, projectId, item, updates, now));
+  useBoard.getState().applyBackground((b, now) => applyRefresh(b, projectId, item, updates, now, askedAt));
 }
 
 /** Checks the bridge, then refreshes every linked card. Errors per card don't stop the others. */

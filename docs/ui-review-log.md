@@ -4,6 +4,27 @@ Screenshot review loop (SPEC §14.4), run after every milestone with at least 2 
 
 ---
 
+## Updates deleted in the tracker (2026-12-10, D-150)
+
+New state: a history entry whose update was deleted in the tracker. Shots of the demo board and the Mobile app 2.4 history (the demo now has one deleted post in it), in light and dark at 1440 and 390, plus 2× close-ups of the history popover.
+
+### Pass 1
+| # | Checklist item | Finding | Fix |
+|---|---|---|---|
+| 1 | Intentional details; nothing reads as a control it isn't | The mark used a trash can, and it sits where the history's send arrow goes, so it read like a button that deletes the entry. | A circle-slash ("no longer there") instead. No hover background, so it stays meta text. |
+| 2 | Gray by default; warnings pair color with a word | Checked: the mark and the struck text are `--text-3`, the strike line `--text-4`. No amber or red, since nothing needs doing. The word "Deleted in Work tracker" always shows in the history. | None needed. |
+
+### Pass 2
+Re-shot after the icon change. The deleted entry reads as kept history: date, the gray mark on the right, struck text below, and it fits at 390 in both modes. The card face, DO TODAY, DO TMRW, and ADDRESS are unchanged. No further issues.
+
+### End-of-session board review
+Fresh demo-board shots in light and dark at 1440 and 390. The three weakest details:
+1. The deleted mark's trash can read as a delete button. Fixed in pass 1 (circle-slash).
+2. Popover glass over a card with Address rows: `saturate(180%)` (§11) turns the 3 px red bars under the status history into pink smears behind its text. Not changed: it's the spec's material for every floating layer, and the history popover is being reworked in parallel. Candidates: less saturation for text-heavy popovers, or a denser `--glass` there.
+3. A card suggestion's **Add** sits about 50 px in from the card edge at rest on desktop, because the hidden × and ⋯ keep their space. Not changed here (the card is being reworked in parallel). Moving the icons left of Add keeps Add still under the cursor; sliding Add on hover would move it away from the pointer.
+
+---
+
 ## Reaching the bridge in Safari and Chrome, and its name (2026-12-10, D-148)
 
 New states: first-run Connections and Features (Settings' tracker section) for Safari with no trusted certificate, Chrome with Local network access denied, and Chrome while it asks. The shots come from a one-off Playwright script that serves the preview build from an https origin with the bridge ports refused, in WebKit (Safari user agent) and Chromium (Chrome user agent, permission stubbed), in light and dark at 1440 and 390. Plus the demo board and demo Settings.

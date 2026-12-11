@@ -127,6 +127,8 @@ export class FakeBridge {
   readonly searches: string[] = [];
   /** How long a search takes to answer, in ms. */
   searchDelayMs = 0;
+  /** False answers like a list that stopped at its page cap, which must never mark anything deleted. */
+  listComplete = true;
   /** When set, posting an update answers with this error (nothing is posted). */
   postError: { status: number; error: string } | null = null;
   readonly tokens = new Set<string>();
@@ -173,6 +175,21 @@ export class FakeBridge {
       }, [TOKEN_KEY, BRIDGE_TOKEN] as const);
     }
     return bridge;
+  }
+
+  /** Someone deleted an update in the tracker itself. */
+  deleteUpdate(itemId: number, updateId: string): void {
+    const list = (this.updates[itemId] ?? []).filter((u) => u.id !== updateId);
+    this.updates[itemId] = list;
+    const item = this.items.find((i) => i.id === itemId);
+    if (item) item.latestUpdateId = list[0]?.id ?? null;
+  }
+
+  /** Someone posted in the tracker itself. */
+  addUpdate(itemId: number, update: FakeUpdate): void {
+    (this.updates[itemId] ??= []).unshift(update);
+    const item = this.items.find((i) => i.id === itemId);
+    if (item) item.latestUpdateId = update.id;
   }
 
   expirePairings(): void {
@@ -290,7 +307,11 @@ export class FakeBridge {
     const item = m && this.items.find((i) => i.id === Number(m[1]));
     if (!m || !item) return this.json(route, 404, { error: 'not_found' }, origin);
     if (!m[2]) return this.json(route, 200, { item }, origin);
-    if (req.method() === 'GET') return this.json(route, 200, { tldrs: this.updates[item.id] ?? [] }, origin);
+    if (req.method() === 'GET') {
+      const tldrs = this.updates[item.id] ?? [];
+      // Like the real bridge: every id the item has, and whether the list read every page (D-150).
+      return this.json(route, 200, { tldrs, ids: tldrs.map((u) => u.id), complete: this.listComplete }, origin);
+    }
 
     if (this.postError) return this.json(route, this.postError.status, { error: this.postError.error }, origin);
     const body = JSON.parse(req.postData() ?? '{}') as { text: string; key: string };

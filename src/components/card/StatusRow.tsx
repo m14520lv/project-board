@@ -233,7 +233,7 @@ function StatusRowView({ project, settings, now }: StatusRowProps) {
                   <span className={styles.spacer} />
                   <SendControl project={project} entry={e} settings={settings} inline className={styles.sendReveal} />
                 </div>
-                <p className={styles.entryText} data-source={e.source}>
+                <p className={styles.entryText} data-source={e.source} data-gone={e.externalDeletedAt ? '' : undefined}>
                   {e.text}
                 </p>
               </li>

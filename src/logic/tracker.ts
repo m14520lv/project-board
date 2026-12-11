@@ -75,6 +75,23 @@ export function readBridgeUpdates(raw: unknown): BridgeUpdate[] {
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
+/** One read of an item's updates. `ids` is every update id the item has, or null unless the bridge read them all. */
+export interface BridgeUpdateList {
+  updates: BridgeUpdate[];
+  ids: ReadonlySet<string> | null;
+}
+
+/**
+ * `GET /items/:id/tldrs`. Only `complete: true` with an id list makes `ids` authoritative; an older bridge sends
+ * neither, so nothing it returns can mark an update deleted (D-150).
+ */
+export function readBridgeUpdateList(raw: unknown): BridgeUpdateList {
+  const r = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+  const updates = readBridgeUpdates(r.tldrs);
+  if (r.complete !== true || !Array.isArray(r.ids) || !r.ids.every((v) => typeof v === 'string' && v)) return { updates, ids: null };
+  return { updates, ids: new Set([...(r.ids as string[]), ...updates.map((u) => u.id)]) };
+}
+
 /** "Work Tracker #2062" style. */
 export function trackerRef(label: string, id: number): string {
   return `${label} #${id}`;
@@ -133,7 +150,7 @@ export const importedEntryId = (updateId: string) => `trk-${updateId}`;
  * - only the newest import can be current; older ones are archived, so clearing a status never resurfaces them.
  * Imports never touch local entries and never count as a touch. Returns the same array when nothing changed.
  */
-export function importUpdates(entries: readonly StatusEntry[], updates: readonly BridgeUpdate[]): StatusEntry[] {
+export function importUpdates(entries: readonly StatusEntry[], updates: readonly BridgeUpdate[], itemId?: number): StatusEntry[] {
   const sent = new Set(entries.flatMap((e) => (e.sentExternalId ? [e.sentExternalId] : [])));
   const fresh = updates.filter((u) => !sent.has(u.id));
   if (fresh.length === 0) return entries as StatusEntry[];
@@ -154,6 +171,7 @@ export function importUpdates(entries: readonly StatusEntry[], updates: readonly
         source: 'tracker',
         externalId: u.id,
         externalVersion: u.version,
+        ...(itemId === undefined ? {} : { externalItemId: itemId }),
         ...(archivedAt ? { archivedAt } : {}),
       };
       byId.set(id, entry);
@@ -178,16 +196,70 @@ export function importUpdates(entries: readonly StatusEntry[], updates: readonly
 }
 
 /**
- * Applies one refresh of a linked item: updates the cache only when its content changed, and imports updates. Ignores
- * results for a link that changed while the request was in flight.
+ * A refresh marks an update deleted only if the entry was known this long before the read began, so a post or an import
+ * that raced the read (another refresh, another device) never looks deleted. Clocks may differ by this much too.
+ */
+export const DELETE_GRACE_MS = 5 * 60_000;
+
+/** The tracker update an entry stands for: the one it was imported from, or the one my post made. */
+const trackerIdOf = (e: StatusEntry) => (e.source === 'tracker' ? e.externalId : e.sentExternalId);
+
+const later = (a: string, b: string) => (a > b ? a : b);
+
+/**
+ * §17.3 deletions (D-150). An imported or sent entry of this item whose update is gone from a complete read gets
+ * `externalDeletedAt`: it stays in the history, marked, and an import also leaves the current slot. One that shows up
+ * again loses the mark (and the archiving the mark did). Only a complete list that agrees with the item's own latest
+ * update can mark; any list can unmark. Entries from before D-150 carry no item id: the first read that has their update
+ * stamps it, so updates from an earlier link are never judged against this one. Same array when nothing changed.
+ */
+export function reconcileDeleted(
+  entries: readonly StatusEntry[],
+  item: BridgeItem,
+  list: BridgeUpdateList,
+  askedAt: string,
+  now: string,
+): StatusEntry[] {
+  const { ids } = list;
+  const seen = new Set(list.updates.map((u) => u.id));
+  const authoritative = ids !== null && (item.latestUpdateId === null || ids.has(item.latestUpdateId));
+  const cutoff = new Date(Date.parse(askedAt) - DELETE_GRACE_MS).toISOString();
+  let changed = false;
+  const out = entries.map((e) => {
+    const id = trackerIdOf(e);
+    if (!id || e.deletedAt) return e;
+    if (seen.has(id) || ids?.has(id)) {
+      if (!e.externalDeletedAt && e.externalItemId !== undefined) return e;
+      const { externalDeletedAt, ...rest } = e;
+      const restored: StatusEntry = { ...rest, externalItemId: e.externalItemId ?? item.id, updatedAt: later(e.updatedAt, now) };
+      if (externalDeletedAt !== undefined && e.archivedAt === externalDeletedAt) delete restored.archivedAt;
+      changed = true;
+      return restored;
+    }
+    const knownSince = e.sentAt ?? e.createdAt;
+    if (!authoritative || e.externalDeletedAt || e.externalItemId !== item.id || knownSince >= cutoff) return e;
+    changed = true;
+    const archive = e.source === 'tracker' && !e.archivedAt;
+    return { ...e, externalDeletedAt: now, updatedAt: later(e.updatedAt, now), ...(archive ? { archivedAt: now } : {}) };
+  });
+  return changed ? out : (entries as StatusEntry[]);
+}
+
+/**
+ * Applies one refresh of a linked item: updates the cache only when its content changed, marks or unmarks deleted
+ * updates, and imports new ones. Ignores results for a link that changed while the request was in flight. `askedAt` is
+ * when the read began.
  */
 export function applyRefresh(
   board: BoardData,
   projectId: string,
   item: BridgeItem,
-  updates: readonly BridgeUpdate[],
+  read: readonly BridgeUpdate[] | BridgeUpdateList,
   now: string,
+  askedAt: string = now,
 ): BoardData {
+  const list: BridgeUpdateList = 'updates' in read ? read : { updates: [...read], ids: null };
+  const { updates } = list;
   return mapProject(board, projectId, (p) => {
     if (!p.tracker || p.tracker.id !== item.id) return p;
     let next = p;
@@ -196,7 +268,7 @@ export function applyRefresh(
       next = { ...next, tracker: { ...p.tracker, orgId: item.orgId, url: item.url, cached }, trackerUpdatedAt: now };
     }
     const entries = flattenStatus(p.status);
-    const imported = importUpdates(entries, updates);
+    const imported = importUpdates(reconcileDeleted(entries, item, list, askedAt, now), updates, item.id);
     if (imported !== entries) next = { ...next, status: normalizeStatus(imported) };
     return next;
   });
@@ -209,22 +281,25 @@ export function canSend(project: Project, entry: StatusEntry): boolean {
 
 const sameText = (a: string, b: string) => a.trim().replace(/\s+/g, ' ') === b.trim().replace(/\s+/g, ' ');
 
-/** When this card last posted an update to its linked item (from any device), or null. */
+/** When this card last posted an update to its linked item (from any device) that the item still has, or null. */
 export function lastPostedAt(project: Project): string | null {
   let last: string | null = null;
-  for (const e of flattenStatus(project.status)) if (e.sentAt && !e.deletedAt && (!last || e.sentAt > last)) last = e.sentAt;
+  for (const e of flattenStatus(project.status)) {
+    if (e.sentAt && !e.deletedAt && !e.externalDeletedAt && (!last || e.sentAt > last)) last = e.sentAt;
+  }
   return last;
 }
 
 /**
  * When the linked item already has this exact text (ignoring spacing), so the confirm can say so before a repeat post:
- * another entry of mine that was posted, an imported update, or the item's latest update. The newest time, or null.
+ * another entry of mine that was posted, an imported update, or the item's latest update. Updates deleted from the item
+ * don't count. The newest time, or null.
  */
 export function alreadyPosted(project: Project, entry: StatusEntry): string | null {
   const latest = project.tracker?.cached.latestUpdate;
   let at = latest && sameText(latest.text, entry.text) ? latest.createdAt : null;
   for (const e of flattenStatus(project.status)) {
-    if (e.id === entry.id || e.deletedAt || !sameText(e.text, entry.text)) continue;
+    if (e.id === entry.id || e.deletedAt || e.externalDeletedAt || !sameText(e.text, entry.text)) continue;
     const when = e.sentAt ?? (e.source === 'tracker' ? e.createdAt : null);
     if (when && (!at || when > at)) at = when;
   }
@@ -259,7 +334,7 @@ export function markSent(board: BoardData, projectId: string, entryId: string, u
     const target = entries.find((e) => e.id === entryId);
     if (!target || target.sentAt) return p;
     const next = entries.map((e) => {
-      if (e === target) return { ...e, sentAt: now, sentExternalId: update.id, updatedAt: now };
+      if (e === target) return { ...e, sentAt: now, sentExternalId: update.id, ...(p.tracker ? { externalItemId: p.tracker.id } : {}), updatedAt: now };
       if (e.externalId === update.id && e.source === 'tracker' && !e.deletedAt) return { ...e, deletedAt: now, updatedAt: now };
       return e;
     });

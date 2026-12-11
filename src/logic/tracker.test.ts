@@ -18,7 +18,10 @@ import {
   postKey,
   readBridgeItem,
   readBridgeUpdate,
+  readBridgeUpdateList,
   readBridgeUpdates,
+  reconcileDeleted,
+  DELETE_GRACE_MS,
   sameCache,
   shipTone,
   trackerRef,
@@ -94,6 +97,20 @@ describe('reading bridge responses', () => {
     expect(list[0]!.version).toBe(2);
     expect(readBridgeUpdates({})).toEqual([]);
     expect(readBridgeUpdate(7)).toBeNull();
+  });
+
+  it('trusts an update list as the whole set only when the bridge says it is complete', () => {
+    const tldrs = [U2, U3];
+    const full = readBridgeUpdateList({ tldrs, ids: ['u3', 'u2', 'u-unreadable'], complete: true });
+    expect(full.updates.map((u) => u.id)).toEqual(['u3', 'u2']);
+    expect([...full.ids!].sort()).toEqual(['u-unreadable', 'u2', 'u3']);
+    expect(readBridgeUpdateList({ tldrs, ids: [], complete: true }).ids?.has('u3')).toBe(true);
+    for (const partial of [{ tldrs }, { tldrs, ids: ['u3'], complete: false }, { tldrs, ids: 'u3', complete: true }, { tldrs, ids: ['u3', 4], complete: true }, { tldrs, ids: [''], complete: true }]) {
+      const read = readBridgeUpdateList(partial);
+      expect(read.ids).toBeNull();
+      expect(read.updates).toHaveLength(2);
+    }
+    expect(readBridgeUpdateList(null)).toEqual({ updates: [], ids: null });
   });
 });
 
@@ -268,6 +285,103 @@ describe('applyRefresh', () => {
   });
 });
 
+describe('deleted in the tracker (D-150)', () => {
+  /** Reads begin a day after T2, far past the grace window for anything made before then. */
+  const ASKED = '2026-12-05T10:00:00.000Z';
+  const NOW = '2026-12-05T10:00:02.000Z';
+  const full = (...ids: string[]) => ({ updates: [], ids: new Set(ids) });
+  const item = { ...ITEM, latestUpdateId: null };
+  const imported = (u: BridgeUpdate, over: Partial<StatusEntry> = {}) => ({ ...importUpdates([], [u], 2062)[0]!, ...over });
+  const sent = (over: Partial<StatusEntry> = {}) =>
+    makeStatus({ id: 'mine', createdAt: T1, updatedAt: T1, sentAt: T1, sentExternalId: 'u9', externalItemId: 2062, ...over });
+
+  it('marks a vanished import, archiving it out of the current slot, and a vanished post, in place', () => {
+    const entries = [imported(U3), imported(U2, { archivedAt: U3.createdAt }), sent()];
+    const out = reconcileDeleted(entries, item, full(), ASKED, NOW);
+    expect(out[0]).toMatchObject({ externalDeletedAt: NOW, archivedAt: NOW, updatedAt: NOW });
+    expect(out[1]).toMatchObject({ externalDeletedAt: NOW, archivedAt: U3.createdAt, updatedAt: NOW });
+    expect(out[2]).toMatchObject({ externalDeletedAt: NOW, updatedAt: NOW, sentAt: T1 });
+    expect(out[2]!.archivedAt).toBeUndefined();
+    expect(reconcileDeleted(out, item, full(), ASKED, '2026-12-06T00:00:00.000Z')).toBe(out);
+  });
+
+  it('marks nothing unless the read is complete and agrees with the item', () => {
+    const entries = [imported(U3), sent()];
+    expect(reconcileDeleted(entries, item, { updates: [], ids: null }, ASKED, NOW)).toBe(entries);
+    expect(reconcileDeleted(entries, { ...item, latestUpdateId: 'u-missing' }, full(), ASKED, NOW)).toBe(entries);
+    expect(reconcileDeleted(entries, { ...item, latestUpdateId: 'u4' }, full('u4'), ASKED, NOW).every((e) => e.externalDeletedAt)).toBe(true);
+  });
+
+  it('keeps anything present, or too new to judge, or from another link, or without a tracker id', () => {
+    const recent = new Date(Date.parse(ASKED) - DELETE_GRACE_MS + 1000).toISOString();
+    const entries = [
+      imported(U3),
+      sent({ sentAt: recent }),
+      imported(upd('u5', recent)),
+      imported(U2, { externalItemId: 7 }),
+      imported(U1, { deletedAt: T1 }),
+      makeStatus({ id: 'local' }),
+    ];
+    expect(reconcileDeleted(entries, item, full('u3'), ASKED, NOW)).toBe(entries);
+  });
+
+  it('stamps entries from before D-150 with the item when their update shows up, and never marks unstamped ones', () => {
+    const { externalItemId: _, ...legacy } = imported(U3);
+    const { externalItemId: __, ...legacySent } = sent();
+    expect(reconcileDeleted([legacy, legacySent], item, full(), ASKED, NOW)).toEqual([legacy, legacySent]);
+    const stamped = reconcileDeleted([legacy, legacySent], item, { updates: [U3], ids: null }, ASKED, NOW);
+    expect(stamped[0]).toMatchObject({ externalItemId: 2062, updatedAt: NOW });
+    expect(stamped[1]).toBe(legacySent);
+  });
+
+  it('unmarks an update that comes back, undoing only the archiving the mark did, from any read', () => {
+    const gone = reconcileDeleted([imported(U3), imported(U2, { archivedAt: U3.createdAt }), sent()], item, full(), ASKED, NOW);
+    const later = '2026-12-06T10:00:00.000Z';
+    const back = reconcileDeleted(gone, item, { updates: [U3, U2], ids: null }, later, later);
+    expect(back[0]!.externalDeletedAt).toBeUndefined();
+    expect(back[0]!.archivedAt).toBeUndefined();
+    expect(back[0]!.updatedAt).toBe(later);
+    expect(back[1]).toMatchObject({ archivedAt: U3.createdAt });
+    expect(back[1]!.externalDeletedAt).toBeUndefined();
+    expect(back[2]!.externalDeletedAt).toBe(NOW);
+    expect(reconcileDeleted(gone, item, full('u9'), later, later)[2]!.externalDeletedAt).toBeUndefined();
+    const skewed = reconcileDeleted(gone, item, full('u9'), T0, T0)[2]!;
+    expect(skewed.updatedAt).toBe(NOW);
+  });
+
+  it('applyRefresh: a deleted current import leaves the slot, and one that returns as the newest takes it back', () => {
+    const once = applyRefresh(linkedBoard(), 'p1', ITEM, [U3, U2], T2);
+    expect(project(once).status.current?.id).toBe('trk-u3');
+    const gone = applyRefresh(once, 'p1', { ...ITEM, latestUpdateId: 'u2' }, { updates: [U2], ids: new Set(['u2']) }, NOW, ASKED);
+    expect(project(gone).status.current).toBeNull();
+    expect(project(gone).status.history.find((e) => e.id === 'trk-u3')).toMatchObject({ externalDeletedAt: NOW });
+    expect(project(gone).tracker?.cached.latestUpdate?.id).toBe('u2');
+    const back = applyRefresh(gone, 'p1', ITEM, { updates: [U3, U2], ids: new Set(['u3', 'u2']) }, '2026-12-06T10:00:00.000Z');
+    expect(project(back).status.current?.id).toBe('trk-u3');
+    expect(project(back).status.current?.externalDeletedAt).toBeUndefined();
+    expect(project(back).status.history.find((e) => e.id === 'trk-u2')?.archivedAt).toBe(U3.createdAt);
+  });
+
+  it('applyRefresh: imports carry their item, and a later link never marks the earlier link’s updates', () => {
+    const once = applyRefresh(linkedBoard(), 'p1', ITEM, [U3], T2);
+    expect(project(once).status.current?.externalItemId).toBe(2062);
+    const other = { ...ITEM, id: 77, latestUpdateId: null };
+    const relinked = linkProject(unlinkProject(once, 'p1', T2), 'p1', other, null, T2);
+    const refreshed = applyRefresh(relinked, 'p1', other, { updates: [], ids: new Set<string>() }, NOW, ASKED);
+    expect(refreshed).toBe(relinked);
+  });
+
+  it('a deleted post no longer counts as posted, or as the same text already there', () => {
+    const mine = makeStatus({ id: 'new', text: 'Beta is out', createdAt: T2, updatedAt: T2 });
+    const old = sent({ text: 'Beta is out', archivedAt: T1, externalDeletedAt: T2 });
+    const p = project(linkedBoard({ current: mine, history: [old] }));
+    expect(lastPostedAt(p)).toBeNull();
+    expect(alreadyPosted(p, mine)).toBeNull();
+    const imp = imported(upd('u4', T1, { text: 'Beta is out' }), { externalDeletedAt: T2 });
+    expect(alreadyPosted(project(linkedBoard({ current: mine, history: [imp] })), mine)).toBeNull();
+  });
+});
+
 describe('sending', () => {
   it('canSend: local, live, unsent entries on linked projects only', () => {
     const linked = project(linkedBoard());
@@ -294,12 +408,15 @@ describe('sending', () => {
     expect(flattenStatus(project(raced).status)).toHaveLength(3);
     const sent = markSent(raced, 'p1', 'mine', upd('u9', T1), T2);
     const entries = flattenStatus(project(sent).status);
-    expect(entries.find((e) => e.id === 'mine')).toMatchObject({ sentAt: T2, sentExternalId: 'u9', updatedAt: T2 });
+    expect(entries.find((e) => e.id === 'mine')).toMatchObject({ sentAt: T2, sentExternalId: 'u9', externalItemId: 2062, updatedAt: T2 });
     expect(entries.find((e) => e.id === 'trk-u9')).toMatchObject({ deletedAt: T2 });
     expect(entries.find((e) => e.id === 'older')).toBe(older);
     expect(project(sent).status.current?.id).toBe('mine');
     expect(markSent(sent, 'p1', 'mine', upd('u10', T2), T2)).toBe(sent);
     expect(markSent(sent, 'p1', 'missing', upd('u10', T2), T2)).toBe(sent);
+    const unlinked = markSent(unlinkProject(linkedBoard({ current: mine, history: [] }), 'p1', T1), 'p1', 'mine', upd('u9', T1), T2);
+    expect(project(unlinked).status.current).toMatchObject({ sentExternalId: 'u9' });
+    expect(project(unlinked).status.current?.externalItemId).toBeUndefined();
   });
 
   it('lastPostedAt: the newest live sent entry', () => {

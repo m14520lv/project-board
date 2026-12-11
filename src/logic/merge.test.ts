@@ -45,6 +45,20 @@ describe('mergeBoards (D-08)', () => {
     expect(mergeBoards(b, a).projects[0]!.lastTouchedAt).toBe(T2);
   });
 
+  it('a "deleted in the tracker" mark merges by updatedAt like any field, both ways (D-150)', () => {
+    const entry = makeStatus({ id: 'trk-u1', source: 'tracker', externalId: 'u1', externalItemId: 2062 });
+    const plain = makeBoard([makeProject({ status: { current: entry, history: [] } })]);
+    const marked = makeBoard([
+      makeProject({ status: { current: null, history: [{ ...entry, externalDeletedAt: T1, archivedAt: T1, updatedAt: T1 }] } }),
+    ]);
+    for (const merged of [mergeBoards(plain, marked), mergeBoards(marked, plain)]) {
+      expect(merged.projects[0]!.status.history[0]).toMatchObject({ externalDeletedAt: T1 });
+      expect(merged.projects[0]!.status.current).toBeNull();
+    }
+    const back = makeBoard([makeProject({ status: { current: { ...entry, updatedAt: T2 }, history: [] } })]);
+    expect(mergeBoards(marked, back).projects[0]!.status.current?.externalDeletedAt).toBeUndefined();
+  });
+
   it('never resurrects a deleted item or project from a device that missed the delete', () => {
     const stale = makeBoard([makeProject({ id: 'p1', items: [makeItem({ id: 'a' })] }), makeProject({ id: 'p2' })]);
     const fresh = makeBoard([
