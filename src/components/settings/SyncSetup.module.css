@@ -1,0 +1,256 @@
+/* §2.3 sync setup cards and the status card: solid white, gray by default; ink only for the card's title. */
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4) var(--space-4);
+  overflow: hidden;
+  border-radius: var(--r-popover);
+  background-color: var(--surface);
+  box-shadow: var(--shadow-card);
+}
+
+.top {
+  display: flex;
+  align-items: center;
+}
+
+.progress {
+  color: var(--text-3);
+  font: var(--font-meta);
+  font-variant-numeric: tabular-nums;
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.body > form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.title {
+  margin: 0;
+  color: var(--text);
+  font: var(--font-heading);
+  letter-spacing: var(--tracking-heading);
+}
+
+.text {
+  color: var(--text-2);
+  font: var(--font-control);
+}
+
+.em {
+  color: var(--text);
+  font-weight: var(--fw-semibold);
+}
+
+.facts,
+.steps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding-left: var(--space-5);
+  color: var(--text-2);
+  font: var(--font-control);
+}
+
+.facts {
+  list-style: none;
+  padding-left: 0;
+}
+
+.facts li {
+  position: relative;
+  padding-left: var(--space-4);
+}
+
+.facts li::before {
+  position: absolute;
+  top: 0.6em;
+  left: 4px;
+  width: 4px;
+  height: 4px;
+  border-radius: var(--r-round);
+  background-color: var(--text-4);
+  content: '';
+}
+
+.steps {
+  list-style: decimal;
+}
+
+.steps li::marker {
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.later {
+  color: var(--text-3);
+  font: var(--font-meta);
+}
+
+/* A small sketch of GitHub's new-repository form, so it's clear what to look for there. */
+.mock {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--r-button);
+  background-color: var(--surface-2);
+  font: var(--font-meta);
+}
+
+.mock > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: 3px 0;
+}
+
+.mock > div + div {
+  box-shadow: inset 0 1px 0 var(--ring);
+}
+
+.mock dt {
+  color: var(--text-3);
+}
+
+.mock dd {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  color: var(--text-2);
+  text-align: right;
+}
+
+.radio {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-left: 4px;
+  border-radius: var(--r-round);
+  box-shadow: inset 0 0 0 1px var(--check-ring);
+}
+
+.radio[data-on] {
+  box-shadow: inset 0 0 0 3px var(--text-2);
+}
+
+.gap {
+  margin-top: var(--space-1);
+}
+
+.fieldError {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  color: var(--alert-text);
+  font: var(--font-meta);
+}
+
+.fieldError svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.problem {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--r-button);
+  background-color: var(--alert-bg);
+  color: var(--alert-text);
+  font: var(--font-meta);
+}
+
+.problem[data-tone='warn'] {
+  background-color: var(--warn-bg);
+  color: var(--warn-text);
+}
+
+.problem svg {
+  flex: none;
+  margin-top: 1px;
+}
+
+.problemTitle {
+  font-weight: var(--fw-semibold);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.actions[data-align='start'] {
+  justify-content: flex-start;
+}
+
+.details {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  font: var(--font-meta);
+}
+
+.details > div {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.details dt {
+  width: 72px;
+  flex: none;
+  color: var(--text-3);
+}
+
+.details dd {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  margin: 0;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+
+.details dd svg {
+  color: var(--text-3);
+}
+
+.repoLink {
+  border-radius: var(--r-pill);
+  color: var(--text-2);
+  text-decoration: underline;
+  text-decoration-color: var(--text-4);
+  text-underline-offset: 2px;
+}
+
+.repoLink:hover {
+  color: var(--text);
+}
+
+.repoLink:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+.off {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+}

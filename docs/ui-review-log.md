@@ -4,6 +4,29 @@ Screenshot review loop (SPEC §14.4), run after every milestone with at least 2 
 
 ---
 
+## First-run tour and sync setup cards (2026-12-10, D-154 to D-156)
+
+New states: every tour stop with and without a bridge, the Sync stop with its cards open, Settings → Sync on each card, and the demo board, in light and dark at 1440 and 390 (Chromium).
+
+### Pass 1
+| # | Checklist item | Finding | Fix |
+|---|---|---|---|
+| 1 | Intentional details | With the Sync cards open inside the tour, the tour's step dots sat alone under the cards' own Back and Next, and at 390 the card filled the screen. | While the cards are open, the tour's intro text and its whole footer hide; the cards carry the step count and buttons. |
+| 2 | Typography | On the last stop, "press N" broke so the period started the next line. | The key and its period never split. |
+| 3 | Tokens only | The ring, arrow, link, and Skip used literal radii. | `--r-popover`, `--r-pill`, `--r-button`; the spotlight's mask uses the ring's radius, so the two edges line up. |
+
+### Pass 2
+| # | Checklist item | Finding | Fix |
+|---|---|---|---|
+| 1 | Words match state | On the Chat stop with a bridge found but not yet connected, the pre-checked switch said "Needs the bridge on your Mac. Connect it under Work tracker.", which read as a blocker right under "It's on". | In the tour it says "Starts once the bridge is connected under Work tracker." Settings keeps its wording. |
+| 2 | DO TODAY / ADDRESS stay loudest | Demo board in both modes and widths: pills, the rail, and the card meta are unchanged by this work. | None. |
+| 3 | Floating layers | The backdrop blurs and dims the board; the coach mark is solid white with the popover shadow, and its arrow faces the spotlight at every stop, docked at the bottom at 390. | None. |
+
+### Pass 3
+Re-shot the Chat stop after the wording fix. No further issues.
+
+---
+
 ## Tooltips under a resting pointer (2026-12-10, D-153)
 
 New state: the send confirm opened by clicking the arrow at rest, so the archive icon slides in under the still pointer. Shot in WebKit, light and dark at 1440 px, plus the demo board (`?demo=1`) in light and dark at 1440 px and 390 px.
@@ -15,6 +38,8 @@ New state: the send confirm opened by clicking the arrow at rest, so the archive
 
 ### Pass 2
 Re-shot both modes after the fix, and moved the pointer within the archive icon: the tooltip opens after the usual delay. The demo board is unchanged in light and dark at 1440 px and 390 px (the visual snapshots still pass). No further issues.
+
+---
 
 ## Safari's popup blocker and the bridge status dot (2026-12-10, D-149, D-152)
 

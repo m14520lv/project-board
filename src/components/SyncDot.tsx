@@ -63,6 +63,7 @@ export function SyncDot({ state = 'local', label, onOpenSettings }: SyncDotProps
         type="button"
         className={styles.button}
         data-state={state}
+        data-tour="sync"
         onClick={onOpenSettings}
         aria-label={`Sync status: ${text}`}
       >

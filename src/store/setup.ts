@@ -13,9 +13,11 @@ export function setupDoneOnDevice(): boolean {
   }
 }
 
-/** Finish or Skip: a preference, not an edit, so it takes no undo step. The demo never shows setup. */
-export function finishSetup(): void {
-  useUi.getState().setSetupOpen(false);
+/**
+ * Finish or Skip: a preference, not an edit, so it takes no undo step. The demo never shows setup.
+ * Saved before the tour's exit fade, so a reload mid-fade doesn't bring it back.
+ */
+export function markSetupDone(): void {
   if (useBoard.getState().mode !== 'local') return;
   useBoard.getState().applyBackground(completeSetup);
   try {

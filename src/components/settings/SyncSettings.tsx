@@ -1,193 +1,179 @@
 import { AlertTriangle, CloudOff, KeyRound, RefreshCw } from 'lucide-react';
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { defaultDeviceName, errorMessage, needsUser, syncIndicator } from '../../logic/sync';
+import { repoPageUrl, type SyncStep } from '../../logic/syncSetup';
 import type { BoardCounts } from '../../logic/merge';
-import { connect, forgetToken, resolveChoice, setDeviceName, syncNow, useSync } from '../../sync/engine';
+import { forgetToken, resolveChoice, setDeviceName, syncNow, useSync } from '../../sync/engine';
 import { useNow } from '../../hooks/useNow';
 import { useBoard } from '../../store/board';
 import styles from '../SettingsPanel.module.css';
+import flow from './SyncSetup.module.css';
+import { SyncSetupFlow } from './SyncSetupFlow';
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const counts = (c: BoardCounts) => `${plural(c.projects, 'project')}, ${plural(c.items, 'item')}`;
 
-/** Settings → Sync (§2.1 step 4, §2.3). The token field is write-only: after saving, only `••••abcd` is shown. */
-export function SyncSettings() {
+/**
+ * Settings → Sync (§2.1 step 4, §2.3): setup cards until a token is saved, then a short status card. `embedded` is the
+ * tour's version: no heading, and a "Set up sync" button in place of the intro card, which the tour's own words replace.
+ * The token is write-only: after saving, only `••••abcd` is shown.
+ */
+export function SyncSettings({ embedded = false, onActive }: { embedded?: boolean; onActive?: (active: boolean) => void } = {}) {
   const demo = useBoard((b) => b.mode === 'demo');
   const s = useSync();
   const now = useNow();
   const id = useId();
-  const [owner, setOwner] = useState(s.owner);
-  const [repo, setRepo] = useState(s.repo || 'project-board-data');
-  const [token, setToken] = useState('');
-  const [editing, setEditing] = useState(!s.tokenHint);
   const [device, setDevice] = useState(s.deviceName);
-  const tokenInput = useRef<HTMLInputElement>(null);
+  // null: the status card (or the intro when nothing is saved); a step: the cards, from there.
+  const [flowAt, setFlowAt] = useState<SyncStep | null>(null);
+  const [later, setLater] = useState(false);
 
   useEffect(() => setDevice(s.deviceName), [s.deviceName]);
+  // Turned off (or cancelled at the connect choice): back to the first card, not a stale "Sync is on".
   useEffect(() => {
-    if (s.error === 'auth' || s.error === 'forbidden') setEditing(true);
-  }, [s.error]);
+    if (!s.tokenHint) {
+      setFlowAt(null);
+      setLater(false);
+    }
+  }, [s.tokenHint]);
 
-  const save = (e: FormEvent) => {
-    e.preventDefault();
-    const t = token.trim();
-    if (!owner.trim() || !repo.trim() || (!t && !s.tokenHint)) return;
-    connect(owner, repo, t || null);
-    setToken('');
-    setEditing(false);
-  };
-
+  const configured = s.tokenHint !== null && !!s.owner && !!s.repo;
   const indicator = syncIndicator(
     { enabled: s.enabled, phase: s.phase, pending: s.pending, online: s.online, error: s.error, lastSyncedAt: s.lastSyncedAt, choosing: !!s.choice },
     now,
   );
-  const blocking = s.error && needsUser(s.error);
+  const blocking = s.error && needsUser(s.error) ? s.error : null;
+
+  const statusLine = (
+    <>
+      <p className={styles.syncLine} data-state={indicator.state} aria-live="polite">
+        {indicator.state === 'error' ? (
+          <AlertTriangle size={13} strokeWidth={2} aria-hidden="true" />
+        ) : !s.online ? (
+          <CloudOff size={13} strokeWidth={2} aria-hidden="true" />
+        ) : (
+          <span className={styles.syncDot} aria-hidden="true" />
+        )}
+        {s.choice ? 'Choose how to combine the two boards below.' : indicator.label}
+      </p>
+      <dl className={flow.details}>
+        <div>
+          <dt>Repository</dt>
+          <dd>
+            <a className={flow.repoLink} href={repoPageUrl({ owner: s.owner, repo: s.repo })} target="_blank" rel="noopener noreferrer">
+              {s.owner}/{s.repo}
+            </a>
+          </dd>
+        </div>
+        <div>
+          <dt>Token</dt>
+          <dd className="tabular">
+            <KeyRound size={12} strokeWidth={1.75} aria-hidden="true" />
+            {s.tokenHint}
+          </dd>
+        </div>
+      </dl>
+    </>
+  );
+
+  const section = useRef<HTMLElement>(null);
+  const exit = (reason: 'later' | 'cancel' | 'done') => {
+    setFlowAt(null);
+    if (reason === 'later') setLater(true);
+    // The cards' button goes away with them: keep focus here, on a pending connect choice first.
+    requestAnimationFrame(() => {
+      const root = section.current;
+      if (!root || root.contains(document.activeElement)) return;
+      (root.querySelector<HTMLElement>('[data-connect-first]') ?? root.querySelector<HTMLElement>('button:not([disabled])'))?.focus({ preventScroll: true });
+    });
+  };
+
+  const showFlow = !demo && (flowAt !== null || (!configured && !later && !embedded));
+  useEffect(() => onActive?.(showFlow), [showFlow, onActive]);
 
   return (
-    <section className={styles.section} aria-labelledby="settings-sync" data-settings-section="sync">
-      <h3 id="settings-sync" className={styles.heading}>
-        Sync
-      </h3>
-      <p className={styles.hint}>
-        Keep this board in a private GitHub repo and use it on every device. Sync is off until you save a token here.
-      </p>
+    <section
+      ref={section}
+      className={styles.section}
+      aria-labelledby={embedded ? undefined : 'settings-sync'}
+      aria-label={embedded ? 'Sync' : undefined}
+      data-settings-section="sync"
+    >
+      {!embedded && (
+        <h3 id="settings-sync" className={styles.heading}>
+          Sync
+        </h3>
+      )}
       {demo && <p className={styles.hint}>This is the demo board. It never syncs; open the app without ?demo=1 to set up sync.</p>}
 
-      {s.enabled && (
-        <p className={styles.syncLine} data-state={indicator.state} aria-live="polite">
-          {indicator.state === 'error' ? (
-            <AlertTriangle size={13} strokeWidth={2} aria-hidden="true" />
-          ) : !s.online ? (
-            <CloudOff size={13} strokeWidth={2} aria-hidden="true" />
-          ) : (
-            <span className={styles.syncDot} aria-hidden="true" />
+      {showFlow ? (
+        <SyncSetupFlow
+          key={flowAt ?? 'intro'}
+          start={flowAt ?? 'intro'}
+          changing={(configured || embedded) && flowAt !== null && flowAt !== 'intro' && flowAt !== 'done'}
+          onExit={exit}
+          onStart={() => setFlowAt((f) => f ?? 'intro')}
+          status={statusLine}
+        />
+      ) : configured ? (
+        <div className={flow.card} role="group" aria-label="Sync status">
+          {statusLine}
+          {blocking && (
+            <p className={styles.error} role="alert">
+              {errorMessage(blocking)}
+            </p>
           )}
-          {s.choice ? 'Choose how to combine the two boards below.' : indicator.label}
-        </p>
-      )}
-
-      {blocking && (
-        <p className={styles.error} role="alert">
-          {errorMessage(s.error!)}
-        </p>
-      )}
-
-      {s.choice && <ConnectChoice local={s.choice.local} remote={s.choice.remote} />}
-
-      <form className={styles.form} onSubmit={save} aria-label="GitHub sync" inert={demo}>
-        <div className={styles.fieldRow}>
-          <label className={styles.field}>
-            <span className={styles.label}>Owner</span>
-            <input
-              className={styles.input}
-              value={owner}
-              onChange={(e) => setOwner(e.target.value)}
-              autoComplete="off"
-              spellCheck={false}
-              autoCapitalize="none"
-              placeholder="your-github-name"
-              required
-            />
-          </label>
-          <label className={styles.field}>
-            <span className={styles.label}>Repository</span>
-            <input
-              className={styles.input}
-              value={repo}
-              onChange={(e) => setRepo(e.target.value)}
-              autoComplete="off"
-              spellCheck={false}
-              autoCapitalize="none"
-              required
-            />
-          </label>
-        </div>
-
-        {editing ? (
-          <label className={styles.field}>
-            <span className={styles.label}>Token</span>
-            <input
-              ref={tokenInput}
-              className={styles.input}
-              type="password"
-              value={token}
-              onChange={(e) => setToken(e.target.value)}
-              autoComplete="off"
-              spellCheck={false}
-              autoCapitalize="none"
-              placeholder="github_pat_…"
-              aria-describedby={`${id}-token-hint`}
-              required={!s.tokenHint}
-            />
-            <span id={`${id}-token-hint`} className={styles.fieldHint}>
-              Fine-grained, this repo only, Contents: Read and write. It stays on this device.
-            </span>
-          </label>
-        ) : (
-          <div className={styles.field}>
-            <span className={styles.label}>Token</span>
-            <div className={styles.tokenRow}>
-              <span className={`${styles.tokenHint} tabular`}>
-                <KeyRound size={13} strokeWidth={1.75} aria-hidden="true" />
-                {s.tokenHint}
-              </span>
-              <button
-                type="button"
-                className={styles.linkButton}
-                onClick={() => {
-                  setEditing(true);
-                  requestAnimationFrame(() => tokenInput.current?.focus());
-                }}
-              >
-                Replace
+          <div className={flow.actions} data-align="start">
+            {blocking && blocking !== 'invalid' && (
+              <button type="button" className={styles.primary} onClick={() => setFlowAt(blocking === 'notFound' ? 'repo' : 'paste')}>
+                {blocking === 'notFound' ? 'Fix the repository' : 'Paste a new token'}
               </button>
-            </div>
-          </div>
-        )}
-
-        <div className={styles.buttons}>
-          <button type="submit" className={styles.primary}>
-            {s.enabled ? 'Save' : 'Turn on sync'}
-          </button>
-          {s.enabled && (
+            )}
             <button type="button" className={styles.button} onClick={syncNow} disabled={s.phase === 'syncing' || !!s.choice}>
               <RefreshCw size={14} strokeWidth={1.75} aria-hidden="true" />
               Sync now
             </button>
-          )}
-          {s.tokenHint && (
-            <button
-              type="button"
-              className={styles.cancel}
-              onClick={() => {
-                forgetToken();
-                setEditing(true);
-              }}
-            >
-              Forget token
+            <button type="button" className={styles.button} onClick={() => setFlowAt('repo')}>
+              Change
             </button>
-          )}
+            <button type="button" className={styles.cancel} onClick={forgetToken}>
+              Turn off
+            </button>
+          </div>
         </div>
-      </form>
+      ) : (
+        !demo && (
+          <div className={flow.off}>
+            {!embedded && <p className={styles.hint}>Sync is off. Your board is saved in this browser.</p>}
+            <button type="button" className={embedded ? styles.primary : styles.button} onClick={() => setFlowAt('repo')}>
+              Set up sync
+            </button>
+          </div>
+        )
+      )}
 
-      <label className={styles.field} inert={demo}>
-        <span className={styles.label}>This device</span>
-        <input
-          className={styles.input}
-          value={device}
-          onChange={(e) => setDevice(e.target.value)}
-          onBlur={() => setDeviceName(device)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
-          }}
-          autoComplete="off"
-          placeholder={defaultDeviceName(navigator.userAgent)}
-          aria-describedby={`${id}-device-hint`}
-        />
-        <span id={`${id}-device-hint`} className={styles.fieldHint}>
-          Shown in History, so you can tell which device made a change.
-        </span>
-      </label>
+      {s.choice && <ConnectChoice local={s.choice.local} remote={s.choice.remote} />}
+
+      {configured && (
+        <label className={styles.field} inert={demo}>
+          <span className={styles.label}>This device</span>
+          <input
+            className={styles.input}
+            value={device}
+            onChange={(e) => setDevice(e.target.value)}
+            onBlur={() => setDeviceName(device)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+            }}
+            autoComplete="off"
+            placeholder={defaultDeviceName(navigator.userAgent)}
+            aria-describedby={`${id}-device-hint`}
+          />
+          <span id={`${id}-device-hint`} className={styles.fieldHint}>
+            Shown in History, so you can tell which device made a change.
+          </span>
+        </label>
+      )}
     </section>
   );
 }
@@ -204,7 +190,7 @@ function ConnectChoice({ local, remote }: { local: BoardCounts; remote: BoardCou
         This device: {counts(local)}. GitHub: {counts(remote)}. Nothing has been written yet. Pick how to combine them.
       </p>
       <div className={styles.choices}>
-        <button ref={first} type="button" className={styles.choice} onClick={() => resolveChoice('merge')}>
+        <button ref={first} type="button" className={styles.choice} onClick={() => resolveChoice('merge')} data-connect-first>
           <span className={styles.choiceTitle}>Merge both</span>
           <span className={styles.choiceText}>Keep everything from both. Where the same thing changed, the newer edit wins.</span>
         </button>

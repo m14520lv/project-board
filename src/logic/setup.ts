@@ -1,15 +1,49 @@
 import type { BoardData } from './schema';
 
-/** §19 first-run setup: four short steps, each one reusing a Settings section. */
-export const SETUP_STEPS = ['welcome', 'data', 'connections', 'features'] as const;
-export type SetupStep = (typeof SETUP_STEPS)[number];
+/**
+ * §19 first-run tour: one coach mark that moves between the board's real places, one choice per stop. Stops whose
+ * feature can't run here are left out: with no bridge answering, one install stop stands in for the bridge's four.
+ */
+export const TOUR_STOPS = ['welcome', 'sync', 'bridge', 'tracker', 'ai', 'calendar', 'suggestions', 'chat', 'done'] as const;
+export type TourStop = (typeof TOUR_STOPS)[number];
 
-export const SETUP_TITLES: Record<SetupStep, string> = {
-  welcome: 'Welcome',
-  data: 'Your data',
-  connections: 'Connections',
-  features: 'Features',
-};
+export interface TourAvailability {
+  /** The bridge answered on this Mac (paired or not). */
+  bridge: boolean;
+  /** That bridge offers chat to-dos (`capabilities.chat` isn't `off`). */
+  chat: boolean;
+}
+
+export function tourStops(a: TourAvailability): TourStop[] {
+  return TOUR_STOPS.filter((s) => {
+    if (s === 'bridge') return !a.bridge;
+    if (s === 'tracker' || s === 'ai' || s === 'calendar') return a.bridge;
+    if (s === 'chat') return a.bridge && a.chat;
+    return true;
+  });
+}
+
+/**
+ * Where the tour stands once the stops change under it (the bridge started answering, or stopped): the stop itself if
+ * it's still there, the bridge's install stop and its tracker stop stand in for each other, and anything else falls
+ * back to the nearest stop before it.
+ */
+export function resolveStop(stops: readonly TourStop[], current: TourStop): TourStop {
+  if (stops.includes(current)) return current;
+  if (current === 'bridge' && stops.includes('tracker')) return 'tracker';
+  if ((current === 'tracker' || current === 'ai' || current === 'calendar' || current === 'chat') && stops.includes('bridge')) return 'bridge';
+  for (let i = TOUR_STOPS.indexOf(current) - 1; i >= 0; i--) {
+    const s = TOUR_STOPS[i]!;
+    if (stops.includes(s)) return s;
+  }
+  return stops[0] ?? 'welcome';
+}
+
+/** The stop after (`1`) or before (`-1`) this one, or null past either end. */
+export function moveStop(stops: readonly TourStop[], current: TourStop, by: 1 | -1): TourStop | null {
+  const i = stops.indexOf(current);
+  return i === -1 ? null : (stops[i + by] ?? null);
+}
 
 /** What the app knows at load. Anything that shows the board is already in use counts as set up. */
 export interface SetupGate {
@@ -30,15 +64,6 @@ export function needsSetup(g: SetupGate): boolean {
   return g.mode === 'local' && !g.setupDone && !g.deviceDone && !g.hasProjects && !g.syncConfigured && !g.bridgePaired;
 }
 
-export function stepNumber(step: SetupStep): number {
-  return SETUP_STEPS.indexOf(step) + 1;
-}
-
-/** The step after (`1`) or before (`-1`) this one, or null past either end. */
-export function moveStep(step: SetupStep, by: 1 | -1): SetupStep | null {
-  return SETUP_STEPS[SETUP_STEPS.indexOf(step) + by] ?? null;
-}
-
 /** Marks setup done. Returns the same board when it already is, so a background apply records nothing. */
 export function completeSetup(board: BoardData, now: string): BoardData {
   if (board.settings.setupDone) return board;
@@ -48,4 +73,13 @@ export function completeSetup(board: BoardData, now: string): BoardData {
 /** The one command that installs the bridge and lets it answer this app's origin (a fork's Pages URL, for example). */
 export function bridgeInstallCommand(origin: string): string {
   return `npm run bridge:install -- --origin ${origin}`;
+}
+
+/**
+ * The tour's Chat to-dos choice (pre-switched on, D-155) lands when the tour ends, and only if its stop was shown, so the
+ * bridge offered chat. Returns the same board when nothing changes.
+ */
+export function applyTourChat(board: BoardData, on: boolean, shown: boolean, now: string): BoardData {
+  if (!shown || board.settings.chat === on) return board;
+  return { ...board, settings: { ...board.settings, chat: on, updatedAt: now } };
 }

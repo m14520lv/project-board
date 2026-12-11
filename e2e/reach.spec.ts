@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test';
 import { openSettings } from './boards';
 import { BRIDGE_TOKEN, FakeBridge, HTTPS_APP_ORIGIN, SECURE_BRIDGE, TOKEN_KEY, serveOverHttps, setLocalNetwork, stubLocalNetwork } from './bridge';
 import { expect, expectNoSeriousA11yViolations, FIXED_NOW, openBoard, test } from './fixtures';
+import { atStop, toBridgeStop, tour, tourButton } from './tour';
 
 /**
  * §17.5 a bridge this browser can't reach vs. one that isn't there (D-148). On an https page (like the hosted site),
@@ -13,8 +14,8 @@ const SAFARI = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.
 const CHROME = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36';
 const INSTALL = `npm run bridge:install -- --origin ${HTTPS_APP_ORIGIN}`;
 
-const sheet = (page: Page) => page.getByRole('dialog').filter({ has: page.getByText(/^Step \d of 4$/) });
-const footer = (page: Page, name: string) => sheet(page).getByRole('button', { name, exact: true });
+const sheet = tour;
+const footer = tourButton;
 
 async function openHttps(page: Page): Promise<void> {
   const url = await serveOverHttps(page.context());
@@ -23,11 +24,7 @@ async function openHttps(page: Page): Promise<void> {
   await expect(page.getByRole('main', { name: 'Board' })).toBeAttached();
 }
 
-async function toConnections(page: Page): Promise<void> {
-  await footer(page, 'Get started').click();
-  await footer(page, 'Next').click();
-  await expect(sheet(page)).toHaveAccessibleName('Connections');
-}
+const toConnections = toBridgeStop;
 
 /** The board's tracker settings as saved in IndexedDB. */
 function storedTracker(page: Page) {
@@ -62,26 +59,20 @@ test.describe('first run', () => {
       await expect(s.getByRole('link', { name: 'the bridge’s HTTPS check' })).toHaveAttribute('href', `${SECURE_BRIDGE}/health`);
       await expectNoSeriousA11yViolations(page);
 
+      // Without a reachable bridge, the tour skips the tracker, AI, calendar, and chat stops.
       await footer(page, 'Next').click();
-      await expect(sheet(page)).toHaveAccessibleName('Features');
-      await expect(sheet(page).getByText('Bridge: Safari can’t reach it yet')).toBeVisible();
-      await sheet(page).getByRole('button', { name: 'Connect Tracker' }).click();
-      await expect(sheet(page).getByText('Bridge: Safari can’t reach it yet')).toBeVisible();
-      await expect(sheet(page).locator('code')).toHaveText(INSTALL);
+      await atStop(page, 'suggestions');
     });
 
     test('with the trusted certificate it connects over HTTPS, and the bridge’s name shows before pairing', async ({ page, context }) => {
       const bridge = await FakeBridge.install(page, { secure: true }, HTTPS_APP_ORIGIN);
       await openHttps(page);
       await toConnections(page);
-      await expect(sheet(page).getByText('Bridge: Running on this Mac')).toBeVisible();
-      await expect(sheet(page).getByText(/links cards to Work tracker and runs AI/)).toBeVisible();
+      await atStop(page, 'tracker', 'Connect Work tracker');
       await expect(sheet(page).locator('code')).toHaveCount(0);
       await expect.poll(async () => (await storedTracker(page))?.name).toBe('Work tracker');
 
-      await footer(page, 'Next').click();
       const s = sheet(page);
-      await expect(s.getByRole('heading', { name: 'Work tracker' })).toBeVisible();
       const popupPromise = context.waitForEvent('page');
       await s.getByRole('button', { name: 'Connect Work tracker' }).click();
       const popup = await popupPromise;
@@ -118,7 +109,8 @@ test.describe('first run', () => {
       await expect(sheet(page).getByText(/Click Allow in its prompt/)).toBeVisible();
       bridge.offline = false;
       await setLocalNetwork(page, 'granted');
-      await expect(sheet(page).getByText('Bridge: Running on this Mac')).toBeVisible();
+      // Once it answers, the install stop gives way to the tracker's.
+      await atStop(page, 'tracker', 'Connect Work tracker');
     });
 
     test('with access granted and nothing answering, it is simply not found', async ({ page, context }) => {
@@ -134,9 +126,9 @@ test.describe('first run', () => {
     const bridge = await FakeBridge.install(page);
     await openBoard(page, '');
     await toConnections(page);
-    await expect(sheet(page).getByText('Bridge: Running on this Mac')).toBeVisible();
+    await atStop(page, 'tracker', 'Connect Work tracker');
     await expect.poll(async () => (await storedTracker(page))?.name).toBe('Work tracker');
-    await footer(page, 'Skip').click();
+    await footer(page, 'Skip tour').click();
     bridge.offline = true;
     await page.reload();
     await openSettings(page);

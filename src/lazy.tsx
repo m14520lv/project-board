@@ -24,8 +24,8 @@ export const DatePicker = lazy(() => datePicker().then((m) => ({ default: m.Date
 export const PriorityMenu = lazy(() => menus().then((m) => ({ default: m.PriorityMenu })));
 export const RowMenu = lazy(() => menus().then((m) => ({ default: m.RowMenu })));
 export const AssistSheets = lazy(() => sheets().then((m) => ({ default: m.AssistSheets })));
-/** §19: only a first run or Settings → Run setup again loads it, so it isn't preloaded. */
-export const SetupSheet = lazy(() => import('./components/setup/SetupSheet').then((m) => ({ default: m.SetupSheet })));
+/** §19: only a first run or Settings → Run setup again loads the tour, so it isn't preloaded. */
+export const Tour = lazy(() => import('./components/tour/Tour').then((m) => ({ default: m.Tour })));
 
 /** Fetches every deferred chunk in the background. A failed fetch is retried by the next real open. */
 export function preloadDeferred(): void {

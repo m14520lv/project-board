@@ -27,7 +27,7 @@ interface UiState {
   sheet: AssistSheet | null;
   /** A request for a card's status composer to open with an AI draft; `seq` makes each request new. */
   draftStatus: { projectId: string; seq: number } | null;
-  /** §19 the first-run setup sheet. */
+  /** §19 the first-run tour. */
   setupOpen: boolean;
   setView: (view: MobileView) => void;
   setSettingsOpen: (open: boolean, section?: SettingsSection) => void;

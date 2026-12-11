@@ -1,19 +1,20 @@
 import type { Page } from '@playwright/test';
 import { boardOf, importBoard, item, openSettings, project } from './boards';
 import { FakeBridge } from './bridge';
-import { expect, expectNoSeriousA11yViolations, openBoard, SETUP_KEY, test } from './fixtures';
+import { installChat } from './chatBridge';
+import { expect, expectNoSeriousA11yViolations, openBoard, settle, SETUP_KEY, test } from './fixtures';
+import { atStop, tour, tourButton } from './tour';
 
-/** §19 first-run setup (D-131). These specs start like a brand-new visitor: nothing done on this device. */
+/** §19 the first-run tour (D-131, D-154). These specs start like a brand-new visitor: nothing done on this device. */
 test.use({ setupSeen: false });
 
-const sheet = (page: Page) => page.getByRole('dialog').filter({ has: page.getByText(/^Step \d of 4$/) });
-const footer = (page: Page, name: string) => sheet(page).getByRole('button', { name, exact: true });
+const settings = (page: Page) => page.getByRole('dialog', { name: 'Settings' });
 
 /** The board as saved in IndexedDB, to know a change is on disk before a reload. */
 function stored(page: Page) {
   return page.evaluate(
     () =>
-      new Promise<{ projects: unknown[]; settings: { setupDone?: boolean } } | undefined>((resolve, reject) => {
+      new Promise<{ projects: unknown[]; settings: { setupDone?: boolean; chat?: boolean } } | undefined>((resolve, reject) => {
         const open = indexedDB.open('project-board');
         open.onerror = () => reject(open.error);
         open.onsuccess = () => {
@@ -25,37 +26,63 @@ function stored(page: Page) {
   );
 }
 
-test('a first run walks through data, connections, and features, and Done sticks across reloads', async ({ page }) => {
+/** The coach mark's box and the spotlight's ring, in viewport pixels. */
+async function geometry(page: Page) {
+  return page.evaluate(() => {
+    const box = document.querySelector('[role="dialog"][data-stop]')!.getBoundingClientRect();
+    const ring = document.querySelector('[data-spotlight]')?.getBoundingClientRect() ?? null;
+    return { box: { x: box.x, y: box.y, width: box.width, height: box.height }, ring: ring && { x: ring.x, y: ring.y, width: ring.width, height: ring.height } };
+  });
+}
+
+test('a first run tours the board without a bridge, and Done sticks across reloads', async ({ page }) => {
   await openBoard(page, '');
-  await expect(sheet(page)).toHaveAccessibleName('Welcome');
-  await expect(sheet(page).getByRole('link', { name: 'Try the demo' })).toBeVisible();
+  await atStop(page, 'welcome', 'Welcome to your board');
+  await expect(tour(page)).toHaveAttribute('aria-modal', 'true');
+  await expect(tour(page).getByText('1 of 5', { exact: true })).toBeVisible();
+  await expect(tourButton(page, 'Start')).toBeFocused();
+  await expect(tour(page).getByRole('link', { name: 'Try the demo' })).toBeVisible();
+  // The board stays in view behind the blurred backdrop.
+  await expect(page.getByRole('heading', { name: 'No projects yet' })).toBeAttached();
+  await settle(page, 30);
   await expectNoSeriousA11yViolations(page);
 
-  await footer(page, 'Get started').click();
-  await expect(sheet(page)).toHaveAccessibleName('Your data');
-  await expect(sheet(page).getByRole('form', { name: 'GitHub sync' })).toBeVisible();
-  await expect(sheet(page).getByText('Step 2 of 4')).toBeVisible();
+  await tourButton(page, 'Start').click();
+  await atStop(page, 'sync', 'Sync to your own GitHub');
+  await expect(tour(page).getByText('2 of 5', { exact: true })).toBeVisible();
+  await expect(page.getByText('Step 2 of 5: Sync to your own GitHub')).toBeAttached();
+  await expect(tour(page).getByRole('button', { name: 'Set up sync' })).toBeVisible();
+  // The spotlight sits over the header's sync dot, and the box sits below it.
+  await settle(page, 30);
+  const dot = (await page.getByRole('banner').getByRole('button', { name: /^Sync status:/ }).boundingBox())!;
+  const g = await geometry(page);
+  expect(g.ring!.x).toBeLessThanOrEqual(dot.x);
+  expect(g.ring!.x + g.ring!.width).toBeGreaterThanOrEqual(dot.x + dot.width);
+  expect(g.box.y).toBeGreaterThan(dot.y + dot.height);
 
-  await footer(page, 'Next').click();
-  await expect(sheet(page)).toHaveAccessibleName('Connections');
-  // The fixture refuses every request to the bridge port, so this is "not installed".
-  await expect(sheet(page).getByText('Bridge: Not found on this Mac')).toBeVisible();
+  await tourButton(page, 'Next').click();
+  // The fixture refuses every request to the bridge port, so this is "not installed": one install stop instead of four.
+  await atStop(page, 'bridge', 'Optional: the bridge');
+  await expect(tour(page).getByText('Bridge: Not found on this Mac')).toBeVisible();
   // D-152: a red dot beside the reason.
-  await expect(sheet(page).locator('p[data-state]').filter({ hasText: /^Bridge: / })).toHaveAttribute('data-state', 'error');
+  await expect(tour(page).locator('p[data-state]').filter({ hasText: /^Bridge: / })).toHaveAttribute('data-state', 'error');
   const origin = new URL(page.url()).origin;
-  await expect(sheet(page).locator('code')).toHaveText(`npm run bridge:install -- --origin ${origin}`);
+  await expect(tour(page).locator('code')).toHaveText(`npm run bridge:install -- --origin ${origin}`);
   await expectNoSeriousA11yViolations(page);
 
-  await footer(page, 'Back').click();
-  await expect(sheet(page)).toHaveAccessibleName('Your data');
-  await footer(page, 'Next').click();
-  await footer(page, 'Next').click();
-  await expect(sheet(page)).toHaveAccessibleName('Features');
-  await expect(sheet(page).getByRole('checkbox', { name: /AI capture/ })).toBeChecked();
-  await sheet(page).getByRole('checkbox', { name: /^Suggestions/ }).uncheck();
-  await expect(footer(page, 'Skip')).toHaveCount(0);
-  await footer(page, 'Done').click();
-  await expect(sheet(page)).toBeHidden();
+  // Arrow keys move too.
+  await page.keyboard.press('ArrowLeft');
+  await atStop(page, 'sync');
+  await page.keyboard.press('ArrowRight');
+  await atStop(page, 'bridge');
+  await tourButton(page, 'Next').click();
+  await atStop(page, 'suggestions', 'Quiet suggestions');
+  await tour(page).getByRole('checkbox', { name: /^Suggestions/ }).uncheck();
+  await tourButton(page, 'Next').click();
+  await atStop(page, 'done', 'You’re all set');
+  await expect(tourButton(page, 'Skip tour')).toHaveCount(0);
+  await tourButton(page, 'Done').click();
+  await expect(tour(page)).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'No projects yet' })).toBeVisible();
 
   // The synced flag alone keeps it away: clear this device's flag, and the saved board still says done.
@@ -64,50 +91,120 @@ test('a first run walks through data, connections, and features, and Done sticks
   await page.reload();
   await expect(page.getByRole('heading', { name: 'No projects yet' })).toBeVisible();
   await page.waitForTimeout(500);
-  await expect(sheet(page)).toHaveCount(0);
+  await expect(tour(page)).toHaveCount(0);
 
-  // The feature choice made during setup was kept.
+  // The choice made during the tour was kept.
   await openSettings(page);
-  await expect(page.getByRole('dialog', { name: 'Settings' }).getByRole('checkbox', { name: /^Suggestions/ })).not.toBeChecked();
+  await expect(settings(page).getByRole('checkbox', { name: /^Suggestions/ })).not.toBeChecked();
 });
 
-test('Skip closes setup for good on this device, and Settings can run it again', async ({ page }) => {
+test('with a bridge that offers chat, every stop shows, and Chat to-dos comes pre-switched on', async ({ page }) => {
+  const bridge = await FakeBridge.install(page, { paired: true });
+  const chat = installChat(bridge);
   await openBoard(page, '');
-  await footer(page, 'Skip').click();
-  await expect(sheet(page)).toBeHidden();
+  // A paired bridge counts as set up, so this run comes from Settings.
+  await openSettings(page);
+  await settings(page).getByRole('button', { name: 'Run setup again' }).click();
+  await atStop(page, 'welcome');
+  await expect(tour(page).getByText('1 of 8', { exact: true })).toBeVisible();
+  await tourButton(page, 'Start').click();
+  await tourButton(page, 'Next').click();
+  await atStop(page, 'tracker', 'Connect Work tracker');
+  await expect(tour(page).getByRole('button', { name: 'Sync now' })).toBeVisible();
+  await tourButton(page, 'Next').click();
+  await atStop(page, 'ai', 'AI capture and plans');
+  await expect(tour(page).getByRole('checkbox', { name: /^AI capture/ })).toBeChecked();
+  await tourButton(page, 'Next').click();
+  await atStop(page, 'calendar', 'Your work calendar');
+  await tourButton(page, 'Next').click();
+  await atStop(page, 'suggestions');
+  await tourButton(page, 'Next').click();
+  await atStop(page, 'chat', 'Chat to-dos');
+  await expect(tour(page).getByRole('checkbox', { name: /^Chat to-dos/ })).toBeChecked();
+  await settle(page, 30);
+  await expectNoSeriousA11yViolations(page);
+  // Nothing is read until the tour ends with it on.
+  expect(chat.reads).toEqual([]);
+  expect((await stored(page))?.settings.chat).toBe(false);
+  await tourButton(page, 'Next').click();
+  await tourButton(page, 'Done').click();
+  await expect(tour(page)).toHaveCount(0);
+  await expect.poll(async () => (await stored(page))?.settings.chat).toBe(true);
+  await expect.poll(() => chat.reads.length).toBeGreaterThan(0);
+  await openSettings(page);
+  await expect(settings(page).getByRole('checkbox', { name: /^Chat to-dos/ })).toBeChecked();
+});
+
+test('switching Chat to-dos off in the tour keeps it off', async ({ page }) => {
+  const bridge = await FakeBridge.install(page);
+  const chat = installChat(bridge);
+  await openBoard(page, '');
+  await tourButton(page, 'Start').click();
+  await tourButton(page, 'Next').click();
+  // D-152: running but not yet connected says Disconnected in red at the tracker stop.
+  await atStop(page, 'tracker');
+  const line = tour(page).locator('p[data-state]').filter({ hasText: /^Bridge: / });
+  await expect(line).toHaveText('Bridge: Disconnected');
+  await expect(line).toHaveAttribute('data-state', 'error');
+  await tourButton(page, 'Back').click();
+  for (const stop of ['sync', 'tracker', 'ai', 'calendar', 'suggestions']) {
+    await atStop(page, stop);
+    await tourButton(page, 'Next').click();
+  }
+  await atStop(page, 'chat');
+  await tour(page).getByRole('checkbox', { name: /^Chat to-dos/ }).uncheck();
+  await page.keyboard.press('Escape');
+  await expect(tour(page)).toHaveCount(0);
+  await expect.poll(async () => (await stored(page))?.settings.setupDone).toBe(true);
+  expect((await stored(page))?.settings.chat).toBe(false);
+  expect(chat.reads).toEqual([]);
+});
+
+test('Skip tour closes it for good on this device, and Settings can run it again', async ({ page }) => {
+  await openBoard(page, '');
+  await tourButton(page, 'Skip tour').click();
+  await expect(tour(page)).toHaveCount(0);
   await page.reload();
   await expect(page.getByRole('heading', { name: 'No projects yet' })).toBeVisible();
   await page.waitForTimeout(500);
-  await expect(sheet(page)).toHaveCount(0);
+  await expect(tour(page)).toHaveCount(0);
 
   await openSettings(page);
-  await page.getByRole('dialog', { name: 'Settings' }).getByRole('button', { name: 'Run setup again' }).click();
-  await expect(page.getByRole('dialog', { name: 'Settings' })).toBeHidden();
-  await expect(sheet(page)).toHaveAccessibleName('Welcome');
-  await expect(footer(page, 'Get started')).toBeFocused();
+  await settings(page).getByRole('button', { name: 'Run setup again' }).click();
+  await expect(settings(page)).toBeHidden();
+  await atStop(page, 'welcome');
+  await expect(tourButton(page, 'Start')).toBeFocused();
+
+  // Focus stays in the coach mark.
+  for (let i = 0; i < 6; i++) {
+    await page.keyboard.press('Tab');
+    expect(await page.evaluate(() => !!document.activeElement?.closest('[role="dialog"][data-stop]'))).toBe(true);
+  }
   await page.keyboard.press('Escape');
-  await expect(sheet(page)).toBeHidden();
+  await expect(tour(page)).toHaveCount(0);
+  // Focus goes back to the header's Settings button, where the run started.
+  await expect(page.getByRole('button', { name: 'Settings' })).toBeFocused();
 });
 
-test('the demo never shows setup, and has no Run setup again', async ({ page }) => {
+test('the demo never shows the tour, and has no Run setup again', async ({ page }) => {
   await openBoard(page, '?demo=1');
   await page.waitForTimeout(500);
-  await expect(sheet(page)).toHaveCount(0);
+  await expect(tour(page)).toHaveCount(0);
   await openSettings(page);
   await expect(page.getByRole('button', { name: 'Run setup again' })).toHaveCount(0);
 });
 
 test('Try the demo opens the demo board', async ({ page }) => {
   await openBoard(page, '');
-  await sheet(page).getByRole('link', { name: 'Try the demo' }).click();
+  await tour(page).getByRole('link', { name: 'Try the demo' }).click();
   await expect(page).toHaveURL(/\?demo=1$/);
   await expect(page.getByRole('main', { name: 'Board' }).locator('article').first()).toBeVisible();
-  await expect(sheet(page)).toHaveCount(0);
+  await expect(tour(page)).toHaveCount(0);
 });
 
-test('an existing board with projects never sees setup, even saved before the flag existed', async ({ page }) => {
+test('an existing board with projects never sees the tour, even saved before the flag existed', async ({ page }) => {
   await openBoard(page, '');
-  await footer(page, 'Skip').click();
+  await tourButton(page, 'Skip tour').click();
   // boardOf uses the default settings, so setupDone is false, like a board from before §19.
   await importBoard(page, boardOf([project('p1', 'Website refresh', [item('a', 'Draft the landing copy')])], { setupDone: false }));
   await expect.poll(async () => (await stored(page))?.projects.length).toBe(1);
@@ -115,21 +212,76 @@ test('an existing board with projects never sees setup, even saved before the fl
   await page.reload();
   await expect(page.getByRole('article', { name: 'Website refresh', exact: true })).toBeVisible();
   await page.waitForTimeout(500);
-  await expect(sheet(page)).toHaveCount(0);
+  await expect(tour(page)).toHaveCount(0);
 });
 
-test('with a running bridge, Connections says so and drops the install hint', async ({ page }) => {
-  await FakeBridge.install(page);
+test('with reduced motion the box jumps between stops, and only short fades run', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await openBoard(page, '');
-  await footer(page, 'Get started').click();
-  await footer(page, 'Next').click();
-  await expect(sheet(page).getByText('Bridge: Running on this Mac')).toBeVisible();
-  // D-152: running but not yet connected is gray; the next step connects it, and until then it says Disconnected in red.
-  const line = sheet(page).locator('p[data-state]').filter({ hasText: /^Bridge: / });
-  await expect(line).toHaveAttribute('data-state', 'local');
-  await expect(sheet(page).locator('code')).toHaveCount(0);
-  await footer(page, 'Next').click();
-  await expect(sheet(page).getByRole('button', { name: 'Connect Work tracker' })).toBeVisible();
-  await expect(line).toHaveText('Bridge: Disconnected');
-  await expect(line).toHaveAttribute('data-state', 'error');
+  await atStop(page, 'welcome');
+  await settle(page, 20);
+  const before = await geometry(page);
+  await tourButton(page, 'Start').click();
+  await atStop(page, 'sync');
+  const durations = await page.evaluate(() => document.getAnimations().map((a) => Number(a.effect?.getTiming().duration ?? 0)));
+  expect(durations.every((d) => d <= 120)).toBe(true);
+  const early = await page.evaluate(() => new Promise<number>((r) => requestAnimationFrame(() => r(document.querySelector('[role="dialog"][data-stop]')!.getBoundingClientRect().x))));
+  await settle(page, 20);
+  const after = await geometry(page);
+  expect(after.box.x).not.toBe(before.box.x);
+  expect(early).toBe(after.box.x);
+});
+
+test('the Sync stop holds the same step cards as Settings, and the tour’s own buttons step aside while they are open', async ({ page }) => {
+  await openBoard(page, '');
+  await tourButton(page, 'Start').click();
+  await atStop(page, 'sync');
+  await tour(page).getByRole('button', { name: 'Set up sync' }).click();
+  await expect(tour(page).getByText('Step 2 of 5').first()).toBeVisible();
+  await expect(tourButton(page, 'Next')).toHaveCount(1);
+  await expect(tourButton(page, 'Back')).toHaveCount(0);
+  await tour(page).getByRole('textbox', { name: 'Your repository' }).fill('git@github.com:octo-example/board-data.git');
+  await expect(tour(page).getByText('Owner octo-example · Name board-data')).toBeVisible();
+  // Arrow keys type in the field instead of moving the tour.
+  await page.keyboard.press('ArrowLeft');
+  await atStop(page, 'sync');
+  await tour(page).getByRole('button', { name: 'Cancel' }).click();
+  await expect(tour(page).getByRole('button', { name: 'Set up sync' })).toBeVisible();
+  await expect(tourButton(page, 'Back')).toBeVisible();
+});
+
+test('the spotlight and the box follow their target when the window resizes', async ({ page }) => {
+  await openBoard(page, '');
+  await tourButton(page, 'Start').click();
+  await atStop(page, 'sync');
+  await page.setViewportSize({ width: 1000, height: 760 });
+  await settle(page, 40);
+  const dot = (await page.getByRole('banner').getByRole('button', { name: /^Sync status:/ }).boundingBox())!;
+  const g = await geometry(page);
+  expect(g.ring!.x).toBeLessThanOrEqual(dot.x);
+  expect(g.ring!.x + g.ring!.width).toBeGreaterThanOrEqual(dot.x + dot.width);
+  expect(g.box.x + g.box.width).toBeLessThanOrEqual(1000 - 8);
+});
+
+test('at 390 px the coach mark is a full-width card docked at the bottom, pointing up', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openBoard(page, '');
+  await tourButton(page, 'Start').click();
+  await atStop(page, 'sync');
+  await settle(page, 30);
+  const g = await geometry(page);
+  expect(g.box.width).toBeGreaterThan(360);
+  expect(g.box.x).toBeGreaterThanOrEqual(8);
+  expect(Math.round(g.box.y + g.box.height)).toBeLessThanOrEqual(844 - 8);
+  expect(g.box.y).toBeGreaterThan(844 / 2);
+  expect(g.ring!.y + g.ring!.height).toBeLessThan(g.box.y);
+  await expectNoSeriousA11yViolations(page);
+  await tourButton(page, 'Next').click();
+  await atStop(page, 'bridge');
+  await tourButton(page, 'Next').click();
+  // The rail is a tab here, so Suggestions points at the Today tab and the box sits above it.
+  await atStop(page, 'suggestions');
+  await settle(page, 30);
+  const tab = (await page.getByRole('tab', { name: 'Today' }).boundingBox())!;
+  expect((await geometry(page)).box.y + (await geometry(page)).box.height).toBeLessThan(tab.y);
 });

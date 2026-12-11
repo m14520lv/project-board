@@ -19,11 +19,12 @@ import {
   RETRY_MIN_MS,
   type SyncErrorKind,
 } from '../logic/sync';
+import type { SyncCheck } from '../logic/syncSetup';
 import { exportJSON, replaceBoard } from '../logic/transfer';
 import { useBoard } from '../store/board';
 import { loadSyncMeta, saveSyncMeta, type SyncMeta } from '../store/persist';
 import { useToasts } from '../store/toasts';
-import { getFile, getFileAt, GitHubError, listCommits, putFile, type Commit, type Repo } from './github';
+import { checkRepo, getFile, getFileAt, GitHubError, listCommits, putFile, type Commit, type Repo } from './github';
 
 /**
  * §2.2 local-first sync with a private GitHub repo. Off until the user saves a token (D-47); demo mode never starts
@@ -376,6 +377,23 @@ export function connect(owner: string, repo: string, token: string | null): void
   persistMeta();
   startLoops();
   void run();
+}
+
+/**
+ * Sync setup → Test & turn on sync: checks the repo with this token before saving anything, then connects. With no new
+ * token (Change, keeping the saved one) it checks with the saved one. The token is only ever sent to GitHub.
+ */
+export async function checkAndConnect(owner: string, repo: string, token: string | null): Promise<SyncCheck> {
+  const t = token?.trim() || read(KEY.token);
+  if (!t) return { kind: 'error', error: 'auth' };
+  const r = { owner: owner.trim(), repo: repo.trim(), token: t };
+  try {
+    const { private: isPrivate } = await checkRepo(r);
+    connect(r.owner, r.repo, token?.trim() ? t : null);
+    return { kind: 'ok', private: isPrivate };
+  } catch (e) {
+    return { kind: 'error', error: e instanceof GitHubError ? e.kind : 'server' };
+  }
 }
 
 /** §2.3 Forget token: sync stops; the board stays on this device. */

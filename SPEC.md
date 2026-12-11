@@ -43,7 +43,7 @@ Masonry layout: use native CSS masonry (`display: grid-lanes` / `grid-template-r
 1. Create a public repo `project-board` for the app code and enable Pages (source: GitHub Actions).
 2. Create a private repo `project-board-data` and commit `data.json` as `{}`. The app initializes it on first run.
 3. Create a fine-grained PAT with the data repo only and *Contents: Read and write*. Use a one-year expiry.
-4. Open the app, go to **Settings → Sync**, and paste the owner, the repo, and the token. Repeat on each device.
+4. Open the app, go to **Settings → Sync**, and follow the setup cards (§2.4). Repeat on each device.
 
 > **Policy note:** data must only live in the private data repo. The app must never store data in the public repo.
 
@@ -68,10 +68,20 @@ Masonry layout: use native CSS masonry (`display: grid-lanes` / `grid-template-r
 - **Version history**: **Settings → History** lists the last 50 commits that touched `data.json` (via `GET /commits?path=data.json`). You can preview any version read-only and click **Restore**, which writes that version as a new commit. **Export JSON** and **Import JSON** buttons are always available.
 
 ### 2.3 Security rules
-- The token lives only in `localStorage` on the device. It is never in the repo, never logged, and never shown again after saving (display it as `••••abcd`). A **Forget token** button removes it.
+- The token lives only in `localStorage` on the device. It is never in the repo, never logged, and never shown again after saving (display it as `••••abcd`). **Turn off** removes it.
 - CSP meta: `default-src 'self'; connect-src 'self' https://api.github.com; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'`.
 - Render user text **only** as text. No `dangerouslySetInnerHTML` and no `innerHTML`. There are no third-party scripts and no analytics.
 - `.gitignore` covers `.env*`, `*.local`, and Playwright artifacts. Add a pre-commit check that fails if a `github_pat_` string is staged.
+
+### 2.4 Setup cards (D-156)
+Settings → Sync, and the §19 tour's Sync stop, set sync up in short cards with plain words and "Step n of 5" (no raw owner / repository / token form):
+1. **What sync does:** a private GitHub repo you own; any device set up with it shows the same board; without it the board stays in this browser. **Set up sync** or **Not now** ("Sync is off. Your board is saved in this browser." with a **Set up sync** button).
+2. **Create a private repository:** **Open GitHub** opens `https://github.com/new?name=project-board-data&visibility=private` (only GitHub's documented `name`, `visibility`, `owner` parameters) in a new tab, with a small picture of what the page should say. Then paste the repo's link, `owner/name`, or its SSH remote into **Your repository**; `parseRepoInput` (pure, `src/logic/syncSetup.ts`) reads it, the hint echoes "Owner … · Name …", and anything else says what to paste.
+3. **Make a token:** **Open the token page** opens `https://github.com/settings/personal-access-tokens/new` with only GitHub's documented template parameters (`name` ≤ 40, `description`, `target_name` = the owner, `expires_in=366`, `contents=write`). Plain steps: Only select repositories → this repo, Contents: Read and write, copy it once; and where to find tokens later.
+4. **Paste the token** in a password field (never shown again; stays on this device, sent only to GitHub) → **Test & turn on sync**: reads the repo and its `data.json` with that token before saving anything. Failures say what's wrong and the fix: token not accepted (mistyped, expired, deleted), repo not found with this token (wrong name, or the token wasn't given it), no Contents access, rate limited, offline, unreadable `data.json`. Nothing is saved on a failure.
+5. **Sync is on:** the status line ("Synced just now"), the repo and `••••abcd`, a warning (icon + words) when the repo is public, and how to add another device.
+
+Once set up, Sync shows a compact status card: the status line, the repo (linked) and `••••abcd`, **Sync now**, **Change** (from step 2; keeps the saved token unless a new one is pasted; **Cancel** goes back), and **Turn off**. A token error offers **Paste a new token**; a missing repo, **Fix the repository**. Sync's behavior and security (§2.2, §2.3) are unchanged.
 
 ---
 
@@ -622,7 +632,7 @@ A project can link to one item in an external work tracker. The card previews it
 - **Sign-in:** when the tracker CLI needs a sign-in the bridge can't do itself, the app shows a banner under the header, "{hint}: run `{command}`", with Copy. The header sync dot's tooltip adds "{name}: sign-in needed", and Settings says the same.
 - **Devices without a bridge:** they make no bridge requests at all and show cached data.
 - **The Settings section** is titled with the bridge's name. It shows the state and the last sync, plus Sync now and Connect or Disconnect. In the demo it's inert.
-- **Status dot (D-152):** the bridge and sync lines in Settings, and setup's Bridge step, start with a 7 px dot: green (`--ok`) with the state word in `--ok-text` when connected ("Bridge: Connected · Synced just now", the detail in gray); red (`--alert-text`), with the word in red, for every bridge state that isn't connected or on its way ("Disconnected", "Not running on this Mac", the reach reasons, sign-in, not responding); amber while checking or waiting. The rest of the line stays gray at the control size, with no background. Setup's "Running on this Mac" is gray. The header dot turns red when a paired bridge stops answering.
+- **Status dot (D-152):** the bridge and sync lines in Settings, and the tour's bridge stop, start with a 7 px dot: green (`--ok`) with the state word in `--ok-text` when connected ("Bridge: Connected · Synced just now", the detail in gray); red (`--alert-text`), with the word in red, for every bridge state that isn't connected or on its way ("Disconnected", "Not running on this Mac", the reach reasons, sign-in, not responding); amber while checking or waiting. The rest of the line stays gray at the control size, with no background. Setup's "Running on this Mac" is gray. The header dot turns red when a paired bridge stops answering.
 
 ### 17.6 Data model and tests
 - **Schema v2 (migration from v1):**
@@ -692,7 +702,7 @@ The bridge (§17) can also run AI prompts and read my work calendar (D-118). Eve
 Opt-in to-dos from my own chat messages (D-141, D-142). The bridge reads the chat service with my own sign-in, keeps no message text, and hands the app proposed to-dos; the app only ever proposes them. The app's code and copy say "chat"; the bridge decides which service that is.
 
 - **What counts:** a commitment in a message I sent ("I'll send the deck before the review"), or any message I marked with the agreed reaction emoji.
-- **Settings → Assist → Chat to-dos**, off by default, synced like the other switches. Its hint shows why it can't run: the demo board, no paired bridge ("Needs the bridge on your Mac. Connect it under {name}.", the tracker section's title), checking, bridge not running (or "This browser can’t reach the bridge." when the browser blocks it, D-148), or a bridge without chat ("This bridge doesn't offer chat to-dos yet. Update it, then reconnect."); then the switch is disabled unless it's already on, so it can always be turned off. When on, it shows "Needs chat access, one time." with **Connect chat**, the sign-in note, or "Synced 3m ago". The suggestion kind is "To-dos from chat".
+- **Settings → Assist → Chat to-dos**, off by default, synced like the other switches. The §19 tour shows it pre-switched on; finishing the tour (Done, Skip, or Esc) after its stop showed with it on turns it on (D-155). Its hint shows why it can't run: the demo board, no paired bridge ("Needs the bridge on your Mac. Connect it under {name}.", the tracker section's title), checking, bridge not running (or "This browser can’t reach the bridge." when the browser blocks it, D-148), or a bridge without chat ("This bridge doesn't offer chat to-dos yet. Update it, then reconnect."); then the switch is disabled unless it's already on, so it can always be turned off. When on, it shows "Needs chat access, one time." with **Connect chat**, the sign-in note, or "Synced 3m ago". The suggestion kind is "To-dos from chat".
 - **When it reads:** only when the switch is on, the bridge is paired, and `/health` says `capabilities.chat` isn't `off`: with each /health answer (load, focus at most every 30 s, every 10 min while visible), and at once when the switch turns on. Errors back off 1, 2, 4… minutes, capped at 30. A 404 means the bridge has no chat after all.
 - **Where commitments live:** in memory on the device that read them. They're never saved or synced; only my answers are (dismissals, kinds off).
 - **The suggestion:** "From chat: {text}" with "before {meeting}, Today 11:00 AM", "before {meeting}, due Fri", "Due tomorrow", "Due Jan 15", or nothing (the time never splits across lines); then **Open message** (a gray link to the https permalink in a new tab, `rel="noopener noreferrer"`, its tooltip "In #channel · “snippet”" when known), **Add**, ×, and ⋯. Everything is plain text.
@@ -730,13 +740,13 @@ Anyone can use the app, from the hosted link or their own fork, with their own d
 - Once, at load, on a local board that has no live projects, `settings.setupDone` false, no setup done on this device, no sync token saved, and no bridge paired. Existing users never see it. Never in `?demo=1`.
 - **Settings → Setup → Run setup again** opens it any time (not in the demo).
 
-### 19.2 The sheet
-- A centered glass sheet (the §18 sheet), lazy-loaded in its own chunk. Title is the step's name; the footer reads "Step N of 4" with **Back**, **Skip**, and **Next** (**Get started** on the first step, **Done** on the last, which has no Skip).
-- **Welcome:** what the board is, and **Try the demo** (opens `?demo=1`).
-- **Your data:** this browser only is the default and needs nothing; or the Settings → Sync section, as is, for a private GitHub repo.
-- **Connections:** pings the bridge's `/health` and says "Bridge: Checking… / Running on this Mac / Not found on this Mac / Connected to this browser", or, when the browser is what stands in the way, one of the §17.5 states (an icon with every state). When it's not reachable, it says the bridge is optional and shows the matching steps: `npm run bridge:install -- --origin <this page's origin>` with **Copy** (plus the certificate approval in Safari, or where to allow Local network access in Chromium) and **Check again**. Once the bridge answers, the copy names it ("links cards to {name}"). No internal tool names; the detailed steps live in the bridge's private README.
-- **Features:** the Settings → Assist and tracker sections, as is (AI, calendar, suggestions, and the tracker connection).
-- **Done**, **Skip**, Esc, ×, and the backdrop all finish setup. Every step's controls are the Settings ones, so there's one source of behavior.
+### 19.2 The tour (D-154)
+- A guided tour over the real board, lazy-loaded in its own chunk. The board stays in view behind a blurred, lightly dimmed backdrop (a floating layer; only its opacity animates, never the blur). A spotlight opens over the place each choice lives, and **one** coach mark, a solid white card with a pointer arrow, glides between them on the layout spring; its arrow turns to face the target. It follows the target on resize, scroll, and board changes, and always stays inside the viewport. Under 600 px it's a full-width card docked at the bottom, pointing up (or just above a low target, pointing down). With no target it's centered without an arrow.
+- **Stops**, each one or two plain sentences and the very Settings control it's about, so state lives in one place: **Welcome** (what the board is, **Try the demo**) → **Sync** (§2.4's cards, over the header's sync dot) → **Connect {name}** (the tracker section; `{name}` is the board's tracker name, which the bridge supplies) → **AI** (over ✨ or the gear) → **Work calendar** (over Today) → **Suggestions** → **Chat to-dos** (pre-switched on) → **Done** (over the gear). With no bridge answering, one **Optional: the bridge** stop stands in for the tracker, AI, calendar, and chat stops, with the §17.5 reach states, `npm run bridge:install -- --origin <this page's origin>`, **Copy**, and **Check again**; when the bridge starts answering, it gives way to the tracker stop. Chat shows only when the bridge offers it.
+- "n of N" and dots, **Back**, **Next** (**Start** first, **Done** last), and **Skip tour** (not on the last stop). ←/→ move (not while typing in a field); Esc skips. While §2.4's cards are open in the Sync stop, they carry their own Back and Next and the tour's step aside.
+- `role="dialog"`, `aria-modal`, labelled by the stop's title; a polite live region says "Step n of N: title". Focus starts on the primary button, Tab stays in the card, and focus goes back where it was when the tour ends. Nothing behind it takes a click.
+- **Reduced motion:** the card jumps between stops; only crossfades of ≤ 120 ms remain.
+- **Done**, **Skip tour**, and Esc all finish setup.
 
 ### 19.3 What persists where
 - `settings.setupDone` and every feature choice are board settings: they sync, so a second device on the same data repo skips setup. Finishing is a preference, not an edit, so it takes no undo step.
@@ -748,8 +758,8 @@ Anyone can use the app, from the hosted link or their own fork, with their own d
 - The README's "Use it yourself" covers both paths: the hosted link (no fork) or a fork with Pages.
 
 ### 19.5 Tests
-- **Unit** (100%): the show rule, step order and moves, `completeSetup`, the install command, and the flag's default for boards saved before it existed.
-- **E2E** (`e2e/setup.spec.ts`): a first run through every step and Done surviving a reload by the synced flag alone, Skip and Run setup again, the demo never showing it, Try the demo, an existing board with projects never seeing it, and a running bridge. `e2e/reach.spec.ts` covers the §17.5 reach states on an https origin. Every other spec starts past setup through the `setupSeen` fixture option.
+- **Unit** (100%): the show rule, the stops for each availability and where the tour lands when they change, moves, the tour's chat choice, `completeSetup`, the install command, the flag's default for boards saved before it existed, the coach mark's placement (every side, the docked card, clamping) and spotlight, and §2.4's parser, URLs, and messages.
+- **E2E** (`e2e/setup.spec.ts`): a first run without a bridge through every stop, arrow keys, and Done surviving a reload by the synced flag alone; a bridge offering chat with every stop and Chat to-dos pre-on and applied at the end; switching it off; Skip persisting, Run setup again, focus trap and restore; the demo never showing it; Try the demo; an existing board never seeing it; the Sync stop's cards; following the target on resize; reduced motion; and 390 px. `e2e/sync.spec.ts` covers §2.4's cards: links, parsing, every error, the public warning, Change, and reduced motion. `e2e/reach.spec.ts` covers the §17.5 reach states on an https origin. Every other spec starts past setup through the `setupSeen` fixture option.
 
 ---
 

@@ -100,6 +100,21 @@ export async function getFile(r: Repo): Promise<RemoteFile | null> {
   }
 }
 
+/**
+ * Sync setup's "Test & turn on sync": the repo answers (else wrong name, or the token wasn't given it), and its files can
+ * be read (else Contents permission is missing). Writing is only proven by the first push. Resolves its visibility.
+ */
+export async function checkRepo(r: Repo): Promise<{ private: boolean }> {
+  const repo = await json<{ private?: boolean }>(request(r, ''));
+  try {
+    await json<unknown>(request(r, `/contents/${PATH}`));
+  } catch (e) {
+    // No data.json yet (or an empty repo) is fine: the first sync creates it (D-41).
+    if (!(e instanceof GitHubError) || e.kind !== 'notFound') throw e;
+  }
+  return { private: repo.private !== false };
+}
+
 /** Writes data.json with the last known sha, so a concurrent write from another device fails with 409 (§2.2). */
 export async function putFile(r: Repo, text: string, sha: string | null, message: string): Promise<string> {
   const body = JSON.stringify({ message, content: encodeBase64(text), ...(sha ? { sha } : {}) });

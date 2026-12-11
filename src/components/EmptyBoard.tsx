@@ -7,7 +7,7 @@ interface EmptyBoardProps {
 
 export function EmptyBoard({ onNewProject }: EmptyBoardProps) {
   return (
-    <div className={styles.empty}>
+    <div className={styles.empty} data-tour="cards">
       <CardsIllustration />
       <h2 className={styles.title}>No projects yet</h2>
       <p className={styles.text}>

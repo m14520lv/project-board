@@ -28,27 +28,53 @@ const setFlag = (key: 'ai' | 'calendar' | 'chat', value: boolean) =>
 
 /**
  * Settings → Assist (§18): AI, the work calendar, chat to-dos, and suggestions. The switches sync with the board; the
- * calendar, chat, and AI themselves come through the bridge on this device.
+ * calendar, chat, and AI themselves come through the bridge on this device. Each switch is its own component, so the
+ * first-run tour shows the very same ones.
  */
 export function AssistSettings() {
+  const settings = useBoard((s) => s.board?.settings);
+  if (!settings) return null;
+  return (
+    <section className={styles.section} aria-labelledby="settings-assist" data-settings-section="assist">
+      <h3 id="settings-assist" className={styles.heading}>
+        Assist
+      </h3>
+      <p className={styles.hint}>AI, your work calendar, and chat to-dos run through the bridge on your Mac. Meetings show only their titles and times.</p>
+      <div>
+        <AiToggle />
+        <CalendarToggle />
+        <ChatToggle />
+        <SuggestionsToggle />
+      </div>
+    </section>
+  );
+}
+
+export function AiToggle() {
+  const settings = useBoard((s) => s.board?.settings);
+  const availability = useAiAvailability();
+  if (!settings) return null;
+  return (
+    <label className={trackerStyles.toggle}>
+      <input type="checkbox" checked={settings.ai} onChange={(e) => setFlag('ai', e.target.checked)} />
+      <span>
+        AI capture, drafts, and plans
+        <span className={trackerStyles.toggleHint}>
+          {settings.ai && availability !== 'ready' ? sectionText(settings.tracker.name)[availability] : 'Nothing is added until you approve it.'}
+        </span>
+      </span>
+    </label>
+  );
+}
+
+export function CalendarToggle() {
   const now = useNow();
   const settings = useBoard((s) => s.board?.settings);
   const fetchedAt = useBoard((s) => s.board?.calendar?.fetchedAt ?? null);
-  const availability = useAiAvailability();
   const calendar = useAssist((s) => s.calendar);
   const connectUrl = useAssist((s) => s.connectUrl);
   const reading = useAssist((s) => s.reading);
-  const mode = useBoard((s) => s.mode);
-  const connection = useTracker((s) => s.connection);
-  const reach = useTracker((s) => s.reach);
-  const chat = useChat((s) => s.capability);
-  const chatConnectUrl = useChat((s) => s.connectUrl);
-  const chatReadAt = useChat((s) => s.readAt);
   if (!settings) return null;
-  const name = settings.tracker.name;
-  const sug = settings.suggestions;
-  const muted = isMuted(sug, now);
-
   const calendarStatus = !settings.calendar
     ? 'Off. Meetings stay off cards and the rail.'
     : calendar === 'needs_connect'
@@ -58,13 +84,60 @@ export function AssistSettings() {
         : fetchedAt
           ? formatSynced(fetchedAt, now)
           : 'Reads your work calendar through the bridge on your Mac.';
+  return (
+    <>
+      <label className={trackerStyles.toggle}>
+        <input type="checkbox" checked={settings.calendar} onChange={(e) => setFlag('calendar', e.target.checked)} />
+        <span>
+          Work calendar
+          <span className={trackerStyles.toggleHint}>{calendarStatus}</span>
+        </span>
+      </label>
+      {settings.calendar && (calendar === 'needs_connect' || calendar === 'ready') && (
+        <div className={`${styles.buttons} ${assist.indent}`}>
+          {calendar === 'needs_connect' && connectUrl && (
+            <a className={styles.button} href={connectUrl} target="_blank" rel="noreferrer noopener">
+              <ExternalLink size={14} strokeWidth={1.75} aria-hidden="true" />
+              Connect calendar
+            </a>
+          )}
+          <button type="button" className={styles.button} onClick={() => void refreshCalendar()} disabled={reading}>
+            <RefreshCw size={14} strokeWidth={1.75} aria-hidden="true" />
+            {reading ? 'Reading…' : 'Read now'}
+          </button>
+        </div>
+      )}
+    </>
+  );
+}
+
+interface ChatToggleProps {
+  /** The tour's own choice, applied when it finishes (§19): shown pre-switched on. Settings passes nothing. */
+  checked?: boolean;
+  onChange?: (on: boolean) => void;
+}
+
+export function ChatToggle({ checked, onChange }: ChatToggleProps = {}) {
+  const now = useNow();
+  const settings = useBoard((s) => s.board?.settings);
+  const mode = useBoard((s) => s.mode);
+  const connection = useTracker((s) => s.connection);
+  const reach = useTracker((s) => s.reach);
+  const chat = useChat((s) => s.capability);
+  const chatConnectUrl = useChat((s) => s.connectUrl);
+  const chatReadAt = useChat((s) => s.readAt);
+  if (!settings) return null;
+  const on = checked ?? settings.chat;
+  const name = settings.tracker.name;
 
   // §18.9 why chat to-dos can't run here; a toggle that's already on stays clickable, so it can be turned off.
   const chatBlocked =
     mode === 'demo'
       ? 'Runs through the bridge on your Mac, so it’s off on the demo board.'
       : connection === 'unpaired'
-        ? `Needs the bridge on your Mac. Connect it under ${name}.`
+        ? checked !== undefined
+          ? `Starts once the bridge is connected under ${name}.`
+          : `Needs the bridge on your Mac. Connect it under ${name}.`
         : connection === 'checking'
           ? 'Checking the bridge…'
           : connection === 'offline'
@@ -74,7 +147,7 @@ export function AssistSettings() {
             : chat === 'off'
               ? 'This bridge doesn’t offer chat to-dos yet. Update it, then reconnect.'
               : null;
-  const chatStatus = !settings.chat
+  const chatStatus = !on
     ? (chatBlocked ?? 'Suggests to-dos from messages you sent or marked with a reaction. Nothing is added until you approve it.')
     : (chatBlocked ??
       (chat === 'needs_connect'
@@ -84,95 +157,71 @@ export function AssistSettings() {
           : chatReadAt
             ? formatSynced(chatReadAt, now)
             : 'Reads your sent and marked messages through the bridge on your Mac.'));
-  const chatDisabled = !settings.chat && chatBlocked !== null;
-
-  const write = (fn: Parameters<ReturnType<typeof useBoard.getState>['commit']>[0]) => useBoard.getState().commit(fn);
+  const chatDisabled = !on && chatBlocked !== null && checked === undefined;
 
   return (
-    <section className={styles.section} aria-labelledby="settings-assist" data-settings-section="assist">
-      <h3 id="settings-assist" className={styles.heading}>
-        Assist
-      </h3>
-      <p className={styles.hint}>AI, your work calendar, and chat to-dos run through the bridge on your Mac. Meetings show only their titles and times.</p>
-      <div>
-        <label className={trackerStyles.toggle}>
-          <input type="checkbox" checked={settings.ai} onChange={(e) => setFlag('ai', e.target.checked)} />
-          <span>
-            AI capture, drafts, and plans
-            <span className={trackerStyles.toggleHint}>
-              {settings.ai && availability !== 'ready' ? sectionText(name)[availability] : 'Nothing is added until you approve it.'}
-            </span>
-          </span>
-        </label>
+    <>
+      <label className={`${trackerStyles.toggle} ${chatDisabled ? assist.unavailable : ''}`}>
+        <input
+          type="checkbox"
+          checked={on}
+          disabled={chatDisabled}
+          onChange={(e) => (onChange ? onChange(e.target.checked) : setFlag('chat', e.target.checked))}
+        />
+        <span>
+          Chat to-dos
+          <span className={trackerStyles.toggleHint}>{chatStatus}</span>
+        </span>
+      </label>
+      {settings.chat && chat === 'needs_connect' && chatConnectUrl && (
+        <div className={`${styles.buttons} ${assist.indent}`}>
+          <a className={styles.button} href={chatConnectUrl} target="_blank" rel="noreferrer noopener">
+            <ExternalLink size={14} strokeWidth={1.75} aria-hidden="true" />
+            Connect chat
+          </a>
+        </div>
+      )}
+    </>
+  );
+}
 
-        <label className={trackerStyles.toggle}>
-          <input type="checkbox" checked={settings.calendar} onChange={(e) => setFlag('calendar', e.target.checked)} />
-          <span>
-            Work calendar
-            <span className={trackerStyles.toggleHint}>
-              {calendarStatus}
-            </span>
+/** `kinds: false` leaves out the per-kind list (the tour shows only the master switch). */
+export function SuggestionsToggle({ kinds = true }: { kinds?: boolean } = {}) {
+  const now = useNow();
+  const settings = useBoard((s) => s.board?.settings);
+  if (!settings) return null;
+  const sug = settings.suggestions;
+  const muted = isMuted(sug, now);
+  const write = (fn: Parameters<ReturnType<typeof useBoard.getState>['commit']>[0]) => useBoard.getState().commit(fn);
+  return (
+    <>
+      <label className={trackerStyles.toggle}>
+        <input type="checkbox" checked={sug.enabled} onChange={(e) => write((b, t) => setSuggestionsEnabled(b, e.target.checked, new Date(t)))} />
+        <span>
+          Suggestions
+          <span className={trackerStyles.toggleHint}>
+            {sug.enabled && muted && sug.mutedUntil ? `Muted until ${clock(sug.mutedUntil)}.` : 'One quiet row on a card at most. Nothing pops up.'}
           </span>
-        </label>
-        {settings.calendar && (calendar === 'needs_connect' || calendar === 'ready') && (
-          <div className={`${styles.buttons} ${assist.indent}`}>
-            {calendar === 'needs_connect' && connectUrl && (
-              <a className={styles.button} href={connectUrl} target="_blank" rel="noreferrer noopener">
-                <ExternalLink size={14} strokeWidth={1.75} aria-hidden="true" />
-                Connect calendar
-              </a>
-            )}
-            <button type="button" className={styles.button} onClick={() => void refreshCalendar()} disabled={reading}>
-              <RefreshCw size={14} strokeWidth={1.75} aria-hidden="true" />
-              {reading ? 'Reading…' : 'Read now'}
-            </button>
-          </div>
-        )}
-
-        <label className={`${trackerStyles.toggle} ${chatDisabled ? assist.unavailable : ''}`}>
-          <input type="checkbox" checked={settings.chat} disabled={chatDisabled} onChange={(e) => setFlag('chat', e.target.checked)} />
-          <span>
-            Chat to-dos
-            <span className={trackerStyles.toggleHint}>{chatStatus}</span>
-          </span>
-        </label>
-        {settings.chat && chat === 'needs_connect' && chatConnectUrl && (
-          <div className={`${styles.buttons} ${assist.indent}`}>
-            <a className={styles.button} href={chatConnectUrl} target="_blank" rel="noreferrer noopener">
-              <ExternalLink size={14} strokeWidth={1.75} aria-hidden="true" />
-              Connect chat
-            </a>
-          </div>
-        )}
-
-        <label className={trackerStyles.toggle}>
-          <input type="checkbox" checked={sug.enabled} onChange={(e) => write((b, t) => setSuggestionsEnabled(b, e.target.checked, new Date(t)))} />
-          <span>
-            Suggestions
-            <span className={trackerStyles.toggleHint}>
-              {sug.enabled && muted && sug.mutedUntil ? `Muted until ${clock(sug.mutedUntil)}.` : 'One quiet row on a card at most. Nothing pops up.'}
-            </span>
-          </span>
-        </label>
-        {sug.enabled && muted && (
-          <div className={`${styles.buttons} ${assist.indent}`}>
-            <button type="button" className={styles.button} onClick={() => write((b, t) => setMuted(b, null, new Date(t)))}>
-              Unmute
-            </button>
-          </div>
-        )}
-        {sug.enabled && (
-          <fieldset className={assist.kinds}>
-            <legend className="sr-only">Kinds of suggestions</legend>
-            {SUGGESTION_KINDS.map((k: SuggestionKind) => (
-              <label key={k} className={trackerStyles.toggle}>
-                <input type="checkbox" checked={!sug.off.includes(k)} onChange={(e) => write((b, t) => setKindOff(b, k, !e.target.checked, new Date(t)))} />
-                <span>{SUGGESTION_LABELS[k]}</span>
-              </label>
-            ))}
-          </fieldset>
-        )}
-      </div>
-    </section>
+        </span>
+      </label>
+      {sug.enabled && muted && (
+        <div className={`${styles.buttons} ${assist.indent}`}>
+          <button type="button" className={styles.button} onClick={() => write((b, t) => setMuted(b, null, new Date(t)))}>
+            Unmute
+          </button>
+        </div>
+      )}
+      {kinds && sug.enabled && (
+        <fieldset className={assist.kinds}>
+          <legend className="sr-only">Kinds of suggestions</legend>
+          {SUGGESTION_KINDS.map((k: SuggestionKind) => (
+            <label key={k} className={trackerStyles.toggle}>
+              <input type="checkbox" checked={!sug.off.includes(k)} onChange={(e) => write((b, t) => setKindOff(b, k, !e.target.checked, new Date(t)))} />
+              <span>{SUGGESTION_LABELS[k]}</span>
+            </label>
+          ))}
+        </fieldset>
+      )}
+    </>
   );
 }

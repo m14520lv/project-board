@@ -1,0 +1,225 @@
+/*
+ * §19 the first-run tour. The backdrop is a floating layer: the board, blurred and lightly dimmed, with a hole over the
+ * stop's place. Only its opacity animates (never the blur). The coach mark is a solid white card with an arrow.
+ */
+.backdrop {
+  position: fixed;
+  z-index: 70;
+  inset: 0;
+  background-color: var(--scrim);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  pointer-events: none;
+}
+
+/* A quiet clay outline around the spotlight, so the eye finds it even when the hole is over plain ivory. */
+.ring {
+  position: absolute;
+  border-radius: var(--r-popover);
+  box-shadow:
+    0 0 0 1.5px color-mix(in srgb, var(--accent) 55%, transparent),
+    0 0 0 6px color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+/* Holds the board still: nothing behind the tour takes a click. */
+.blocker {
+  position: fixed;
+  z-index: 71;
+  inset: 0;
+}
+
+.coach {
+  position: fixed;
+  z-index: 72;
+  top: 0;
+  left: 0;
+  width: min(372px, calc(100vw - 2 * var(--space-3)));
+  border-radius: var(--r-card);
+  box-shadow: var(--shadow-popover);
+  color: var(--text);
+}
+
+.coach[data-sheet] {
+  width: calc(100vw - 2 * var(--space-3));
+}
+
+.arrow {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 14px;
+  height: 14px;
+  border-radius: var(--r-pill);
+  background-color: var(--surface);
+  box-shadow: 0 0 0 1px var(--ring);
+}
+
+.inner {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 2 * var(--space-3));
+  overflow: hidden;
+  border-radius: var(--r-card);
+  background-color: var(--surface);
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-height: 0;
+  padding: var(--space-5) var(--space-5) var(--space-3);
+  overflow-y: auto;
+}
+
+.title {
+  color: var(--text);
+  font: var(--font-rail-title);
+  letter-spacing: var(--tracking-rail-title);
+}
+
+.text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  color: var(--text-2);
+  font: var(--font-body);
+}
+
+.text[hidden] {
+  display: none;
+}
+
+.controls {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+/* The tracker stop reuses the Settings section; the tour's own title and words stand in for its heading and intro. */
+.section :global([data-settings-section]) > h3,
+.section :global([data-settings-section]) > h3 + p {
+  display: none;
+}
+
+.aside {
+  color: var(--text-3);
+  font: var(--font-control);
+}
+
+.link {
+  border-radius: var(--r-pill);
+  color: var(--text-2);
+  font-weight: var(--fw-semibold);
+  text-decoration: underline;
+  text-decoration-color: var(--text-4);
+  text-underline-offset: 2px;
+  transition: color var(--dur-fast) var(--ease-out);
+}
+
+.link:hover {
+  color: var(--text);
+}
+
+.link:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+.nowrap {
+  white-space: nowrap;
+}
+
+.kbd {
+  padding: 0 5px;
+  border-radius: var(--r-pill);
+  background-color: var(--surface-2);
+  box-shadow: inset 0 0 0 1px var(--ring);
+  color: var(--text-2);
+  font: var(--font-meta);
+}
+
+.foot {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4) var(--space-4) var(--space-5);
+}
+
+.dots {
+  display: inline-flex;
+  gap: 5px;
+}
+
+.dot {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--r-round);
+  background-color: var(--text-4);
+  opacity: 0.5;
+  transition:
+    background-color var(--dur-base) var(--ease-out),
+    opacity var(--dur-base) var(--ease-out);
+}
+
+.dot[data-on] {
+  background-color: var(--accent);
+  opacity: 1;
+}
+
+.top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 20px;
+  margin: calc(-1 * var(--space-1)) calc(-1 * var(--space-2)) 0 0;
+}
+
+.skip {
+  padding: 2px var(--space-2);
+  border-radius: var(--r-button);
+  color: var(--text-3);
+  font: var(--font-meta);
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+
+.skip:hover {
+  background-color: var(--hover);
+  color: var(--text-2);
+}
+
+.skip:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+.inlineIcon {
+  display: inline;
+  vertical-align: -2px;
+  color: var(--text-3);
+}
+
+.count {
+  color: var(--text-3);
+  font: var(--font-meta);
+  font-variant-numeric: tabular-nums;
+}
+
+.spacer {
+  flex: 1;
+}
+
+.foot :is(button):focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}

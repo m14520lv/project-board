@@ -10,7 +10,7 @@ import { MOBILE_QUERY, useMediaQuery } from './hooks/useMediaQuery';
 import { useNow } from './hooks/useNow';
 import { PlanCtx } from './hooks/usePlan';
 import { useGlobalShortcuts } from './hooks/useShortcuts';
-import { AssistSheets, CommandPalette, Deferred, loadDateParser, preloadDeferred, SettingsPanel, SetupSheet } from './lazy';
+import { AssistSheets, CommandPalette, Deferred, loadDateParser, preloadDeferred, SettingsPanel, Tour } from './lazy';
 import { liveProjects } from './logic/ops';
 import { newProject, openSettings } from './store/actions';
 import { planContext } from './logic/plan';
@@ -113,7 +113,7 @@ export function App() {
           <AssistSheets />
         </Deferred>
         <Deferred when={setupOpen}>
-          <SetupSheet />
+          <Tour />
         </Deferred>
         <Toaster />
       </div>

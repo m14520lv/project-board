@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { makeBoard, makeProject, T0 } from '../test/factories';
 import { parseBoard } from './schema';
-import { bridgeInstallCommand, completeSetup, moveStep, needsSetup, SETUP_STEPS, SETUP_TITLES, stepNumber, type SetupGate } from './setup';
+import { applyTourChat, bridgeInstallCommand, completeSetup, moveStop, needsSetup, resolveStop, TOUR_STOPS, tourStops, type SetupGate } from './setup';
 
 const fresh: SetupGate = { mode: 'local', setupDone: false, deviceDone: false, hasProjects: false, syncConfigured: false, bridgePaired: false };
 
@@ -24,18 +24,54 @@ describe('needsSetup (§19)', () => {
   });
 });
 
-describe('steps', () => {
-  it('runs welcome, data, connections, features, each with a title', () => {
-    expect(SETUP_STEPS).toEqual(['welcome', 'data', 'connections', 'features']);
-    expect(SETUP_STEPS.map((s) => SETUP_TITLES[s])).toEqual(['Welcome', 'Your data', 'Connections', 'Features']);
-    expect(SETUP_STEPS.map(stepNumber)).toEqual([1, 2, 3, 4]);
+describe('tour stops', () => {
+  it('runs every stop with a bridge that offers chat', () => {
+    expect(tourStops({ bridge: true, chat: true })).toEqual(['welcome', 'sync', 'tracker', 'ai', 'calendar', 'suggestions', 'chat', 'done']);
+  });
+
+  it('drops chat for a bridge without it, and swaps the bridge’s stops for the install stop without a bridge', () => {
+    expect(tourStops({ bridge: true, chat: false })).toEqual(['welcome', 'sync', 'tracker', 'ai', 'calendar', 'suggestions', 'done']);
+    expect(tourStops({ bridge: false, chat: true })).toEqual(['welcome', 'sync', 'bridge', 'suggestions', 'done']);
+    expect(TOUR_STOPS).toHaveLength(9);
   });
 
   it('moves forward and back, and stops at both ends', () => {
-    expect(moveStep('welcome', 1)).toBe('data');
-    expect(moveStep('features', -1)).toBe('connections');
-    expect(moveStep('features', 1)).toBeNull();
-    expect(moveStep('welcome', -1)).toBeNull();
+    const stops = tourStops({ bridge: false, chat: false });
+    expect(moveStop(stops, 'welcome', 1)).toBe('sync');
+    expect(moveStop(stops, 'suggestions', -1)).toBe('bridge');
+    expect(moveStop(stops, 'done', 1)).toBeNull();
+    expect(moveStop(stops, 'welcome', -1)).toBeNull();
+    expect(moveStop(stops, 'chat', 1)).toBeNull();
+  });
+
+  it('keeps its place when the stops change under it', () => {
+    const none = tourStops({ bridge: false, chat: false });
+    const all = tourStops({ bridge: true, chat: true });
+    expect(resolveStop(all, 'ai')).toBe('ai');
+    expect(resolveStop(all, 'bridge')).toBe('tracker');
+    expect(resolveStop(none, 'calendar')).toBe('bridge');
+    expect(resolveStop(none, 'chat')).toBe('bridge');
+    expect(resolveStop(tourStops({ bridge: true, chat: false }), 'chat')).toBe('suggestions');
+    expect(resolveStop(['done'], 'bridge')).toBe('done');
+    expect(resolveStop(['sync', 'done'], 'welcome')).toBe('sync');
+    expect(resolveStop([], 'welcome')).toBe('welcome');
+  });
+});
+
+describe('applyTourChat', () => {
+  const at = '2026-12-03T00:00:00.000Z';
+  it('turns chat to-dos on when the tour ends with its stop shown and the switch on', () => {
+    const board = makeBoard([]);
+    expect(board.settings.chat).toBe(false);
+    expect(applyTourChat(board, true, true, at).settings).toMatchObject({ chat: true, updatedAt: at });
+  });
+
+  it('changes nothing when the stop never showed or the choice matches', () => {
+    const board = makeBoard([]);
+    expect(applyTourChat(board, true, false, at)).toBe(board);
+    expect(applyTourChat(board, false, true, at)).toBe(board);
+    const on = applyTourChat(board, true, true, at);
+    expect(applyTourChat(on, false, true, at).settings.chat).toBe(false);
   });
 });
 

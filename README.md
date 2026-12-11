@@ -28,6 +28,10 @@ with the owner of the site.
 
 You need a GitHub account. The app talks only to `api.github.com`, and only after you save a token in Settings.
 
+The easy way: open **Settings → Sync** (or the first-run tour's Sync stop) and click **Set up sync**. Five short cards
+open GitHub's pages with the name and permission already filled in, take the repo's link and the token, and test both
+before turning sync on. The steps below are the same thing by hand.
+
 ### 1. Create the private data repo
 
 1. Go to <https://github.com/new>.
@@ -55,11 +59,10 @@ Settings on your own devices.
 ### 3. Paste it into the app
 
 1. Open the app (not the demo) and click the **gear** in the top right to open **Settings**.
-2. Under **Sync**, fill in:
-   - **Owner:** your GitHub username.
-   - **Repository:** `project-board-data` (already filled in).
-   - **Token:** paste the token.
-3. Click **Turn on sync**. The dot next to the gear turns gray with “Synced just now” when it's done.
+2. Under **Sync**, click **Set up sync**, then paste the repo's link (or `owner/name`) and, on the last card, the token.
+3. Click **Test & turn on sync**. If something's off (wrong repo, token not given this repo, Contents not *Read and
+   write*, expired token), it says so in plain words with the fix, and saves nothing. A public repo works but gets a
+   warning. The dot next to the gear turns gray with “Synced just now” when it's done.
 
 The token field is cleared after saving and from then on shows only `••••` plus its last four characters. The token is
 stored in this browser's `localStorage` and sent only in the `Authorization` header to `api.github.com`.
@@ -89,10 +92,10 @@ under **Settings → Sync → This device**; the name appears in commit messages
 ### When the token expires or is revoked
 
 The dot turns red and Settings says GitHub didn't accept the token. Your changes are safe on the device. Make a new
-token (step 2), click **Replace** next to the old one in Settings → Sync, paste, and **Save**. Everything waiting
+token (step 2), click **Paste a new token** in Settings → Sync, paste, and **Test & turn on sync**. Everything waiting
 syncs right away.
 
-**Forget token** in Settings → Sync removes the token from that device and turns sync off; the board stays.
+**Turn off** in Settings → Sync removes the token from that device and turns sync off; the board stays.
 
 ## Using the board
 

@@ -27,6 +27,8 @@
   --ok-text: #3d6b30;
   --glass: rgba(255, 255, 255, 0.62);
   --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.6);
+  /* §19 the tour's backdrop: a light dim over the blurred board, so the white coach mark and the spotlight read first. */
+  --scrim: rgba(31, 30, 29, 0.16);
   --on-solid: #ffffff;
 
   /* §6–§8 plan pills, priority badge, jump-to flash (D-01) */
@@ -206,6 +208,7 @@
     --ok-text: #9cc98a;
     --glass: rgba(37, 36, 33, 0.66);
     --glass-highlight: 0 0 #0000;
+    --scrim: rgba(0, 0, 0, 0.24);
     --pill-today-bg: rgba(217, 119, 87, 0.2);
     --pill-today-text: #f4b896;
     --pill-tomorrow-bg: rgba(235, 213, 138, 0.14);
@@ -248,6 +251,7 @@
   --ok-text: #9cc98a;
   --glass: rgba(37, 36, 33, 0.66);
   --glass-highlight: 0 0 #0000;
+  --scrim: rgba(0, 0, 0, 0.24);
   --pill-today-bg: rgba(217, 119, 87, 0.2);
   --pill-today-text: #f4b896;
   --pill-tomorrow-bg: rgba(235, 213, 138, 0.14);

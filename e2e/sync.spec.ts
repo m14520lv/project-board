@@ -1,6 +1,6 @@
 import type { Browser, Page } from '@playwright/test';
 import { boardOf, importBoard, item, openSettings, project } from './boards';
-import { expect, FIXED_NOW, openBoard, settle, skipSetup, test } from './fixtures';
+import { expect, expectNoSeriousA11yViolations, FIXED_NOW, openBoard, settle, skipSetup, test } from './fixtures';
 import { FakeGitHub, OWNER, REPO, TOKEN } from './github';
 import type { BoardData } from '../src/logic/schema';
 
@@ -19,13 +19,20 @@ const local = boardOf([
   project('p1', 'Website refresh', [item('a', 'Draft the landing copy'), item('b', 'Pick hero photo'), item('x', 'Old idea')]),
 ]);
 
+/** The setup cards (D-156), start to finish: repository, token page, paste, test, Done. */
 async function connect(page: Page, token = TOKEN) {
   await openSettings(page);
   const s = settings(page);
-  await s.getByRole('textbox', { name: 'Owner' }).fill(OWNER);
-  await expect(s.getByRole('textbox', { name: 'Repository' })).toHaveValue(REPO);
-  await s.getByLabel('Token').fill(token);
-  await s.getByRole('button', { name: 'Turn on sync' }).click();
+  await s.getByRole('button', { name: 'Set up sync' }).click();
+  await s.getByRole('textbox', { name: 'Your repository' }).fill(`${OWNER}/${REPO}`);
+  await s.getByRole('button', { name: 'Next' }).click();
+  await expect(s.getByRole('heading', { name: 'Make a token for it' })).toBeVisible();
+  await s.getByRole('button', { name: 'Next' }).click();
+  await s.getByLabel('Token', { exact: true }).fill(token);
+  await s.getByRole('button', { name: 'Test & turn on sync' }).click();
+  await expect(s.getByRole('heading', { name: 'Sync is on' })).toBeVisible();
+  await s.getByRole('button', { name: 'Done', exact: true }).click();
+  await expect(s.getByRole('group', { name: 'Sync status' })).toBeVisible();
 }
 
 async function closeSettings(page: Page) {
@@ -96,7 +103,7 @@ test.describe('first run and push/pull (§2.1, §2.2)', () => {
     expect(gh.current!.message).toMatch(/^sync: .+ \d{4}-\d{2}-\d{2}T/);
     expect(gh.board().projects.map((p) => p.title)).toEqual(['Website refresh']);
     await expect(settings(page).getByText('••••wxyz')).toBeVisible();
-    await expect(settings(page).getByLabel('Token')).toHaveCount(0);
+    await expect(settings(page).getByLabel('Token', { exact: true })).toHaveCount(0);
   });
 
   test('creates data.json when the repo has none yet (404), and reports a missing repo', async ({ page }) => {
@@ -180,6 +187,8 @@ test.describe('conflicts and tombstones (§2.2, D-08)', () => {
   });
 
   test('two real devices edit the same card at once; both converge', async ({ page, browser }) => {
+    // Two devices each walk the five setup cards before the race starts.
+    test.slow();
     const gh = new FakeGitHub();
     await gh.attach(page);
     await openBoard(page, '');
@@ -320,8 +329,10 @@ test.describe('offline, auth, rate limits (§2.2)', () => {
     const NEW = 'fake-e2e-second-token-not-real-1111-abcd';
     gh.token = NEW;
     await dot(page).click();
-    await settings(page).getByLabel('Token').fill(NEW);
-    await settings(page).getByRole('button', { name: 'Save' }).click();
+    await settings(page).getByRole('button', { name: 'Paste a new token' }).click();
+    await settings(page).getByLabel('Token', { exact: true }).fill(NEW);
+    await settings(page).getByRole('button', { name: 'Test & turn on sync' }).click();
+    await settings(page).getByRole('button', { name: 'Done', exact: true }).click();
     await expect.poll(() => [remoteItem(gh.board(), 'a')?.text, remoteItem(gh.board(), 'b')?.text], { timeout: 10_000 }).toEqual([
       'Edit after revoke',
       'Another edit, still local',
@@ -428,6 +439,8 @@ test.describe('connect choice (both sides have a board)', () => {
 
 test.describe('history and restore (§2.2, D-09)', () => {
   test('restoring an older version wins on every device', async ({ page, browser }) => {
+    // Two devices each walk the five setup cards (D-156).
+    test.slow();
     const gh = new FakeGitHub();
     await gh.attach(page);
     await openBoard(page, '');
@@ -525,20 +538,136 @@ test.describe('the token never leaks (§2.3)', () => {
     expect(otherKeys).toEqual(['project-board:sync-token']);
   });
 
-  test('Forget token removes it and stops syncing', async ({ page }) => {
+  test('Turn off forgets the token and stops syncing', async ({ page }) => {
     const gh = new FakeGitHub();
     await gh.attach(page);
     await openBoard(page, '');
     await importBoard(page, local);
     await connect(page);
     await synced(page);
-    await settings(page).getByRole('button', { name: 'Forget token' }).click();
+    await settings(page).getByRole('button', { name: 'Turn off' }).click();
     await expect(dot(page)).toHaveAccessibleName(/Sync is off/);
+    await expect(settings(page).getByRole('heading', { name: 'Use your board on every device' })).toBeVisible();
     expect(await page.evaluate(() => localStorage.getItem('project-board:sync-token'))).toBeNull();
     const before = gh.requests.length;
     await closeSettings(page);
     await editItem(page, 'Website refresh', 'a', 'After forgetting');
     await settle(page, 150);
     expect(gh.requests.length).toBe(before);
+  });
+});
+
+test.describe('setup cards (D-156)', () => {
+  test('walk through in plain steps, with GitHub links filled in and no raw form', async ({ page }) => {
+    // Every card and every error state in one walk (D-156).
+    test.slow();
+    const gh = new FakeGitHub(null);
+    await gh.attach(page);
+    await openBoard(page, '');
+    await openSettings(page);
+    const s = settings(page);
+    await expect(s.getByRole('heading', { name: 'Use your board on every device' })).toBeVisible();
+    await expect(s.getByText('Sync is off')).toBeVisible();
+    await expect(s.getByRole('textbox')).toHaveCount(0);
+    await s.getByRole('button', { name: 'Not now' }).click();
+    await expect(s.getByText('Sync is off. Your board is saved in this browser.')).toBeVisible();
+    await s.getByRole('button', { name: 'Set up sync' }).click();
+
+    await expect(s.getByText('Step 2 of 5').first()).toBeVisible();
+    const repoLink = s.getByRole('link', { name: 'Open GitHub' });
+    await expect(repoLink).toHaveAttribute('href', 'https://github.com/new?name=project-board-data&visibility=private');
+    await expect(repoLink).toHaveAttribute('target', '_blank');
+    await expect(repoLink).toHaveAttribute('rel', 'noopener noreferrer');
+    const field = s.getByRole('textbox', { name: 'Your repository' });
+    await field.fill('not a repo');
+    await s.getByRole('button', { name: 'Next' }).click();
+    await expect(s.getByText('That isn’t a repository address.')).toBeVisible();
+    await expect(field).toHaveAttribute('aria-invalid', 'true');
+    await field.fill(`https://github.com/${OWNER}/${REPO}.git`);
+    await expect(s.getByText(`Owner ${OWNER} · Name ${REPO}`)).toBeVisible();
+    await s.getByRole('button', { name: 'Next' }).click();
+
+    await expect(s.getByText('Step 3 of 5').first()).toBeVisible();
+    const tokenUrl = new URL((await s.getByRole('link', { name: 'Open the token page' }).getAttribute('href'))!);
+    expect(tokenUrl.origin + tokenUrl.pathname).toBe('https://github.com/settings/personal-access-tokens/new');
+    expect(tokenUrl.searchParams.get('target_name')).toBe(OWNER);
+    expect(tokenUrl.searchParams.get('contents')).toBe('write');
+    await expect(s.getByText('Only select repositories')).toBeVisible();
+    await expect(s.getByText(/Fine-grained tokens/)).toBeVisible();
+    await expectNoSeriousA11yViolations(page);
+    await s.getByRole('button', { name: 'Next' }).click();
+
+    // A wrong token says so in plain words, with the fix, and nothing is saved.
+    await s.getByLabel('Token', { exact: true }).fill('not-the-token');
+    await s.getByRole('button', { name: 'Test & turn on sync' }).click();
+    await expect(s.getByRole('alert')).toContainText('GitHub didn’t accept this token.');
+    await expect(s.getByRole('alert')).toContainText('Make a new one in step 3');
+    expect(await page.evaluate(() => localStorage.getItem('project-board:sync-token'))).toBeNull();
+    await expect(dot(page)).toHaveAccessibleName(/Sync is off/);
+
+    // A token without this repo reads like a missing repo.
+    gh.repoExists = false;
+    await s.getByLabel('Token', { exact: true }).fill(TOKEN);
+    await s.getByRole('button', { name: 'Test & turn on sync' }).click();
+    await expect(s.getByRole('alert')).toContainText('Only select repositories');
+
+    // The repo answers but its files don't: the Contents permission is missing.
+    gh.repoExists = true;
+    gh.fail(403, {}, (_m, path) => path.endsWith('/contents/data.json'));
+    await s.getByRole('button', { name: 'Test & turn on sync' }).click();
+    await expect(s.getByRole('alert')).toContainText('Contents to Read and write');
+
+    gh.down = true;
+    await s.getByRole('button', { name: 'Test & turn on sync' }).click();
+    await expect(s.getByRole('alert')).toContainText('Couldn’t reach GitHub.');
+    gh.down = false;
+    expect(await page.evaluate(() => localStorage.getItem('project-board:sync-token'))).toBeNull();
+
+    gh.isPrivate = false;
+    await s.getByRole('button', { name: 'Test & turn on sync' }).click();
+    await expect(s.getByRole('heading', { name: 'Sync is on' })).toBeVisible();
+    await expect(s.getByRole('status').filter({ hasText: 'This repository is public' })).toBeVisible();
+    await expect(s.getByText(/On another device, open this board/)).toBeVisible();
+    await synced(page);
+    await expect(s.getByText('••••wxyz')).toBeVisible();
+    await expect(s.getByLabel('Token', { exact: true })).toHaveCount(0);
+    await expectNoSeriousA11yViolations(page);
+    await s.getByRole('button', { name: 'Done', exact: true }).click();
+    const status = s.getByRole('group', { name: 'Sync status' });
+    await expect(status.getByRole('link', { name: `${OWNER}/${REPO}` })).toHaveAttribute('href', `https://github.com/${OWNER}/${REPO}`);
+    await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest('[aria-label="Sync status"]'))).toBe(true);
+  });
+
+  test('Change keeps the saved token unless a new one is pasted, and Cancel goes back', async ({ page }) => {
+    const gh = new FakeGitHub();
+    await gh.attach(page);
+    await openBoard(page, '');
+    await connect(page);
+    await synced(page);
+    const s = settings(page);
+    await s.getByRole('button', { name: 'Change' }).click();
+    await expect(s.getByRole('textbox', { name: 'Your repository' })).toHaveValue(`${OWNER}/${REPO}`);
+    await s.getByRole('button', { name: 'Cancel' }).click();
+    await expect(s.getByRole('group', { name: 'Sync status' })).toBeVisible();
+
+    await s.getByRole('button', { name: 'Change' }).click();
+    await s.getByRole('button', { name: 'Next' }).click();
+    await s.getByRole('button', { name: 'Next' }).click();
+    await expect(s.getByLabel('Token', { exact: true })).toHaveAttribute('placeholder', 'Keep ••••wxyz, or paste a new one');
+    await s.getByRole('button', { name: 'Test & turn on sync' }).click();
+    await expect(s.getByRole('heading', { name: 'Sync is on' })).toBeVisible();
+    expect(await page.evaluate(() => localStorage.getItem('project-board:sync-token'))).toBe(TOKEN);
+  });
+
+  test('with reduced motion the cards only fade', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await openBoard(page, '');
+    await openSettings(page);
+    await settings(page).getByRole('button', { name: 'Set up sync' }).click();
+    const transforms = await page.evaluate(() =>
+      document.getAnimations().flatMap((a) => ((a.effect as KeyframeEffect | null)?.getKeyframes() ?? []).map((k) => String(k.transform ?? 'none'))),
+    );
+    expect(transforms.filter((t) => t !== 'none' && !/^(translateX\(0(px)?\)|none)$/.test(t))).toEqual([]);
+    await expect(settings(page).getByText('Step 2 of 5').first()).toBeVisible();
   });
 });

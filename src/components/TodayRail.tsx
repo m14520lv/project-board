@@ -162,7 +162,7 @@ export const TodayRail = memo(function TodayRail({ id, hidden, touch }: TodayRai
 
   return (
     <aside id={id} className={styles.rail} aria-labelledby="rail-title" hidden={hidden} onScroll={(e: UIEvent<HTMLElement>) => setScrolled(e.currentTarget.scrollTop > GLASS_AFTER_PX)}>
-      <div className={styles.header} data-scrolled={scrolled ? '' : undefined}>
+      <div className={styles.header} data-scrolled={scrolled ? '' : undefined} data-tour="rail-head">
         <h2 id="rail-title" className={styles.title}>
           Today
         </h2>

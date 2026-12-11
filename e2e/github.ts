@@ -46,6 +46,8 @@ export class FakeGitHub {
   failed: Logged[] = [];
   token = TOKEN;
   repoExists = true;
+  /** What the repo endpoint says about visibility (sync setup warns about a public repo). */
+  isPrivate = true;
   /** Unreachable: every request fails at the network level, like a dropped connection. */
   down = false;
   private failures: Failure[] = [];
@@ -120,7 +122,7 @@ export class FakeGitHub {
     if (!this.repoExists || !url.pathname.startsWith(base)) return reply(404, { message: 'Not Found' });
     const rest = url.pathname.slice(base.length);
 
-    if (rest === '' && method === 'GET') return reply(200, { full_name: `${OWNER}/${REPO}`, private: true });
+    if (rest === '' && method === 'GET') return reply(200, { full_name: `${OWNER}/${REPO}`, private: this.isPrivate });
 
     if (rest === '/contents/data.json' && method === 'GET') {
       const ref = url.searchParams.get('ref');
