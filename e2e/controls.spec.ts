@@ -131,9 +131,16 @@ const cardCases: Case[] = [
     },
   },
   {
+    name: /^(More|Less) of the status for /,
+    run: async (page) => {
+      await card(page).getByRole('button', { name: `More of the status for ${CARD}` }).click();
+      await expect(card(page).getByRole('button', { name: `Less of the status for ${CARD}` })).toHaveAttribute('aria-expanded', 'true');
+    },
+  },
+  {
     name: /^Archive status for /,
     run: async (page) => {
-      await card(page).hover();
+      await card(page).locator('[data-jump="status"]').hover();
       await card(page).getByRole('button', { name: `Archive status for ${CARD}` }).click();
       await expect(card(page).getByRole('textbox', { name: `New status for ${CARD}` })).toBeFocused();
     },

@@ -1,6 +1,6 @@
 import { AlertTriangle, Archive, ChevronDown, Loader2, Sparkles } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type Ref } from 'react';
+import { memo, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type Ref, type RefObject } from 'react';
 import { useStatusDraft } from '../../assist/useDraft';
 import { sameFields } from '../../lib/memo';
 import { formatShortDate } from '../../logic/format';
@@ -44,7 +44,12 @@ function StatusRowView({ project, settings, now }: StatusRowProps) {
   const archive = useRef<HTMLButtonElement>(null);
   const text = useRef<HTMLButtonElement>(null);
   const refocus = useRef<'text' | 'archive' | null>(null);
-  const [measureText, truncated] = useTruncated(current?.text);
+  /** The entry whose full text is unfolded (D-151); a new or edited entry starts folded again. */
+  const [openId, setOpenId] = useState<string | null>(null);
+  const expanded = mode === 'view' && current !== null && openId === current.id;
+  const [measureText, truncated] = useTruncated(current?.text, expanded);
+  const textId = useId();
+  const geometry = useRowGeometry(chevron);
   const draft = useStatusDraft(project);
 
   // A finished draft opens the new-status field with it filled in; Enter saves it like typed text.
@@ -81,7 +86,7 @@ function StatusRowView({ project, settings, now }: StatusRowProps) {
   const history = visibleHistory(project.status);
 
   return (
-    <div className={styles.row} data-jump="status">
+    <div ref={geometry.row} className={styles.row} data-jump="status" data-expanded={expanded ? '' : undefined}>
       <Tooltip content="Status history">
         <button
           ref={chevron}
@@ -108,7 +113,7 @@ function StatusRowView({ project, settings, now }: StatusRowProps) {
         {overdue && <OverdueIcon key="overdue" warning={overdue} exitDuration={fade(dur.pillOut)} />}
       </AnimatePresence>
 
-      <div className={styles.slot}>
+      <div ref={geometry.slot} className={styles.slot}>
         {current ? (
           <AnimatePresence initial={false} custom={mode}>
             {mode === 'view' ? (
@@ -130,12 +135,15 @@ function StatusRowView({ project, settings, now }: StatusRowProps) {
                 exit="out"
               >
                 {/* An imported update belongs to the tracker: it reads here, but a quick fix would only be overwritten. */}
-                <Tooltip content={truncated || current.source === 'tracker' ? current.text : null}>
+                <Tooltip content={!expanded && (truncated || current.source === 'tracker') ? current.text : null}>
                   <button
                     ref={text}
                     type="button"
+                    id={textId}
                     className={current.source === 'tracker' ? `${styles.text} ${styles.readonly}` : styles.text}
+                    data-source={current.source}
                     onClick={() => (current.source === 'tracker' ? setHistoryOpen(true) : setMode('fix'))}
+                    onKeyDown={(e) => foldOnEscape(e, expanded, () => setOpenId(null))}
                   >
                     <span ref={measureText} className={styles.textInner}>
                       {current.text}
@@ -183,42 +191,66 @@ function StatusRowView({ project, settings, now }: StatusRowProps) {
         )}
       </div>
 
-      {current && mode === 'view' && <SendControl project={project} entry={current} settings={settings} className={styles.sendReveal} />}
-
-      {draft.ready && mode === 'view' && draft.draft === null && (
-        <Tooltip content="Draft a status with AI">
-          <button
-            type="button"
-            className={styles.archive}
-            aria-label={draft.drafting ? `Drafting a status for ${name}` : `Draft a status for ${name}`}
-            data-busy={draft.drafting ? '' : undefined}
-            disabled={draft.drafting}
-            onClick={() => void draft.start()}
-          >
-            {draft.drafting ? (
-              <Loader2 size={14} strokeWidth={2} className={styles.spin} aria-hidden="true" />
-            ) : (
-              <Sparkles size={14} strokeWidth={1.75} aria-hidden="true" />
+      {/*
+        D-151: [More/Less][send arrow or Sent] rest at the far right. Hover or keyboard focus slides them left over the
+        end of the text, and the AI and archive actions fade in where they were.
+      */}
+      <div ref={geometry.trail} className={styles.trail} data-overlay={current ? '' : undefined}>
+        {current && (
+          <div className={styles.lead}>
+            {(truncated || expanded) && (
+              <button
+                type="button"
+                className={styles.more}
+                aria-expanded={expanded}
+                aria-controls={textId}
+                onClick={() => setOpenId(expanded ? null : current.id)}
+                onKeyDown={(e) => foldOnEscape(e, expanded, () => setOpenId(null))}
+              >
+                {expanded ? 'Less' : 'More'}
+                <span className="sr-only"> of the status for {name}</span>
+              </button>
             )}
-          </button>
-        </Tooltip>
-      )}
+            <span className={styles.marker}>{mode === 'view' && <SendControl project={project} entry={current} settings={settings} />}</span>
+          </div>
+        )}
+        <div ref={geometry.actions} className={styles.actions}>
+          {draft.ready && mode === 'view' && draft.draft === null && (
+            <Tooltip content="Draft a status with AI">
+              <button
+                type="button"
+                className={styles.archive}
+                aria-label={draft.drafting ? `Drafting a status for ${name}` : `Draft a status for ${name}`}
+                data-busy={draft.drafting ? '' : undefined}
+                disabled={draft.drafting}
+                onClick={() => void draft.start()}
+              >
+                {draft.drafting ? (
+                  <Loader2 size={14} strokeWidth={2} className={styles.spin} aria-hidden="true" />
+                ) : (
+                  <Sparkles size={14} strokeWidth={1.75} aria-hidden="true" />
+                )}
+              </button>
+            </Tooltip>
+          )}
 
-      {current && (
-        <Tooltip content="Archive and write a new status">
-          <button
-            ref={archive}
-            type="button"
-            className={styles.archive}
-            aria-label={`Archive status for ${name}`}
-            data-hidden={mode !== 'view' ? '' : undefined}
-            tabIndex={mode === 'view' ? undefined : -1}
-            onClick={() => setMode('compose')}
-          >
-            <Archive size={14} strokeWidth={1.75} aria-hidden="true" />
-          </button>
-        </Tooltip>
-      )}
+          {current && (
+            <Tooltip content="Archive and write a new status">
+              <button
+                ref={archive}
+                type="button"
+                className={styles.archive}
+                aria-label={`Archive status for ${name}`}
+                data-hidden={mode !== 'view' ? '' : undefined}
+                tabIndex={mode === 'view' ? undefined : -1}
+                onClick={() => setMode('compose')}
+              >
+                <Archive size={14} strokeWidth={1.75} aria-hidden="true" />
+              </button>
+            </Tooltip>
+          )}
+        </div>
+      </div>
 
       <Popover anchor={chevron.current} open={historyOpen} onClose={() => setHistoryOpen(false)} label={`Status history for ${name}`} className={styles.history}>
         {history.length > 0 ? (
@@ -247,23 +279,75 @@ function StatusRowView({ project, settings, now }: StatusRowProps) {
   );
 }
 
-/** Whether a single-line element is cut off by its ellipsis; re-checked on resize and when the text changes. */
-function useTruncated(text: string | undefined) {
+/**
+ * Whether a single-line element is cut off by its ellipsis; re-checked on resize and when the text changes. While the
+ * text is unfolded it wraps and can't overflow, so the last folded answer holds until it folds again.
+ */
+function useTruncated(text: string | undefined, expanded: boolean) {
   const [el, setEl] = useState<HTMLElement | null>(null);
   const [truncated, setTruncated] = useState(false);
   useLayoutEffect(() => {
-    if (!el) return;
+    if (!el || expanded) return;
     const check = () => setTruncated(el.scrollWidth > el.clientWidth);
     check();
     const ro = new ResizeObserver(check);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [el, text]);
+  }, [el, text, expanded]);
   // The outgoing layer detaches after the new one attaches, so a null must not clear the new element.
   const ref = useCallback((node: HTMLElement | null) => {
     if (node) setEl(node);
   }, []);
   return [ref, truncated] as const;
+}
+
+/**
+ * D-151 geometry, from layout boxes (transforms never feed back in), written straight to the style so a resize never
+ * re-renders the row:
+ * - `--trail-shift`: how far the marker slides left on hover, the width of the actions it uncovers.
+ * - `--head-w` / `--tail-w`: what sits left and right of the status on its first line, so an unfolded status can start
+ *   its first line where the folded one does and run the full width below it.
+ * - `--chevron-mt` / `--trail-mt`: where the folded row centers its icon buttons, so unfolding keeps them on that line.
+ */
+function useRowGeometry(chevron: RefObject<HTMLButtonElement | null>) {
+  const row = useRef<HTMLDivElement>(null);
+  const slot = useRef<HTMLDivElement>(null);
+  const trail = useRef<HTMLDivElement>(null);
+  const actions = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const r = row.current;
+    const s = slot.current;
+    const t = trail.current;
+    const a = actions.current;
+    if (!r || !s || !t || !a) return;
+    const set = () => {
+      const style = getComputedStyle(r);
+      const gap = parseFloat(style.columnGap) || 0;
+      const head = s.previousElementSibling as HTMLElement | null;
+      t.style.setProperty('--trail-shift', `${a.offsetWidth}px`);
+      r.style.setProperty('--head-w', `${head ? head.offsetLeft + head.offsetWidth + gap : 0}px`);
+      r.style.setProperty('--tail-w', `${r.clientWidth - t.offsetLeft + gap}px`);
+      if (r.dataset.expanded !== undefined) return;
+      // Rects, not offsetTop: centering lands on half pixels, which offsetTop rounds away.
+      const top = r.getBoundingClientRect().top + (parseFloat(style.paddingTop) || 0);
+      const c = chevron.current;
+      if (c) r.style.setProperty('--chevron-mt', `${c.getBoundingClientRect().top - top}px`);
+      r.style.setProperty('--trail-mt', `${t.getBoundingClientRect().top - top}px`);
+    };
+    set();
+    const ro = new ResizeObserver(set);
+    for (const el of [r, s, t, a]) ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  return { row, slot, trail, actions };
+}
+
+/** Esc folds an unfolded status back to one line (D-151), and goes no further. */
+function foldOnEscape(e: KeyboardEvent<HTMLElement>, expanded: boolean, fold: () => void) {
+  if (e.key !== 'Escape' || !expanded) return;
+  e.preventDefault();
+  e.stopPropagation();
+  fold();
 }
 
 /** Icon only (D-130): the triangle pairs with the word "Overdue" in its accessible name and its tooltip. */

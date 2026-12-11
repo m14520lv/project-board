@@ -4,6 +4,11 @@ import { advanceDays, expect, expectNoSeriousA11yViolations, openBoard, test } f
 const board = (page: Page) => page.getByRole('main', { name: 'Board' });
 const card = (page: Page, title: string) => board(page).getByRole('article', { name: title, exact: true });
 const statusDate = (c: Locator) => c.locator('[class*="_row_"] > time');
+/** The archive icon is hover-revealed, and at rest a long status's More sits over it (D-151): point at the row first. */
+const archiveStatus = async (c: Locator, title: string) => {
+  await c.locator('[data-jump="status"]').hover();
+  await c.getByRole('button', { name: `Archive status for ${title}` }).click();
+};
 
 async function newProject(page: Page, title: string) {
   await page.getByRole('banner').getByRole('button', { name: 'New project' }).click();
@@ -42,7 +47,7 @@ test.describe('status row (M2, local board)', () => {
     await expect(statusDate(c)).toHaveText('Dec 2');
 
     await advanceDays(page, 1); // Thursday
-    await c.getByRole('button', { name: 'Archive status for Launch plan' }).click();
+    await archiveStatus(c, 'Launch plan');
     const compose = c.getByRole('textbox', { name: 'New status for Launch plan' });
     await expect(compose).toBeFocused();
     await expect(compose).toHaveAttribute('placeholder', 'What’s the latest?');
@@ -97,7 +102,7 @@ test.describe('status row (M2, demo board)', () => {
     await expect(c.getByRole('img', { name: 'Overdue' })).toBeVisible();
     await expect(statusDate(c)).toHaveText('Nov 24');
 
-    await c.getByRole('button', { name: 'Archive status for Vendor contract renewal' }).click();
+    await archiveStatus(c, 'Vendor contract renewal');
     const compose = c.getByRole('textbox', { name: 'New status for Vendor contract renewal' });
     await compose.fill('Legal signed off; countersigning Friday.');
     await compose.press('Enter');
@@ -146,7 +151,7 @@ test.describe('status row (M2, demo board)', () => {
   test('an empty Enter while writing a new status cancels', async ({ page }) => {
     await openBoard(page);
     const c = card(page, 'Vendor contract renewal');
-    await c.getByRole('button', { name: 'Archive status for Vendor contract renewal' }).click();
+    await archiveStatus(c, 'Vendor contract renewal');
     await c.getByRole('textbox', { name: 'New status for Vendor contract renewal' }).press('Enter');
     await expect(c.getByRole('button', { name: 'Waiting on legal review before we can sign.' })).toBeVisible();
     await expect(statusDate(c)).toHaveText('Nov 24');
@@ -193,7 +198,7 @@ test.describe('status row (M2, demo board)', () => {
   test('the new-status field passes axe', async ({ page }) => {
     await openBoard(page);
     const c = card(page, 'Vendor contract renewal');
-    await c.getByRole('button', { name: 'Archive status for Vendor contract renewal' }).click();
+    await archiveStatus(c, 'Vendor contract renewal');
     await expect(c.getByRole('textbox', { name: 'New status for Vendor contract renewal' })).toBeFocused();
     // Scan the settled state: mid-fade, the outgoing text is deliberately low-contrast.
     await expect(c.getByRole('button', { name: 'Waiting on legal review before we can sign.' })).toHaveCount(0);

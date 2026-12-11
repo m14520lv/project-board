@@ -4,6 +4,28 @@ Screenshot review loop (SPEC §14.4), run after every milestone with at least 2 
 
 ---
 
+## Status row: trailing marker and More/Less (2026-12-10, D-151)
+
+New states: a linked card's status at rest, hovered, and keyboard-focused, with the send arrow and with the Sent check; a long status unfolded, at rest and hovered; and the demo board, in light and dark at 1440 and 390 (390 with touch). The linked cards come from a one-off Playwright script against the fake bridge; the demo board from `?demo=1`.
+
+### Pass 1
+| # | Checklist item | Finding | Fix |
+|---|---|---|---|
+| 1 | Status stays readable | With a reserved width for the hidden AI and archive icons plus the new "More", a long status showed about 14 characters ("Payment form i…"). | The hidden actions no longer reserve width: on hover the [More][marker] group slides over the end of the text on a `--surface` backdrop. At rest the text gets back about 44 px. |
+| 2 | Intentional details | Unfolded, the status wrapped in a narrow column beside "Status · date", 9 lines tall, and the chevron and arrow centered on the whole paragraph. | The first line stays put and the rest runs the full row width (measured indent, the slot reaching under the header and trail); the icon buttons keep the folded row's offsets. Now 4 lines. |
+| 3 | 40 px touch targets | At 390 with touch, "More"'s widened hit area covered the archive icon's left edge. | On touch, where nothing overlaps on purpose, the actions stack above the group, so each control keeps its 40 px area. |
+
+### Pass 2
+| # | Checklist item | Finding | Fix |
+|---|---|---|---|
+| 1 | Intentional details | On hover the fade under the sliding group was 16 px and ended at "More", so a half-faded letter touched the word ("is d More"), and the focus ring touched it too. | A 24 px edge, fading over its first 60% and then solid, so the text fades out with room before "More" and its ring. |
+| 2 | Jump-to flash (§8) | The group's solid backdrop would sit over the butter flash behind the row as a white patch. | The backdrop paints only while the group is revealed, and lingers until it has slid home. |
+
+### Pass 3
+Re-shot all states. DO TODAY, DO TMRW, and ADDRESS are still the loudest things on every card: "More" is a 12 px `--text-3` word, the Sent check stays quiet gray, and the overdue triangle is the row's only color. Nothing clips at 390, dark mode has no light patches, and the unfolded text reads as one paragraph. No further issues.
+
+The three weakest details this session were the cramped unfolded column, the abrupt fade into "More", and the overlapping touch hit areas. All three are fixed above.
+
 ## Updates deleted in the tracker (2026-12-10, D-150)
 
 New state: a history entry whose update was deleted in the tracker. Shots of the demo board and the Mobile app 2.4 history (the demo now has one deleted post in it), in light and dark at 1440 and 390, plus 2× close-ups of the history popover.

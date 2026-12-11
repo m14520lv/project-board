@@ -130,6 +130,71 @@
   white-space: nowrap;
 }
 
+/*
+ * D-151 unfolded: the status keeps its first line where it was (indented past "Status · date") and runs the full row
+ * width below it. The slot reaches under the header and the trail; they stay on top of it.
+ */
+.row[data-expanded] .slot {
+  margin-right: calc(-1 * var(--tail-w, 0px));
+  margin-left: calc(-1 * var(--head-w, 0px));
+}
+
+.row[data-expanded] > :not(.slot) {
+  position: relative;
+  z-index: 1;
+}
+
+.row[data-expanded] .textInner {
+  overflow: visible;
+  text-indent: var(--head-w, 0px);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* Imported updates keep their line breaks. */
+.row[data-expanded] .text[data-source='tracker'] .textInner {
+  white-space: pre-line;
+}
+
+/* Keeps the first line clear of the trail; later lines run under where it would be. */
+.row[data-expanded] .textInner::before {
+  content: '';
+  float: right;
+  width: var(--tail-w, 0px);
+  height: 1px;
+}
+
+/* The icon buttons stay where the folded row centered them, on the first line, not on the whole paragraph. */
+.row[data-expanded] .chevron {
+  align-self: flex-start;
+  margin-top: var(--chevron-mt, 0px);
+}
+
+.row[data-expanded] .trail {
+  align-self: flex-start;
+  margin-top: var(--trail-mt, 0px);
+}
+
+/* Quiet on purpose: a meta-size gray word, never louder than the status it opens. */
+.more {
+  flex: none;
+  border-radius: var(--r-pill);
+  color: var(--text-3);
+  font: var(--font-meta);
+  font-weight: var(--fw-medium);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color var(--dur-fast) var(--ease-out);
+}
+
+.more:hover {
+  color: var(--text);
+}
+
+.more:focus-visible {
+  outline-offset: 1px;
+}
+
 /* Same surface as the title editor (D-60): the fill spreads around the text, so nothing moves. */
 .input {
   display: block;
@@ -163,14 +228,7 @@
   width: 22px;
   height: 22px;
   margin: -2px -4px -2px 0;
-  opacity: 0;
-}
-
-@media (hover: hover) {
-  .row:hover .archive {
-    opacity: 0.6;
-    transition-delay: 0ms, 0ms, var(--dur-reveal-delay), 0ms;
-  }
+  opacity: 0.6;
 }
 
 .archive:hover,
@@ -180,10 +238,164 @@
   opacity: 1;
 }
 
-/* While writing, the icon steps aside; this beats the row-hover reveal above. */
+/* While writing, the icon steps aside. */
 .row .archive[data-hidden] {
   opacity: 0;
   pointer-events: none;
+}
+
+/*
+ * D-151 trailing cluster: [More/Less][send arrow or Sent] then [AI][archive]. At rest only the first group shows, flush
+ * right. Revealed, it slides left by the actions' width over the end of the text (on a solid card-colored backdrop, so
+ * nothing shows through and nothing reflows) and the actions fade in where it was.
+ */
+.trail {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-self: center;
+  align-items: center;
+}
+
+/* Backdrop only while it covers text, so a jump-to flash behind the row (§8) isn't patched at rest. It lingers until the
+   slide home ends. */
+.lead {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  transition:
+    transform var(--dur-spring) var(--ease-spring),
+    background-color 0s linear var(--dur-spring);
+}
+
+.marker {
+  display: inline-flex;
+  align-items: center;
+}
+
+.marker:empty {
+  display: none;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-left: 6px;
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+
+/* The faded edge where the sliding group meets the text it covers: a fade, then a solid stretch before the first word. */
+.lead::before,
+.actions::before {
+  content: '';
+  position: absolute;
+  top: -2px;
+  right: 100%;
+  bottom: -2px;
+  width: var(--space-6);
+  background: linear-gradient(to right, transparent, var(--surface) 60%);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+
+@media (hover: hover) {
+  .trail[data-overlay] .actions {
+    position: absolute;
+    top: -2px;
+    right: 0;
+    bottom: -2px;
+    background-color: var(--surface);
+  }
+
+  .trail[data-overlay] .actions::before {
+    opacity: 1;
+  }
+
+  .row:hover .lead {
+    background-color: var(--surface);
+    transform: translateX(calc(-1 * var(--trail-shift, 0px)));
+    transition-delay: var(--dur-reveal-delay);
+  }
+
+  .row:hover .lead::before,
+  .row:hover .actions {
+    opacity: 1;
+    transition-delay: var(--dur-reveal-delay);
+  }
+}
+
+/* Also revealed by keyboard focus anywhere in the row, an open send confirm, or a running draft. */
+.row:has(:focus-visible) .lead,
+.trail:has(.marker [aria-expanded='true'], [data-busy]) .lead {
+  background-color: var(--surface);
+  transform: translateX(calc(-1 * var(--trail-shift, 0px)));
+  transition-delay: 0s;
+}
+
+.row:has(:focus-visible) .lead::before,
+.row:has(:focus-visible) .actions,
+.trail:has(.marker [aria-expanded='true'], [data-busy]) .lead::before,
+.trail:has(.marker [aria-expanded='true'], [data-busy]) .actions {
+  opacity: 1;
+}
+
+/* Touch has no hover: everything sits side by side and stays shown, in reach (§10). */
+@media (hover: none) {
+  .row .lead {
+    z-index: auto;
+    background-color: transparent;
+    transform: none;
+  }
+
+  /* Side by side, the widened hit areas meet; the actions win their shared edge, as they did before the lead existed. */
+  .actions {
+    position: relative;
+  }
+
+  .row .lead::before {
+    opacity: 0;
+  }
+
+  .actions {
+    opacity: 1;
+  }
+}
+
+/* Reduced motion: no slide. The group reappears in its new place with a short fade (two names, so each change replays). */
+@media (prefers-reduced-motion: reduce) {
+  .lead {
+    animation: lead-rest var(--dur-fast) var(--ease-out);
+  }
+
+  .row:has(:focus-visible) .lead,
+  .trail:has(.marker [aria-expanded='true'], [data-busy]) .lead {
+    animation-name: lead-shown;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) and (hover: hover) {
+  .row:hover .lead {
+    animation-name: lead-shown;
+    animation-delay: var(--dur-reveal-delay);
+    animation-fill-mode: backwards;
+  }
+}
+
+@keyframes lead-rest {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes lead-shown {
+  from {
+    opacity: 0;
+  }
 }
 
 /* History popover (§5.3): 320 px glass panel, scrolls past 280 px. */
@@ -230,13 +442,6 @@
   font: var(--font-control);
 }
 
-/* Touch: the archive icon is always reachable, and both icon buttons get 40 px hit areas (§10). */
-@media (hover: none) {
-  .archive {
-    opacity: 0.6;
-  }
-}
-
 /* The hit area grows to 40 px, but the hover fill stays the visible size (content-box). */
 @media (max-width: 899px) {
   /* Far enough below the title that the ⋯ and archive hit areas don't overlap. */
@@ -262,25 +467,31 @@
     padding: 9px;
     background-clip: content-box;
   }
+
+  /* Clear of the send arrow's widened hit area, which reaches past the row gap. */
+  .more {
+    position: relative;
+    margin-right: var(--space-2);
+  }
+
+  .more::after {
+    content: '';
+    position: absolute;
+    inset: -12px -8px;
+  }
 }
 
-/* §17.3 send arrow and "Sent": hover-revealed like the archive icon; always shown without a hover pointer. */
+/* §17.3 in the history list, the send arrow and "Sent" are hover-revealed; always shown without a hover pointer. */
 @media (hover: hover) {
   .sendReveal {
     opacity: 0;
   }
 
-  .row:hover .sendReveal,
   .entry:hover .sendReveal,
   .sendReveal:focus-visible {
     opacity: 1;
     transition-delay: var(--dur-reveal-delay);
   }
-}
-
-.row .sendReveal[data-hidden] {
-  opacity: 0;
-  pointer-events: none;
 }
 
 .entryHead {

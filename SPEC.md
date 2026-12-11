@@ -149,7 +149,7 @@ Only `check` items can have `due` or `priority`. If one of those is applied to a
 ```
 ┌────────────────────────────────────────────────┐  ← 3px pastel bar (optional)
 │ Project title (semibold)     Edited 3h ago [1d] │  ⋯ on hover
-│ ⌄ Status  Nov 28 ⚠  One-line status…            🗄 │
+│ ⌄ Status  Nov 28 ⚠  One-line status…   More  ➤ │
 │ ───────────────────────────────────────────── │
 │ ① [DO TODAY] ○ Ship the review doc             │
 │   [DO TMRW] ○ Draft Q1 plan                    │
@@ -186,8 +186,10 @@ Only `check` items can have `due` or `priority`. If one of those is applied to a
   - **"Status"** label: 12 px, weight 500, `--text-2`.
   - **Date**: 12 px, `--text-3`, e.g. "Nov 28".
   - **Overdue icon**, when it applies (D-130).
-  - **Status text**: 13.5 px, `--text-2` (gray on purpose), one line with an ellipsis. The full text shows in the tooltip, or as a wrapped 2-line view while hovered.
-  - **Archive icon** (`archive-box`, 14 px, at 0 opacity that fades to 60% on row hover, 100% on its own hover): sits at the far right.
+  - **Status text**: 13.5 px, `--text-2` (gray on purpose), one line with an ellipsis. The full text shows in the tooltip while it's cut off.
+  - **More / Less** (D-151): only when the text is actually cut off (measured with a `ResizeObserver`, never while typing), a quiet "More" (12 px, weight 500, `--text-3`) sits at the right, just before the send marker. It unfolds the full status in place: the first line stays where it was and the rest wraps at the full row width below "Status · date"; imported updates keep their line breaks. "Less", Esc (on the toggle or the text), or a new or edited status folds it again. It never folds on its own when focus or the pointer leaves, since the content below would move under a click. Height changes at once (the cards below in the column spring to place, §9); nothing animates height. The toggle has `aria-expanded` and `aria-controls`; screen readers already get the whole text from the status button's name. Clicking the text itself still quick-fixes it (D-17).
+  - **Trailing cluster** (D-151), at the far right: [More/Less][send arrow, Sent check, or Not sent] then [AI draft][archive]. At rest only the first group shows, flush right; on a card with no marker, nothing shows there but More. On row hover (after the 80 ms reveal delay), keyboard focus anywhere in the row, an open send confirm, or a running draft, the first group slides left by the actions' width (`transform`, the layout spring sampled as `--ease-spring` / `--dur-spring`) over the end of the text, on a `--surface` backdrop with a 16 px fade, and the AI and archive icons fade in where it was (opacity, 120 ms). The text never reflows: its width doesn't change. Reduced motion: no slide; the group reappears in place with a 120 ms fade. Touch (no hover): everything sits side by side and always shows. Tab order follows the visual order: More, marker, AI, archive.
+  - **Archive icon** (`archive-box`, 14 px): 60% inside the revealed actions, 100% on its own hover or focus.
 - Overdue rules:
   - `workdaysSince(status.createdAt) ≥ 5`: a ⚠ triangle alone in `--warn-text`, named "Overdue" for screen readers. Its tooltip opens after the usual tooltip delay and reads "Overdue. Status last updated N workdays ago. Weekly updates are due every 5 workdays." (D-130)
   - `≥ 10`: the same triangle in `--alert-text`, with "2+ weeks" in the tooltip.
@@ -450,6 +452,7 @@ When a pill appears, it scales from .8 to 1 with a small spring bounce (`bounce:
 | `--dur-fast / base / slow` | 120 / 200 / 360 ms |
 | Motion spring (layout) | `{ type:'spring', stiffness: 520, damping: 42, mass: 1 }` |
 | Motion spring (pop-in) | `{ type:'spring', duration: .28, bounce: .2 }` |
+| CSS spring | `--ease-spring` over `--dur-spring` (260 ms): the layout spring sampled as `linear()`, for CSS-only movement (D-151) |
 
 | Interaction | Spec |
 |---|---|
@@ -588,7 +591,7 @@ A project can link to one item in an external work tracker. The card previews it
 - Entries are de-duplicated by ID and sorted with local ones by `createdAt`. An edited update replaces its entry's text.
 - The newest entry overall is the current status. If an import is newer than my own status, it becomes current and the overdue clock (§5.3) restarts from it. Importing never counts as a touch, so "last edited" doesn't move.
 - Imported entries show an **Imported** pill (10 px, `--text-3` on `--surface-2`) whose tooltip reads "Imported from {name} #2062". They're read-only: clicking an imported current status opens the history.
-- My own entries on a linked card get a send arrow (paper plane, 14 px). On the card row it always shows for an unsent current status; in the history list it's revealed on hover like the archive icon. It only shows on a device paired with a bridge, and works only while the bridge is connected; otherwise it stays, `aria-disabled`, with its tooltip saying why (checking, sign-in needed, or not reachable). Posting is §17.4.
+- My own entries on a linked card get a send arrow (paper plane, 14 px). On the card row it always shows for an unsent current status, as do the Sent check and Not sent, flush at the far right until a hover reveals the actions (§5.3, D-151); in the history list it's revealed on hover like the archive icon. It only shows on a device paired with a bridge, and works only while the bridge is connected; otherwise it stays, `aria-disabled`, with its tooltip saying why (checking, sign-in needed, or not reachable). Posting is §17.4.
 - Sending is idempotent. The post carries an idempotency key, `pb-<entryId>-<hash of text>`, so a retry never double-posts. `sentAt` and `sentExternalId` are stored on the entry, and the import skips the update with that ID, so my own post never comes back as a duplicate.
 - **Deleted in the tracker (D-150):** when a refresh's update list is complete and an imported or sent entry's update is no longer on its item, the entry stays in the history with `externalDeletedAt`, its text struck through in `--text-3`, and a circle-slash with "Deleted in {name}" where the arrow or Sent check would be (icon only on the card row, the word in its accessible name and tooltip). An import also leaves the current slot. If the update comes back, the mark clears. Only a complete list that has the item's latest update can mark, never a partial, failed, or older-bridge one, and only entries of the linked item (`externalItemId`) known for 5 minutes before the read. Deleted updates don't count for "Last posted" or "Already posted". No toast.
 

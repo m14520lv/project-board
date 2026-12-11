@@ -149,6 +149,9 @@
   /* §10: hold this long on a row (touch) to open its menu. */
   --dur-long-press: 500ms;
   --dur-spin: 900ms;
+  /* The §12 layout spring (stiffness 520, damping 42, mass 1) sampled for CSS transitions; it settles in 260 ms. */
+  --ease-spring: linear(0, 0.054, 0.173, 0.314, 0.452, 0.576, 0.68, 0.764, 0.829, 0.879, 0.916, 0.943, 0.962, 0.976, 0.985, 0.991, 1);
+  --dur-spring: 260ms;
   --scale-press: 0.97;
   --scale-press-check: 0.9;
   --scale-hover-swatch: 1.08;
@@ -266,6 +269,7 @@
     --dur-card-out: 120ms;
     --dur-collapse: 0ms;
     --dur-flash: 120ms;
+    --dur-spring: 0ms;
     --scale-press: 1;
     --scale-press-check: 1;
     --scale-hover-swatch: 1;
