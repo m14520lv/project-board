@@ -1,12 +1,12 @@
 import type { LucideIcon } from 'lucide-react';
-import { Archive, BellOff, CalendarClock, Circle, CircleCheck, Download, Folder, NotebookPen, Plus, Quote, RefreshCw, ScrollText, Search, Settings, Sparkles, SunMoon } from 'lucide-react';
+import { Archive, BellOff, CalendarClock, Circle, CircleCheck, Download, Folder, LogOut, NotebookPen, Plus, Quote, RefreshCw, ScrollText, Search, Settings, Sparkles, SunMoon } from 'lucide-react';
 import { AnimatePresence, motion, useIsPresent } from 'motion/react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { highlightParts, rankCommands, searchBoard, type Command, type Range, type SearchHit } from '../logic/search';
 import { useAiAvailability } from '../assist/engine';
 import { mute } from '../assist/useAssist';
-import { exportBoard, newProject, openCapture, openSettings, showArchived, syncNow, toggleTheme } from '../store/actions';
+import { exportBoard, leaveDemo, newProject, openCapture, openSettings, showArchived, syncNow, toggleTheme } from '../store/actions';
 import { useBoard } from '../store/board';
 import { useUi, type JumpTarget } from '../store/ui';
 import { dur, easeOut } from '../styles/motion';
@@ -18,6 +18,8 @@ interface PaletteCommand extends Command {
   hint?: string;
   /** Only while AI is on in Settings. */
   ai?: boolean;
+  /** Only on the demo board. */
+  demo?: boolean;
   run: () => void;
 }
 
@@ -41,6 +43,7 @@ const COMMANDS: readonly PaletteCommand[] = [
   { id: 'plan', label: 'Plan my day', keywords: 'schedule order meetings calendar focus', icon: CalendarClock, run: sheet('plan') },
   { id: 'digest', label: 'Week wrap-up', keywords: 'summary recap friday digest done report', icon: ScrollText, run: sheet('digest') },
   { id: 'mute', label: 'Mute suggestions for an hour', keywords: 'quiet hide snooze silence', icon: BellOff, run: () => mute('hour') },
+  { id: 'leave-demo', label: 'Leave demo', keywords: 'exit quit close my own board real', icon: LogOut, demo: true, run: leaveDemo },
   { id: 'settings', label: 'Settings', keywords: 'preferences options sync token import history', icon: Settings, run: () => openSettings() },
 ];
 
@@ -118,6 +121,7 @@ function Palette() {
   // While it fades out, a closing palette is gone for keyboard, pointer, and screen readers.
   const present = useIsPresent();
   const aiOn = useBoard((s) => s.board?.settings.ai ?? false);
+  const demo = useBoard((s) => s.mode === 'demo');
   const aiReady = useAiAvailability() === 'ready';
   const ask = useAskAi(() => {
     ran.current = true;
@@ -143,7 +147,7 @@ function Palette() {
       });
     }
     const commands = rankCommands(
-      COMMANDS.filter((c) => !c.ai || aiOn),
+      COMMANDS.filter((c) => (!c.ai || aiOn) && (!c.demo || demo)),
       query,
     );
     if (commands.length > 0) {
@@ -161,7 +165,7 @@ function Palette() {
       });
     }
     return out;
-  }, [board, query, now, aiOn, aiReady, ask.start]);
+  }, [board, query, now, aiOn, demo, aiReady, ask.start]);
 
   const options = useMemo(() => groups.flatMap((g) => g.options), [groups]);
   const current = Math.min(active, Math.max(0, options.length - 1));

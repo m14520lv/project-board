@@ -1,3 +1,4 @@
+import { leaveDemoHref } from '../logic/demo';
 import { toISODate } from '../logic/format';
 import { createProject, setTheme } from '../logic/ops';
 import { exportJSON } from '../logic/transfer';
@@ -25,6 +26,14 @@ export function exportBoard(): void {
   a.download = `project-board-${toISODate(new Date())}.json`;
   a.click();
   window.setTimeout(() => URL.revokeObjectURL(url), 0);
+}
+
+/**
+ * Back to this browser's own board: the same page without `?demo=1`. A reload, because the board loads once per page
+ * (D-42); `replace` keeps Back from returning to the demo. A first-time visitor lands on the setup tour (§19.1).
+ */
+export function leaveDemo(): void {
+  window.location.replace(leaveDemoHref(window.location.href));
 }
 
 /** Flips what you see now: an "auto" theme becomes the opposite of the system's current one. */

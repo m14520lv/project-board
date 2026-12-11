@@ -31,9 +31,69 @@
 }
 
 .wordmark {
+  flex: none;
   font: var(--font-wordmark);
   letter-spacing: var(--tracking-wordmark);
   color: var(--text);
+}
+
+/* The wordmark and, on the demo board, its quiet way out (D-158). */
+.brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+/* Gray and hairline-ringed like the search field, smaller than every plan pill, so it never competes with them. */
+.demo {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  height: 24px;
+  padding-left: var(--space-2);
+  border-radius: var(--r-full);
+  box-shadow: 0 0 0 1px var(--ring);
+  color: var(--text-3);
+  font: var(--font-meta);
+  white-space: nowrap;
+}
+
+.demoLabel {
+  padding-right: var(--space-2);
+}
+
+.leave {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  height: 100%;
+  padding: 0 var(--space-2);
+  border-left: 1px solid var(--ring);
+  border-radius: 0 var(--r-full) var(--r-full) 0;
+  color: var(--text-2);
+  font: var(--font-meta);
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out),
+    transform var(--dur-press) var(--ease-out);
+}
+
+/* A full-size hit area around the small pill. */
+.leave::after {
+  content: '';
+  position: absolute;
+  inset: calc((var(--touch-min) - 24px) / -2) 0;
+}
+
+.leave:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.leave:active {
+  transform: scale(var(--scale-press));
 }
 
 .center {
@@ -168,5 +228,35 @@
 
   .newProjectLabel {
     display: none;
+  }
+
+  .demoWord {
+    display: none;
+  }
+}
+
+/* No room for both on a phone: the demo's way out takes the wordmark's place, which stays the page's heading, and
+   "Leave demo" alone says it's the demo. */
+@media (max-width: 599px) {
+  .brand[data-demo] .wordmark {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
+  .demo {
+    padding-left: 0;
+  }
+
+  .demoLabel {
+    display: none;
+  }
+
+  .leave {
+    border-left: none;
+    border-radius: var(--r-full);
   }
 }

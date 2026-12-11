@@ -1,10 +1,11 @@
-import { AlertTriangle, CloudOff, KeyRound, RefreshCw } from 'lucide-react';
+import { AlertTriangle, CloudOff, KeyRound, LogOut, RefreshCw } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { defaultDeviceName, errorMessage, needsUser, syncIndicator } from '../../logic/sync';
 import { repoPageUrl, type SyncStep } from '../../logic/syncSetup';
 import type { BoardCounts } from '../../logic/merge';
 import { forgetToken, resolveChoice, setDeviceName, syncNow, useSync } from '../../sync/engine';
 import { useNow } from '../../hooks/useNow';
+import { leaveDemo } from '../../store/actions';
 import { useBoard } from '../../store/board';
 import styles from '../SettingsPanel.module.css';
 import flow from './SyncSetup.module.css';
@@ -104,7 +105,15 @@ export function SyncSettings({ embedded = false, onActive }: { embedded?: boolea
           Sync
         </h3>
       )}
-      {demo && <p className={styles.hint}>This is the demo board. It never syncs; open the app without ?demo=1 to set up sync.</p>}
+      {demo && (
+        <>
+          <p className={styles.hint}>This is the demo board. It never syncs. Leave the demo to set up sync on your own board.</p>
+          <button type="button" className={styles.linkButton} onClick={leaveDemo}>
+            <LogOut size={13} strokeWidth={1.75} aria-hidden="true" />
+            Leave demo
+          </button>
+        </>
+      )}
 
       {showFlow ? (
         <SyncSetupFlow

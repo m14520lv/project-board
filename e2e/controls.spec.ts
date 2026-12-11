@@ -29,6 +29,14 @@ interface Case {
 
 const header: Case[] = [
   {
+    name: /^Leave demo$/,
+    run: async (page) => {
+      await banner(page).getByRole('button', { name: 'Leave demo' }).click();
+      await expect(page).not.toHaveURL(/demo=1/);
+      await expect(banner(page).getByRole('group', { name: 'Demo board' })).toHaveCount(0);
+    },
+  },
+  {
     name: /^Search/,
     run: async (page) => {
       await banner(page).getByRole('button', { name: /^Search/ }).click();

@@ -1,8 +1,8 @@
-import { Plus, Search, Settings, Sparkles } from 'lucide-react';
+import { LogOut, Plus, Search, Settings, Sparkles } from 'lucide-react';
 import { memo } from 'react';
 import { useScrolled } from '../hooks/useScrolled';
 import { isMac, modKey } from '../lib/platform';
-import { openCapture } from '../store/actions';
+import { leaveDemo, openCapture } from '../store/actions';
 import { useBoard } from '../store/board';
 import { LiveSyncDot } from './SyncDot';
 import { Tooltip } from './Tooltip';
@@ -22,10 +22,26 @@ function HeaderView({ onNewProject, onOpenSearch, onOpenSettings }: HeaderProps)
   const scrolled = useScrolled(GLASS_AFTER_PX);
   const searchKey = modKey('K');
   const ai = useBoard((s) => s.board?.settings.ai ?? false);
+  const demo = useBoard((s) => s.mode === 'demo');
 
   return (
     <header className={styles.header} data-scrolled={scrolled ? '' : undefined}>
-      <h1 className={styles.wordmark}>Projects</h1>
+      <div className={styles.brand} data-demo={demo ? '' : undefined}>
+        <h1 className={styles.wordmark}>Projects</h1>
+        {demo && (
+          <div className={styles.demo} role="group" aria-label="Demo board" data-demo-badge="">
+            <span className={styles.demoLabel} aria-hidden="true">
+              Demo<span className={styles.demoWord}> board</span>
+            </span>
+            <Tooltip content="Back to your own board">
+              <button type="button" className={styles.leave} onClick={leaveDemo}>
+                <LogOut size={13} strokeWidth={1.75} aria-hidden="true" />
+                Leave demo
+              </button>
+            </Tooltip>
+          </div>
+        )}
+      </div>
 
       <div className={styles.center}>
         <button

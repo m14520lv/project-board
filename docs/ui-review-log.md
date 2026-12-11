@@ -4,6 +4,26 @@ Screenshot review loop (SPEC §14.4), run after every milestone with at least 2 
 
 ---
 
+## Leaving the demo (2026-12-11, D-158)
+
+New states: the demo board's header pill at rest and hovered (with its tooltip), in light and dark at 1440, 768, and 390 px, in Chromium and WebKit; ⌘K with "Leave demo"; Settings → Sync on the demo.
+
+### Pass 1
+| # | Checklist item | Finding | Fix |
+|---|---|---|---|
+| 1 | Nothing clips at 390 px | With AI on, the demo's header has five icons; "Projects" plus "Demo · Leave demo" ran under the search button. | Below 600 px on the demo the pill takes the wordmark's place (the wordmark stays the `h1`). |
+| 2 | Words over jargon | Settings → Sync on the demo said "open the app without ?demo=1". | "It never syncs. Leave the demo to set up sync on your own board." with a Leave demo button. |
+| 3 | DO TODAY / ADDRESS stay loudest | At 1440 the pill is `--font-meta`, gray, unfilled, and reads after the wordmark and well under the plan pills. | None. |
+
+### Pass 2
+| # | Checklist item | Finding | Fix |
+|---|---|---|---|
+| 1 | Nothing clips at 390 px | Still 5 px into the search button's box with both "Demo" and "Leave demo". | Below 600 px only "Leave demo" shows, with its exit icon; the group keeps the "Demo board" name for screen readers. Now well clear in both engines. |
+| 2 | Intentional details | Hover: `--hover` fill on the button half only, tooltip "Back to your own board" below it, glass. Dark: the ring reads at rest without a fill. 768 px: "Projects · Demo · Leave demo" with plenty of room. | None. |
+| 3 | Snapshots | The 1440 baselines still passed without the pill (faint gray text sits under the color threshold). | Regenerated all 16 on purpose; each differs only inside the pill's box. |
+
+---
+
 ## Bridge failure states (2026-12-11, D-157)
 Settings → tracker section with the bridge answering `needs_network`, in light and dark at 1440 and 390 (WebKit).
 
