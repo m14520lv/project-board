@@ -41,6 +41,8 @@ export interface TrackerState {
   sends: Record<string, SendState>;
   /** While waiting for Allow: the bridge's Allow page, never a secret. */
   pairingUrl: string | null;
+  /** The browser blocked the Allow window, so Settings leads with its link (D-149). */
+  pairingBlocked: boolean;
   /** What the last bridge check found (D-148): null until one ran. */
   reach: BridgeReach | null;
   probing: boolean;
@@ -49,6 +51,7 @@ export interface TrackerState {
 export const useTracker = create<TrackerState>(() => ({
   connection: bridge.getToken() ? 'checking' : 'unpaired',
   pairingUrl: null,
+  pairingBlocked: false,
   reach: null,
   probing: false,
   info: null,
@@ -166,6 +169,19 @@ export function startTracker(): void {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible' && Date.now() - lastRun > REFRESH_MS) void syncTracker();
   });
+  // Another tab of the app connected or disconnected, e.g. one the Allow page's "Return to Project Board" opened.
+  window.addEventListener('storage', (e) => {
+    if (e.key !== bridge.TOKEN_KEY && e.key !== null) return;
+    if (bridge.getToken()) {
+      pairing?.stop();
+      if (useTracker.getState().connection === 'unpaired') set({ connection: 'checking', failures: 0 });
+      void syncTracker();
+    } else if (useTracker.getState().connection !== 'unpaired') {
+      window.clearTimeout(timer);
+      onDisconnect();
+      set({ connection: 'unpaired', info: null, lastSyncAt: null, failures: 0 });
+    }
+  });
   if (bridge.getToken()) void syncTracker();
 }
 
@@ -180,6 +196,7 @@ export async function probeBridge(): Promise<boolean> {
     const info = await bridge.health();
     set({ reach: 'found', probing: false, ...(bridge.getToken() ? {} : { info }) });
     adoptInfo(info);
+    if (!bridge.getToken()) void bridge.preparePairing().catch(() => undefined);
     return true;
   } catch (err) {
     if (err instanceof BridgeError && err.kind !== 'offline') {
@@ -194,23 +211,39 @@ export async function probeBridge(): Promise<boolean> {
 
 let pairing: bridge.PairSession | null = null;
 
-/** Settings → Connect: after Allow on the bridge's page, the app claims a per-browser token from the bridge. */
+/**
+ * Settings → Connect: after Allow on the bridge's page, the app claims a per-browser token from the bridge. The window
+ * opens before anything is awaited, while the click still counts as the user's: Safari blocks it otherwise (D-149).
+ */
 export async function connectBridge(): Promise<'paired' | 'cancelled' | 'expired' | 'not_running'> {
+  const { popup, challenge } = bridge.openAllowWindow();
   if (!(await probeBridge())) {
+    popup?.close();
     set({ connection: bridge.getToken() ? 'offline' : 'unpaired' });
     return 'not_running';
   }
   pairing?.stop();
-  const session = await bridge.startPairing().catch(() => null);
-  if (!session) return 'cancelled';
+  const ticket = await bridge.takeTicket().catch(() => null);
+  if (!ticket || (challenge !== null && ticket.challenge !== challenge)) {
+    popup?.close();
+    return 'cancelled';
+  }
+  const session = bridge.startPairing(ticket, popup);
   pairing = session;
-  set({ pairingUrl: session.url });
+  set({ pairingUrl: session.url, pairingBlocked: session.blocked });
   const result = await session.done;
   if (pairing === session) {
     pairing = null;
-    set({ pairingUrl: null });
+    set({ pairingUrl: null, pairingBlocked: false });
   }
-  if (result === 'cancelled' || result === 'expired') return result;
+  void bridge.preparePairing().catch(() => undefined);
+  if (result === 'cancelled' || result === 'expired') {
+    if (!bridge.getToken()) return result;
+    // Another tab of the app connected while this one waited.
+    set({ connection: 'checking', failures: 0 });
+    void syncTracker();
+    return 'paired';
+  }
   bridge.setToken(result.token);
   adoptInfo(result.info);
   set({ connection: 'checking', failures: 0 });

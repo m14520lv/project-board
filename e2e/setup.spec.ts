@@ -40,6 +40,8 @@ test('a first run walks through data, connections, and features, and Done sticks
   await expect(sheet(page)).toHaveAccessibleName('Connections');
   // The fixture refuses every request to the bridge port, so this is "not installed".
   await expect(sheet(page).getByText('Bridge: Not found on this Mac')).toBeVisible();
+  // D-152: a red dot beside the reason.
+  await expect(sheet(page).locator('p[data-state]').filter({ hasText: /^Bridge: / })).toHaveAttribute('data-state', 'error');
   const origin = new URL(page.url()).origin;
   await expect(sheet(page).locator('code')).toHaveText(`npm run bridge:install -- --origin ${origin}`);
   await expectNoSeriousA11yViolations(page);
@@ -122,7 +124,12 @@ test('with a running bridge, Connections says so and drops the install hint', as
   await footer(page, 'Get started').click();
   await footer(page, 'Next').click();
   await expect(sheet(page).getByText('Bridge: Running on this Mac')).toBeVisible();
+  // D-152: running but not yet connected is gray; the next step connects it, and until then it says Disconnected in red.
+  const line = sheet(page).locator('p[data-state]').filter({ hasText: /^Bridge: / });
+  await expect(line).toHaveAttribute('data-state', 'local');
   await expect(sheet(page).locator('code')).toHaveCount(0);
   await footer(page, 'Next').click();
   await expect(sheet(page).getByRole('button', { name: 'Connect Work tracker' })).toBeVisible();
+  await expect(line).toHaveText('Bridge: Disconnected');
+  await expect(line).toHaveAttribute('data-state', 'error');
 });

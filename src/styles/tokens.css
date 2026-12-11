@@ -22,6 +22,9 @@
   --warn-bg: #fbe6d2;
   --alert-text: #9b2c24;
   --alert-bg: #fce4e2;
+  /* Connected: the state dot (3:1 on surfaces) and its word (AA), always beside that word (D-152). */
+  --ok: #5b8f48;
+  --ok-text: #3d6b30;
   --glass: rgba(255, 255, 255, 0.62);
   --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.6);
   --on-solid: #ffffff;
@@ -199,6 +202,8 @@
     --warn-bg: rgba(240, 176, 127, 0.14);
     --alert-text: #f29b93;
     --alert-bg: rgba(242, 155, 147, 0.14);
+    --ok: #86b872;
+    --ok-text: #9cc98a;
     --glass: rgba(37, 36, 33, 0.66);
     --glass-highlight: 0 0 #0000;
     --pill-today-bg: rgba(217, 119, 87, 0.2);
@@ -239,6 +244,8 @@
   --warn-bg: rgba(240, 176, 127, 0.14);
   --alert-text: #f29b93;
   --alert-bg: rgba(242, 155, 147, 0.14);
+  --ok: #86b872;
+  --ok-text: #9cc98a;
   --glass: rgba(37, 36, 33, 0.66);
   --glass-highlight: 0 0 #0000;
   --pill-today-bg: rgba(217, 119, 87, 0.2);

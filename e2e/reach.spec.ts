@@ -85,6 +85,8 @@ test.describe('first run', () => {
       const popupPromise = context.waitForEvent('page');
       await s.getByRole('button', { name: 'Connect Work tracker' }).click();
       const popup = await popupPromise;
+      // Clicked before the ticket is ready, the window opens blank and then goes to the Allow page (D-149).
+      await expect(popup.getByRole('button', { name: 'Allow' })).toBeVisible();
       expect(popup.url().startsWith(`${SECURE_BRIDGE}/pair?`)).toBe(true);
       await popup.getByRole('button', { name: 'Allow' }).click();
       await expect(s.getByText(/Bridge: Connected/)).toBeVisible();

@@ -275,6 +275,7 @@
   color: var(--surface);
   font: var(--font-control);
   font-weight: var(--fw-semibold);
+  text-decoration: none;
   transition:
     background-color var(--dur-fast) var(--ease-out),
     transform var(--dur-press) var(--ease-out);
@@ -309,23 +310,42 @@
   margin-top: var(--space-2);
 }
 
-.syncLine[data-state='error'] {
-  color: var(--alert-text);
-}
-
+/* Connected is a green dot, a problem a red one, waiting amber (D-152). The text stays gray; only the state word
+   (`.syncWord`) takes the dot's color, so the line never outshouts the board. */
 .syncLine[data-state='pending'] svg {
   color: var(--warn-text);
 }
 
+.syncLine[data-state='error'] svg {
+  color: var(--alert-text);
+}
+
 .syncDot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: var(--r-round);
   background-color: var(--text-3);
+}
+
+.syncLine[data-state='synced'] .syncDot {
+  background-color: var(--ok);
 }
 
 .syncLine[data-state='pending'] .syncDot {
   background-color: var(--warn-text);
+}
+
+.syncLine[data-state='error'] .syncDot {
+  background-color: var(--alert-text);
+}
+
+.syncLine[data-state='synced'] .syncWord {
+  color: var(--ok-text);
+}
+
+.syncLine[data-state='error'] .syncWord {
+  color: var(--alert-text);
 }
 
 /* Connect choice: three stacked options, the first (merge) focused. */

@@ -1,4 +1,4 @@
-import { AlertTriangle, CloudOff, RefreshCw } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 import { AnimatePresence } from 'motion/react';
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -114,7 +114,9 @@ function Connections() {
   const checking = probing || !checked;
   const missing = !paired && !checking && reach !== null && reach !== 'found' ? reach : null;
   const label = paired ? 'Connected to this browser' : checking ? 'Checking…' : missing ? reachLabel(missing) : 'Running on this Mac';
-  const blocked = missing !== null && missing !== 'absent';
+  // D-152: green once connected, amber while checking or waiting on the browser, red when it can't be reached. Running
+  // but not yet connected stays gray: the next step connects it.
+  const state = paired ? 'synced' : checking || missing === 'asking' ? 'pending' : missing ? 'error' : 'local';
 
   return (
     <section className={panel.section} aria-labelledby="setup-bridge">
@@ -125,15 +127,11 @@ function Connections() {
         The bridge is optional: a small helper on your Mac that links cards to {known ?? 'a work tracker'} and runs AI and your work
         calendar. Without it, everything else works the same.
       </p>
-      <p className={panel.syncLine} data-state={paired || (!checking && !missing) ? 'synced' : blocked ? 'pending' : 'local'} aria-live="polite">
-        {blocked ? (
-          <AlertTriangle size={13} strokeWidth={2} aria-hidden="true" />
-        ) : missing ? (
-          <CloudOff size={13} strokeWidth={2} aria-hidden="true" />
-        ) : (
-          <span className={panel.syncDot} aria-hidden="true" />
-        )}
-        Bridge: {label}
+      <p className={panel.syncLine} data-state={state} aria-live="polite">
+        <span className={panel.syncDot} aria-hidden="true" />
+        <span>
+          Bridge: <span className={panel.syncWord}>{label}</span>
+        </span>
       </p>
       {missing && <BridgeReachHelp reach={missing} />}
       {!paired && (

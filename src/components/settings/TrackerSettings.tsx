@@ -1,4 +1,4 @@
-import { AlertTriangle, CloudOff, ExternalLink, Plug, RefreshCw, Unplug } from 'lucide-react';
+import { ExternalLink, Plug, RefreshCw, Unplug } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useNow } from '../../hooks/useNow';
 import { reachLabel, type BridgeReach } from '../../logic/reach';
@@ -26,8 +26,14 @@ export function connectionLabel(c: Connection, name: string, reach: BridgeReach 
     case 'error':
       return 'Not responding. Retrying with backoff.';
     default:
-      return missing ? reachLabel(missing) : 'Not connected on this device';
+      return missing ? reachLabel(missing) : 'Disconnected';
   }
+}
+
+/** The status dot (D-152): green when connected, amber while something is on its way, red for every other state. */
+export function lineState(c: Connection, waiting: boolean, reach: BridgeReach | null): 'synced' | 'pending' | 'error' {
+  if (c === 'connected') return 'synced';
+  return waiting || c === 'checking' || reach === 'asking' ? 'pending' : 'error';
 }
 
 /**
@@ -47,8 +53,8 @@ export function TrackerSettings() {
     if (!paired) void probeBridge();
   }, [paired]);
   const missing = unreachableAs(t.reach);
+  const waiting = t.pairingUrl !== null || (t.probing && !paired);
   const showHelp = missing !== null && !t.pairingUrl && (t.connection === 'unpaired' || t.connection === 'offline');
-  const blocked = missing !== null && missing !== 'absent' && showHelp;
 
   const connect = async () => {
     setNote(null);
@@ -69,20 +75,12 @@ export function TrackerSettings() {
       {demo && <p className={styles.hint}>This is the demo board. It never connects; open the app without ?demo=1 to connect.</p>}
 
       <div inert={demo}>
-        <p
-          className={styles.syncLine}
-          data-state={t.connection === 'connected' ? 'synced' : blocked ? 'pending' : t.connection === 'checking' || !paired ? 'local' : 'error'}
-          aria-live="polite"
-        >
-          {blocked || t.connection === 'needs_login' || t.connection === 'error' ? (
-            <AlertTriangle size={13} strokeWidth={2} aria-hidden="true" />
-          ) : t.connection === 'offline' || showHelp ? (
-            <CloudOff size={13} strokeWidth={2} aria-hidden="true" />
-          ) : (
-            <span className={styles.syncDot} aria-hidden="true" />
-          )}
-          Bridge: {t.pairingUrl ? 'Waiting for Allow…' : t.probing && !paired ? 'Checking…' : connectionLabel(t.connection, name, t.reach)}
-          {paired && t.lastSyncAt !== null && ` · ${formatSynced(t.lastSyncAt, now)}`}
+        <p className={styles.syncLine} data-state={lineState(t.connection, waiting, t.reach)} aria-live="polite">
+          <span className={styles.syncDot} aria-hidden="true" />
+          <span>
+            Bridge: <span className={styles.syncWord}>{t.pairingUrl ? 'Waiting for Allow…' : waiting ? 'Checking…' : connectionLabel(t.connection, name, t.reach)}</span>
+            {paired && t.lastSyncAt !== null && ` · ${formatSynced(t.lastSyncAt, now)}`}
+          </span>
         </p>
 
         {showHelp && missing && <BridgeReachHelp reach={missing} />}
@@ -107,7 +105,7 @@ export function TrackerSettings() {
             </>
           ) : t.pairingUrl ? (
             <>
-              <a className={styles.button} href={t.pairingUrl} target="_blank" rel="noopener noreferrer">
+              <a className={t.pairingBlocked ? styles.primary : styles.button} href={t.pairingUrl} target="_blank" rel="noopener noreferrer">
                 <ExternalLink size={14} strokeWidth={1.75} aria-hidden="true" />
                 Open the Allow page
               </a>
@@ -123,7 +121,11 @@ export function TrackerSettings() {
           )}
         </div>
         {t.pairingUrl && (
-          <p className={styles.hint}>Click Allow on the bridge’s page, in a popup or a new tab. This connects on its own; then you can close that page.</p>
+          <p className={styles.hint}>
+            {t.pairingBlocked
+              ? 'Your browser blocked the Allow window. Open the Allow page, click Allow, and come back. This connects on its own.'
+              : 'Click Allow on the bridge’s page, in a popup or a new tab. This connects on its own; then you can close that page.'}
+          </p>
         )}
         {note && (
           <p className={styles.hint} role="status">

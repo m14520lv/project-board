@@ -19,7 +19,7 @@ const bridgeOrigins = (): string[] =>
 let active: string | null = null;
 /** The origin the last good check reached, else http. */
 export const bridgeOrigin = (): string => active ?? BRIDGE_HTTP_ORIGIN;
-const TOKEN_KEY = 'project-board:bridge-token';
+export const TOKEN_KEY = 'project-board:bridge-token';
 const READ_TIMEOUT_MS = 15_000;
 const POST_TIMEOUT_MS = 30_000;
 /** The bridge waits up to 60 s on the model; this leaves room for the upload. */
@@ -278,31 +278,89 @@ export function readClaim(raw: unknown): PairOutcome | 'waiting' {
 export interface PairSession {
   /** The Allow page, for when the browser didn't show it. */
   url: string;
+  /** The browser blocked the Allow window: the page has to come from the in-app link. */
+  blocked: boolean;
   done: Promise<PairOutcome>;
   /** Stops waiting, as if cancelled. */
   stop(): void;
 }
 
+/** A one-time verifier and its SHA-256. The verifier never leaves this page. */
+export interface PairTicket {
+  verifier: string;
+  challenge: string;
+}
+
+let ticket: PairTicket | null = null;
+let preparing: Promise<PairTicket> | null = null;
+
 /**
- * §17.5 pairing. Opens the bridge's Allow page with the SHA-256 of a one-time verifier that never leaves this page, then
- * claims the token from the bridge with that verifier once the user allows. That needs no `window.opener`, which some
- * browsers drop (they open the page as a plain tab). The claim repeats every 1.5 s, at once on focus or when the tab
- * shows again, and when the page nudges us. Only the bridge origin's messages count; an older bridge still posts the
- * token itself, which is accepted only from the window we opened.
+ * Makes the next pairing's ticket ahead of the click. Safari allows a window only while the click is still being
+ * handled, and hashing is async, so Connect must not hash first (D-149).
  */
-export async function startPairing(): Promise<PairSession> {
-  const verifier = base64url(crypto.getRandomValues(new Uint8Array(32)));
-  const challenge = base64url(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))));
+export function preparePairing(): Promise<PairTicket> {
+  if (ticket) return Promise.resolve(ticket);
+  preparing ??= (async () => {
+    const verifier = base64url(crypto.getRandomValues(new Uint8Array(32)));
+    const challenge = base64url(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))));
+    ticket = { verifier, challenge };
+    return ticket;
+  })().finally(() => (preparing = null));
+  return preparing;
+}
+
+/** Hands out the prepared ticket once. */
+export async function takeTicket(): Promise<PairTicket> {
+  const t = ticket ?? (await preparePairing());
+  if (ticket === t) ticket = null;
+  return t;
+}
+
+/** The Allow page for this app. `return` is where the page sends the user back; the bridge accepts it only on this origin. */
+export const pairUrl = (from: string, challenge: string): string =>
+  `${from}/pair?origin=${encodeURIComponent(window.location.origin)}&challenge=${challenge}&return=${encodeURIComponent(window.location.origin + window.location.pathname)}`;
+
+const WINDOW_NAME = 'project-board-bridge';
+
+/**
+ * Opens the Allow window right now, from inside the click. With a ticket and a bridge origin already known it opens the
+ * Allow page itself; otherwise a blank window that `startPairing` points at the page. Null when the browser blocked it.
+ */
+export function openAllowWindow(): { popup: Window | null; challenge: string | null } {
+  const challenge = ticket && active ? ticket.challenge : null;
+  const url = challenge && active ? pairUrl(active, challenge) : 'about:blank';
+  return { popup: window.open(url, WINDOW_NAME, 'popup,width=460,height=600'), challenge };
+}
+
+/**
+ * §17.5 pairing, with the window the click opened (or null if it was blocked). The Allow page carries the SHA-256 of
+ * the ticket's verifier; once the user allows, the app claims the token from the bridge with the verifier. That needs
+ * no `window.opener`, which some browsers drop (they open the page as a plain tab, or reopen a blocked popup without
+ * one). The claim repeats every 1.5 s, at once on focus or when the tab shows again, and when the page nudges us. The
+ * bridge learns the challenge only when the page loads, so "expired" counts only once a claim has answered "waiting";
+ * until then the user may still be opening a blocked page. Only the bridge origin's messages count; an older bridge
+ * still posts the token itself, which is accepted only from the window we opened.
+ */
+export function startPairing(t: PairTicket, popup: Window | null): PairSession {
+  const { verifier } = t;
   const from = bridgeOrigin();
-  const url = `${from}/pair?origin=${encodeURIComponent(window.location.origin)}&challenge=${challenge}`;
-  const popup = window.open(url, 'project-board-bridge', 'popup,width=460,height=600');
+  const url = pairUrl(from, t.challenge);
+  if (popup && !popup.closed) {
+    try {
+      // Same-origin only while it's still the blank window; once on the bridge's page, reading it throws.
+      if (popup.location.href === 'about:blank') popup.location.replace(url);
+    } catch {
+      // Already showing the Allow page.
+    }
+  }
 
   let finish: (value: PairOutcome) => void = () => undefined;
   const done = new Promise<PairOutcome>((resolve) => (finish = resolve));
   let over = false;
   let claiming = false;
   let claims = true;
-  const deadline = Date.now() + PAIR_TTL_MS;
+  let seen = false;
+  let deadline = Date.now() + PAIR_TTL_MS;
 
   const end = (value: PairOutcome) => {
     if (over) return;
@@ -322,6 +380,11 @@ export async function startPairing(): Promise<PairSession> {
       const answer = readClaim(
         await call('/pair/claim', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ verifier }) }, 4000),
       );
+      if (answer === 'waiting' && !seen) {
+        seen = true;
+        deadline = Math.max(deadline, Date.now() + PAIR_TTL_MS);
+      }
+      if (answer === 'expired' && !seen) return;
       if (answer !== 'waiting') end(answer);
     } catch (err) {
       // A bridge from before claims: its page posts the token to us instead.
@@ -351,5 +414,5 @@ export async function startPairing(): Promise<PairSession> {
     if (!claims && Date.now() > deadline) end('expired');
     void check();
   }, PAIR_POLL_MS);
-  return { url, done, stop: () => end('cancelled') };
+  return { url, blocked: popup === null, done, stop: () => end('cancelled') };
 }

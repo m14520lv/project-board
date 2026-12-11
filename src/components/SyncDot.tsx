@@ -12,8 +12,9 @@ export type SyncState = 'local' | 'synced' | 'syncing' | 'pending' | 'error';
 /** A tracker problem worth surfacing in the header (§17.5), or null. */
 export function trackerIssue(c: Connection, name: string, reach: BridgeReach | null = null): { state: SyncState; text: string } | null {
   if (c === 'needs_login') return { state: 'error', text: `${name}: sign-in needed` };
-  if (c === 'offline') return { state: 'pending', text: `${name}: ${reachReason(reach)}` };
-  if (c === 'error') return { state: 'pending', text: `${name}: not responding` };
+  // Red, like the Settings line: the bridge is disconnected for now (D-152).
+  if (c === 'offline') return { state: 'error', text: `${name}: ${reachReason(reach)}` };
+  if (c === 'error') return { state: 'error', text: `${name}: not responding` };
   return null;
 }
 

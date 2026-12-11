@@ -4,6 +4,25 @@ Screenshot review loop (SPEC §14.4), run after every milestone with at least 2 
 
 ---
 
+## Safari's popup blocker and the bridge status dot (2026-12-10, D-149, D-152)
+
+New states: Settings' bridge line connected, disconnected, waiting with the Allow window blocked, and not found; setup's Bridge and Features steps; the bridge's Allow page after Allow (its own repo). Shots from a one-off Playwright script against the fake bridge, in WebKit, light and dark at 1440 and 390, plus the demo board at both sizes; the Allow page from a throwaway bridge copy at 460 × 600.
+
+### Pass 1
+| # | Finding | Fix |
+|---|---|---|
+| 1 | Allow page after Allow: Cancel and Allow are disabled but looked exactly as before, so Allow still read as the next step. | Disabled buttons on the bridge's pages fade to 45% with a default cursor. |
+| 2 | Blocked Allow window: the one thing to do next, Open the Allow page, was a plain secondary button beside Cancel. | While the window is blocked, that link is the section's primary button (ink fill); otherwise it stays secondary. |
+| 3 | The status dot shrank beside a wrapping line at 390 px, and the problem lines used a triangle or a cloud while the rest used a dot. | One 7 px dot (`flex: none`) for every state: green for connected, red for disconnected or unreachable, amber while waiting, with the state word in the dot's color and the rest of the line gray. |
+
+### Pass 2
+- Connected ("Bridge: Connected · Synced just now"), Disconnected, and Not found read at a glance in both themes without outweighing the section heading or the buttons; the detail after the word stays gray.
+- Dark: the neutral dot (setup's "Running on this Mac") on `--text-4` nearly disappeared. It's back on `--text-3`.
+- Demo board at 1440 and 390, light and dark: unchanged (the header dot is gray while synced). No further issues in these states.
+
+### Pass 3 (after rebasing onto D-150 and D-151)
+- Settings' tracker section, WebKit, light and dark at 1440 and 390: Connected (green dot, green word, "· Synced just now" gray), Disconnected (red dot and word), and Not found on this Mac (red, with the install hint below). The dot stays 7 px and centered on the first line at 390, and nothing in the section outweighs its heading or the buttons. No new issues.
+
 ## Status row: trailing marker and More/Less (2026-12-10, D-151)
 
 New states: a linked card's status at rest, hovered, and keyboard-focused, with the send arrow and with the Sent check; a long status unfolded, at rest and hovered; and the demo board, in light and dark at 1440 and 390 (390 with touch). The linked cards come from a one-off Playwright script against the fake bridge; the demo board from `?demo=1`.

@@ -148,6 +148,8 @@ export class FakeBridge {
   readonly pairings = new Map<string, FakePairing>();
   /** Every verifier the app has claimed with, in order. */
   readonly claims: string[] = [];
+  /** What each claim answered, in order. */
+  readonly claimAnswers: string[] = [];
   legacyPairing: boolean;
   readonly secure: boolean;
   /** More capabilities and authorized endpoints, from helpers like `e2e/chatBridge.ts`. The first answer wins. */
@@ -201,8 +203,14 @@ export class FakeBridge {
   }
 
   private async attach(context: BrowserContext) {
-    await context.route(`${BRIDGE}/**`, (route) => this.handle(route));
-    if (this.secure) await context.route(`${SECURE_BRIDGE}/**`, (route) => this.handle(route));
+    // Connect closes the Allow window it opened when the bridge turns out not to answer; that window's request can
+    // still be in here when it goes.
+    const handle = (route: Route) =>
+      this.handle(route).catch((err: unknown) => {
+        if (!(err instanceof Error && /has been closed/.test(err.message))) throw err;
+      });
+    await context.route(`${BRIDGE}/**`, handle);
+    if (this.secure) await context.route(`${SECURE_BRIDGE}/**`, handle);
   }
 
   private cors(origin: string | undefined): Record<string, string> {
@@ -260,11 +268,14 @@ export class FakeBridge {
       this.claims.push(verifier);
       const challenge = await sha256(verifier);
       const pairing = this.pairings.get(challenge);
-      if (!pairing) return this.json(route, 200, { status: 'expired' }, origin);
-      if (pairing.origin !== origin) return route.fulfill({ status: 403, contentType: 'application/json', body: '{"error":"forbidden_origin"}' });
-      if (pairing.state === 'waiting') return this.json(route, 200, { status: 'waiting' }, origin);
+      if (pairing && pairing.origin !== origin) return route.fulfill({ status: 403, contentType: 'application/json', body: '{"error":"forbidden_origin"}' });
+      const status = !pairing ? 'expired' : pairing.state === 'approved' ? 'paired' : pairing.state;
+      this.claimAnswers.push(status);
+      if (status !== 'paired') {
+        if (status === 'cancelled') this.pairings.delete(challenge);
+        return this.json(route, 200, { status }, origin);
+      }
       this.pairings.delete(challenge);
-      if (pairing.state === 'cancelled') return this.json(route, 200, { status: 'cancelled' }, origin);
       this.tokens.add(BRIDGE_TOKEN);
       return this.json(route, 200, { status: 'paired', token: BRIDGE_TOKEN, bridge: info }, origin);
     }
@@ -328,7 +339,8 @@ export class FakeBridge {
 
   /**
    * The Allow page. Like the real one, it registers the app's challenge for that exact origin and only records consent;
-   * the app claims the token itself. A legacy bridge's page posts the token to the opener instead.
+   * the app claims the token itself. A legacy bridge's page posts the token to the opener instead. After Allow it tries
+   * to close itself and shows "Return to Project Board", linking only to the allowed origin (`return`'s path on it).
    */
   private pairPage(route: Route, url: URL) {
     const origin = url.searchParams.get('origin') ?? '';
@@ -336,10 +348,12 @@ export class FakeBridge {
     const raw = url.searchParams.get('challenge');
     const challenge = ok && !this.legacyPairing && raw && /^[A-Za-z0-9_-]{43}$/.test(raw) ? raw : null;
     if (challenge && !this.pairings.has(challenge)) this.pairings.set(challenge, { origin, state: 'waiting' });
+    const back = returnUrl(url.searchParams.get('return') ?? '', origin);
     const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Allow</title></head><body>
 <main><h1>Allow Project Board to use Work tracker?</h1>
 ${ok ? '<button id="allow" type="button">Allow</button><button id="cancel" type="button">Cancel</button>' : '<p>Not allowed.</p>'}
-<p id="status" role="status"></p></main>
+<p id="status" role="status"></p>
+${ok ? `<p id="back" hidden><a href="${back.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}">Return to Project Board</a></p>` : ''}</main>
 <script>
 const origin = ${JSON.stringify(origin)};
 const challenge = ${JSON.stringify(challenge)};
@@ -353,8 +367,9 @@ document.getElementById('allow')?.addEventListener('click', async () => {
   if (challenge) tell({ type: 'project-board-bridge:approved' });
   else tell({ type: 'project-board-bridge:paired', token: answer.token,
     bridge: { name: 'Work tracker', label: 'WT', loginCommand: 'tracker login', loginHint: 'Sign in to the tracker' } });
-  status.textContent = 'Connected. You can close this tab and return to Project Board.';
-  if (window.opener) setTimeout(() => window.close(), 50);
+  status.textContent = 'Connected.';
+  document.getElementById('back').hidden = false;
+  setTimeout(() => window.close(), 50);
 });
 document.getElementById('cancel')?.addEventListener('click', async () => {
   if (challenge) await post('/pair/cancel');
@@ -364,6 +379,17 @@ document.getElementById('cancel')?.addEventListener('click', async () => {
 </script></body></html>`;
     return route.fulfill({ status: 200, contentType: 'text/html', body: html });
   }
+}
+
+/** The real bridge's rule for the Allow page's way back: `return`'s origin + path, only on the allowed origin. */
+function returnUrl(raw: string, origin: string): string {
+  try {
+    const u = new URL(raw);
+    if (u.origin === origin && !u.username && !u.password) return `${u.origin}${u.pathname}`;
+  } catch {
+    // Not a URL.
+  }
+  return `${origin}/`;
 }
 
 async function sha256(text: string): Promise<string> {

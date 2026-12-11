@@ -578,9 +578,11 @@ test.describe('pairing', () => {
     await expect(settings.getByText(/This connects on its own/)).toBeVisible();
     await popup.evaluate(() => {
       window.opener = null;
+      window.close = () => undefined;
     });
     await popup.getByRole('button', { name: 'Allow' }).click();
-    await expect(popup.getByText('Connected. You can close this tab and return to Project Board.')).toBeVisible();
+    await expect(popup.getByText('Connected.')).toBeVisible();
+    await expect(popup.getByRole('link', { name: 'Return to Project Board' })).toHaveAttribute('href', `${APP_ORIGIN}/project-board/`);
     await expect(settings.getByText(/Bridge: Connected/)).toBeVisible();
     expect(await page.evaluate((k) => localStorage.getItem(k), TOKEN_KEY)).toBe(BRIDGE_TOKEN);
     await expect(settings.getByText(/Waiting for Allow|This connects on its own/)).toHaveCount(0);
@@ -599,6 +601,122 @@ test.describe('pairing', () => {
     expect(await tab.evaluate(() => window.opener)).toBeNull();
     await tab.getByRole('button', { name: 'Allow' }).click();
     await expect(settings.getByText(/Bridge: Connected/)).toBeVisible();
+  });
+
+  test('Connect opens the Allow window inside the click, so Safari’s popup rule lets it through (D-149)', async ({ page, context }) => {
+    const bridge = await setup(page, [checkout()], { paired: false });
+    // Like Safari: a window opened anywhere but inside the user's click (say, after an await) is blocked.
+    await page.addInitScript(() => {
+      const opens: { url: string; during: string | null }[] = [];
+      (window as unknown as { __opens: typeof opens }).__opens = opens;
+      const real = window.open.bind(window);
+      window.open = ((url?: string | URL, target?: string, features?: string) => {
+        const during = window.event?.type ?? null;
+        opens.push({ url: String(url), during });
+        return during === 'click' ? real(url, target, features) : null;
+      }) as typeof window.open;
+    });
+    await page.reload();
+    await openSettings(page);
+    const settings = page.getByRole('dialog', { name: 'Settings' });
+    await expect.poll(() => bridge.log.filter((l) => l.path === '/health').length).toBeGreaterThan(0);
+    const popupPromise = context.waitForEvent('page');
+    await settings.getByRole('button', { name: 'Connect Work tracker' }).click();
+    const popup = await popupPromise;
+    const opens = await page.evaluate(() => (window as unknown as { __opens: { url: string; during: string | null }[] }).__opens);
+    expect(opens.map((o) => o.during)).toEqual(['click']);
+    await expect(popup.getByRole('heading', { name: 'Allow Project Board to use Work tracker?' })).toBeVisible();
+    expect(popup.url().startsWith(`${BRIDGE}/pair?`)).toBe(true);
+    await expect(settings.getByText(/blocked the Allow window/)).toHaveCount(0);
+    await popup.getByRole('button', { name: 'Allow' }).click();
+    await expect(settings.getByText(/Bridge: Connected/)).toBeVisible();
+  });
+
+  test('a blocked Allow window: the in-app link opens it, and Allow connects without clicking Connect again (D-149)', async ({ page, context }) => {
+    const bridge = await setup(page, [checkout()], { paired: false });
+    await page.addInitScript(() => {
+      (window as unknown as { __opens: number }).__opens = 0;
+      window.open = (() => {
+        (window as unknown as { __opens: number }).__opens++;
+        return null;
+      }) as typeof window.open;
+    });
+    await page.reload();
+    await openSettings(page);
+    const settings = page.getByRole('dialog', { name: 'Settings' });
+    await settings.getByRole('button', { name: 'Connect Work tracker' }).click();
+    await expect(settings.getByText('Bridge: Waiting for Allow…')).toBeVisible();
+    await expect(settings.getByText('Your browser blocked the Allow window. Open the Allow page, click Allow, and come back. This connects on its own.')).toBeVisible();
+    // The bridge hasn't seen the page yet, so it answers "expired"; the app keeps waiting.
+    await expect.poll(() => bridge.claimAnswers, { timeout: 10_000 }).toContain('expired');
+    await expect(settings.getByText('Bridge: Waiting for Allow…')).toBeVisible();
+    await expect(settings.getByText(/timed out/)).toHaveCount(0);
+    await expectNoSeriousA11yViolations(page);
+
+    const link = settings.getByRole('link', { name: 'Open the Allow page' });
+    const href = new URL((await link.getAttribute('href'))!);
+    expect(href.origin).toBe(BRIDGE);
+    expect(href.searchParams.get('return')).toBe(`${APP_ORIGIN}/project-board/`);
+    const tabPromise = context.waitForEvent('page');
+    await link.click();
+    const tab = await tabPromise;
+    expect(await tab.evaluate(() => window.opener)).toBeNull();
+    const closed = tab.waitForEvent('close');
+    await tab.getByRole('button', { name: 'Allow' }).click();
+    await closed;
+    await page.bringToFront();
+    await expect(settings.getByText(/Bridge: Connected/)).toBeVisible();
+    expect(await page.evaluate((k) => localStorage.getItem(k), TOKEN_KEY)).toBe(BRIDGE_TOKEN);
+    expect(await page.evaluate(() => (window as unknown as { __opens: number }).__opens)).toBe(1);
+  });
+
+  test('where the Allow page can’t close, its way back goes only to the app, which opens connected (D-149)', async ({ page, context }) => {
+    const bridge = await setup(page, [checkout()], { paired: false });
+    await openSettings(page);
+    const settings = page.getByRole('dialog', { name: 'Settings' });
+    const popupPromise = context.waitForEvent('page');
+    await settings.getByRole('button', { name: 'Connect Work tracker' }).click();
+    const popup = await popupPromise;
+    await expect(popup.getByRole('heading', { name: 'Allow Project Board to use Work tracker?' })).toBeVisible();
+    const allowUrl = new URL(popup.url());
+    expect(allowUrl.searchParams.get('return')).toBe(`${APP_ORIGIN}/project-board/`);
+    await popup.evaluate(() => {
+      window.opener = null;
+      window.close = () => undefined;
+    });
+    await popup.getByRole('button', { name: 'Allow' }).click();
+    const back = popup.getByRole('link', { name: 'Return to Project Board' });
+    await expect(back).toHaveAttribute('href', `${APP_ORIGIN}/project-board/`);
+    await expect(settings.getByText(/Bridge: Connected/)).toBeVisible();
+    // Followed in a page of its own: WebKit swaps the opener-less popup's process on the cross-origin navigation.
+    const app = await context.newPage();
+    await app.goto((await back.getAttribute('href'))!);
+    await openSettings(app);
+    await expect(app.getByRole('dialog', { name: 'Settings' }).getByText(/Bridge: Connected/)).toBeVisible();
+
+    // A forged way back to another origin falls back to the app's own root.
+    for (const forged of ['https://evil.example/project-board/', 'javascript:alert(1)']) {
+      allowUrl.searchParams.set('return', forged);
+      const other = await context.newPage();
+      await other.goto(allowUrl.href);
+      await expect(other.locator('#back a')).toHaveAttribute('href', `${APP_ORIGIN}/`);
+      await other.close();
+    }
+    expect(bridge.tokens.size).toBe(1);
+  });
+
+  test('a token another tab claimed connects this one too, and its Disconnect disconnects this one', async ({ page, context }) => {
+    const bridge = await setup(page, [checkout()], { paired: false });
+    await openSettings(page);
+    const settings = page.getByRole('dialog', { name: 'Settings' });
+    const other = await context.newPage();
+    await other.goto(page.url());
+    bridge.tokens.add(BRIDGE_TOKEN);
+    await expect(other.getByRole('main', { name: 'Board' }).locator('article').first()).toBeVisible();
+    await other.evaluate(([k, t]) => localStorage.setItem(k, t), [TOKEN_KEY, BRIDGE_TOKEN] as const);
+    await expect(settings.getByText(/Bridge: Connected/)).toBeVisible();
+    await other.evaluate((k) => localStorage.removeItem(k), TOKEN_KEY);
+    await expect(settings.getByRole('button', { name: 'Connect Work tracker' })).toBeVisible();
   });
 
   test('a pairing claim works once, and only from the app’s origin', async ({ page, context }) => {
@@ -636,6 +754,8 @@ test.describe('pairing', () => {
     const popupPromise = context.waitForEvent('page');
     await page.getByRole('button', { name: 'Connect Work tracker' }).click();
     const popup = await popupPromise;
+    // The app counts "expired" only once the bridge has seen the page (D-149).
+    await expect.poll(() => bridge.claimAnswers).toContain('waiting');
     bridge.expirePairings();
     await popup.getByRole('button', { name: 'Allow' }).click();
     await expect(popup.getByText('This request expired.')).toBeVisible();
@@ -686,5 +806,77 @@ test.describe('pairing', () => {
     const settings = page.getByRole('dialog', { name: 'Settings' });
     await expect(settings.getByText('Bridge: Not found on this Mac')).toBeVisible();
     await expect(settings.locator('code')).toHaveText(`npm run bridge:install -- --origin ${APP_ORIGIN}`);
+  });
+});
+
+test.describe('bridge status line (D-152)', () => {
+  /** The line's state, its state word, and whether the dot and the word wear the given tokens. */
+  async function readLine(page: Page) {
+    const line = page.getByRole('dialog', { name: 'Settings' }).locator('[data-settings-section="tracker"] p[data-state]');
+    await expect(line).toBeVisible();
+    return line.evaluate((p) => {
+      const probe = (v: string) => {
+        const el = document.createElement('span');
+        el.style.color = `var(${v})`;
+        p.append(el);
+        const c = getComputedStyle(el).color;
+        el.remove();
+        return c;
+      };
+      const dot = p.querySelector('span[aria-hidden="true"]')!;
+      const word = p.querySelector('span:not([aria-hidden]) > span')!;
+      const box = dot.getBoundingClientRect();
+      return {
+        state: p.dataset.state,
+        word: word.textContent,
+        dot: getComputedStyle(dot).backgroundColor,
+        wordColor: getComputedStyle(word).color,
+        lineColor: getComputedStyle(p).color,
+        size: [box.width, box.height],
+        tokens: { ok: probe('--ok'), okText: probe('--ok-text'), alert: probe('--alert-text'), text2: probe('--text-2') },
+      };
+    });
+  }
+
+  for (const scheme of ['light', 'dark'] as const) {
+    test(`${scheme}: green dot and "Connected" when connected, red dot and "Disconnected" when not, text stays gray`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      const bridge = await setup(page, [checkout()], { paired: true });
+      await syncNow(page);
+      await openSettings(page);
+      let line = await readLine(page);
+      expect(line.state).toBe('synced');
+      expect(line.word).toBe('Connected');
+      expect(line.dot).toBe(line.tokens.ok);
+      expect(line.wordColor).toBe(line.tokens.okText);
+      expect(line.lineColor).toBe(line.tokens.text2);
+      expect(line.size).toEqual([7, 7]);
+      await expectNoSeriousA11yViolations(page);
+
+      await page.getByRole('button', { name: 'Disconnect' }).click();
+      await expect(page.getByRole('button', { name: 'Connect Work tracker' })).toBeVisible();
+      line = await readLine(page);
+      expect(line.state).toBe('error');
+      expect(line.word).toBe('Disconnected');
+      expect(line.dot).toBe(line.tokens.alert);
+      expect(line.wordColor).toBe(line.tokens.alert);
+      expect(line.lineColor).toBe(line.tokens.text2);
+      await expectNoSeriousA11yViolations(page);
+
+      bridge.offline = true;
+      await page.getByRole('button', { name: 'Connect Work tracker' }).click();
+      await expect(page.getByText('Bridge: Not found on this Mac')).toBeVisible();
+      line = await readLine(page);
+      expect([line.state, line.dot]).toEqual(['error', line.tokens.alert]);
+    });
+  }
+
+  test('a paired bridge that stops answering turns the header dot red, with its words in the tooltip', async ({ page }) => {
+    await setup(page, [linkedCheckout()], { paired: true, offline: true });
+    const dot = page.getByRole('button', { name: /^Sync status: .*Work tracker: bridge not running/ });
+    await expect(dot).toHaveAttribute('data-state', 'error');
+    await openSettings(page);
+    const line = await readLine(page);
+    expect([line.state, line.word]).toEqual(['error', 'Not running on this Mac']);
   });
 });
