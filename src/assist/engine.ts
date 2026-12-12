@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import type { AiRequest } from '../logic/ai';
 import { applyEvents } from '../logic/calendar';
+import { bridgeRequirementText, deviceBridgeSupport } from '../lib/platform';
 import { useBoard } from '../store/board';
 import * as bridge from '../tracker/bridge';
 import { BridgeError, type BridgeInfo, type Capability } from '../tracker/bridge';
@@ -57,14 +58,14 @@ export async function refreshCalendar(): Promise<void> {
 }
 
 /** Why AI actions can't run here, or 'ready'. */
-export type AiAvailability = 'ready' | 'demo' | 'off' | 'unpaired' | 'needs_login' | 'unsupported';
+export type AiAvailability = 'ready' | 'demo' | 'off' | 'unavailable' | 'unpaired' | 'needs_login' | 'unsupported';
 
 export function aiAvailability(): AiAvailability {
   const { board, mode } = useBoard.getState();
   if (mode === 'demo') return 'demo';
   if (!board?.settings.ai) return 'off';
   const { connection } = useTracker.getState();
-  if (connection === 'unpaired') return 'unpaired';
+  if (connection === 'unpaired') return deviceBridgeSupport() === 'mac' ? 'unpaired' : 'unavailable';
   const ai = useAssist.getState().ai;
   if (ai === 'needs_login' || ai === 'no_signin') return 'needs_login';
   // Until the first /health answers, assume a paired bridge can; the call itself reports otherwise.
@@ -83,6 +84,10 @@ export function useAiAvailability(): AiAvailability {
 export const AVAILABILITY_TEXT: Record<Exclude<AiAvailability, 'ready'>, string> = {
   demo: 'AI runs through the bridge on your Mac, so it’s off on the demo board.',
   off: 'AI is turned off in Settings.',
+  // A getter: the words depend on the device (an iPhone says its own), read when shown.
+  get unavailable() {
+    return bridgeRequirementText();
+  },
   unpaired: 'AI runs through the bridge on your Mac. Connect it in Settings first.',
   needs_login: 'The bridge needs you to sign in again before it can reach the AI. See Settings.',
   unsupported: 'This bridge doesn’t offer AI yet. Update it, then reconnect.',

@@ -4,6 +4,25 @@ Screenshot review loop (SPEC §14.4), run after every milestone with at least 2 
 
 ---
 
+## Needs a Mac, in one line with the company network (2026-12-12, D-166)
+
+### Pass 1
+States: the tour's bridge stop and Settings → Tracker and Assist on a Mac with no bridge, on Windows, and on a Mac at 390 px, light and dark; the demo board in light and dark at 1440 and 390.
+
+| # | Checklist item | Finding | Fix |
+|---|---|---|---|
+| 1 | Intentional details | The requirements line left "yet." alone on its last line at 1440 and 390. | The line's words use `text-wrap: pretty`. |
+| 2 | Calm copy | Before any bridge answers, "Needs a Mac, and your tracker may need your company network (VPN). Windows isn’t supported yet." ran three lines in the tour. | Now "Needs a Mac, and maybe your company network (VPN). Windows isn’t supported yet.", two lines. |
+| 3 | Nothing competes / calm | On Windows the Assist section said "Needs a Mac. Windows isn’t supported yet." four times: once for the section, once under each switch. | The section drops its own line where every switch already says it; on a Mac it keeps it. |
+
+### Pass 2
+- The requirements line wraps in two balanced lines in the tour and Settings, light and dark, 1440 and 390, in `--text-3` with the laptop icon on its first line.
+- Windows: the tour stop shows only the line, the tracker section has no Connect, and Assist says it once per switch.
+- Demo board: unchanged, DO TODAY, DO TOMORROW, and ADDRESS still lead.
+- No further issues.
+
+---
+
 ## Chat to-dos explainer brought up to D-164 (2026-12-12)
 
 The Chat to-dos ⓘ card, pinned, at three moments of its loop, in light and dark at 1440 and 390 px (Chromium; WebKit headless drew the glass layers see-through in element and page shots alike, Settings included, so it was judged on Chromium).

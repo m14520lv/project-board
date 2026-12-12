@@ -15,6 +15,7 @@ import {
   type BridgeItem,
 } from '../logic/tracker';
 import { onDisconnect, onHealth } from '../assist/engine';
+import { deviceBridgeSupport } from '../lib/platform';
 import { useBoard } from '../store/board';
 import { useToasts } from '../store/toasts';
 import * as bridge from './bridge';
@@ -201,7 +202,8 @@ export function startTracker(): void {
  * settings, so every label uses it from then on. If nothing answers, says why (D-148). Resolves whether it answered.
  */
 export async function probeBridge(): Promise<boolean> {
-  if (useBoard.getState().mode !== 'local') return false;
+  // A device that can't run the bridge never asks for one, so Chromium never prompts it for local network access (D-166).
+  if (useBoard.getState().mode !== 'local' || deviceBridgeSupport() !== 'mac') return false;
   set({ probing: true });
   try {
     const info = await bridge.health();

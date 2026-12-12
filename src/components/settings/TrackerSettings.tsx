@@ -1,7 +1,8 @@
 import { ExternalLink, LogOut, Plug, RefreshCw, Unplug } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useNow } from '../../hooks/useNow';
-import { trackerNetworkNote } from '../../logic/network';
+import { deviceUnavailableText } from '../../lib/platform';
+import { networkNeed } from '../../logic/network';
 import { reachLabel, type BridgeReach } from '../../logic/reach';
 import { formatSynced } from '../../logic/tracker';
 import { leaveDemo } from '../../store/actions';
@@ -9,6 +10,7 @@ import { useBoard } from '../../store/board';
 import { cancelPairing, connectBridge, disconnectBridge, networkHint, probeBridge, syncTracker, useTracker, type Connection } from '../../tracker/engine';
 import trackerStyles from '../tracker/Tracker.module.css';
 import { BridgeReachHelp } from './BridgeReachHelp';
+import { BridgeRequirement } from './BridgeRequirement';
 import styles from '../SettingsPanel.module.css';
 
 /** What stands between this browser and the bridge, when something does (D-148). */
@@ -58,6 +60,8 @@ export function TrackerSettings() {
   const [note, setNote] = useState<string | null>(null);
   const name = t.info?.name ?? tracker?.name ?? 'Tracker';
   const paired = t.connection !== 'unpaired';
+  // D-166: a device that can't run the bridge gets the requirements line in place of the bridge's line, steps, and buttons.
+  const unavailable = !paired && deviceUnavailableText() !== null;
 
   useEffect(() => {
     if (!paired) void probeBridge();
@@ -82,6 +86,8 @@ export function TrackerSettings() {
         Link cards to {name} items through a small bridge on your Mac. Linked cards show the item’s status and import its updates. Other
         devices show the last synced data.
       </p>
+      {/* D-166: the Mac and the company network in one line; off the network, the state line's own hint says it instead. */}
+      <BridgeRequirement network={t.connection === 'needs_network' ? null : networkNeed(t.info, ['tracker'], 'maybe')} />
       {demo && (
         <>
           <p className={styles.hint}>This is the demo board. It never connects. Leave the demo to connect your own board.</p>
@@ -92,73 +98,70 @@ export function TrackerSettings() {
         </>
       )}
 
-      <div inert={demo}>
-        <p className={styles.syncLine} data-state={lineState(t.connection, waiting, t.reach)} aria-live="polite">
-          <span className={styles.syncDot} aria-hidden="true" />
-          <span>
-            Bridge: <span className={styles.syncWord}>{t.pairingUrl ? 'Waiting for Allow…' : waiting ? 'Checking…' : connectionLabel(t.connection, name, t.reach)}</span>
-            {paired && t.lastSyncAt !== null && ` · ${lastSynced(t.connection, formatSynced(t.lastSyncAt, now))}`}
-          </span>
-        </p>
-
-        {showHelp && missing && <BridgeReachHelp reach={missing} />}
-
-        {t.connection === 'needs_login' && t.info?.loginCommand && (
-          <p className={styles.hint}>
-            Run <code>{t.info.loginCommand}</code> in Terminal, then Sync now.
+      {!unavailable && (
+        <div inert={demo}>
+          <p className={styles.syncLine} data-state={lineState(t.connection, waiting, t.reach)} aria-live="polite">
+            <span className={styles.syncDot} aria-hidden="true" />
+            <span>
+              Bridge: <span className={styles.syncWord}>{t.pairingUrl ? 'Waiting for Allow…' : waiting ? 'Checking…' : connectionLabel(t.connection, name, t.reach)}</span>
+              {paired && t.lastSyncAt !== null && ` · ${lastSynced(t.connection, formatSynced(t.lastSyncAt, now))}`}
+            </span>
           </p>
-        )}
 
-        {t.connection === 'needs_network' ? (
-          <p className={styles.hint}>The bridge is running. {networkHint(t.info)}, then Sync now.</p>
-        ) : (
-          // D-163: up front, in the slot the failure's own hint takes once it happens.
-          t.info?.network.needs.includes('tracker') && <p className={styles.hint}>{trackerNetworkNote(t.info.networkHint)}</p>
-        )}
+          {showHelp && missing && <BridgeReachHelp reach={missing} />}
 
-        <div className={styles.buttons}>
-          {paired ? (
-            <>
-              <button type="button" className={styles.button} disabled={t.syncing} onClick={() => void syncTracker()}>
-                <RefreshCw size={14} strokeWidth={1.75} className={t.syncing ? trackerStyles.spin : undefined} aria-hidden="true" />
-                Sync now
-              </button>
-              <button type="button" className={styles.button} onClick={() => void disconnectBridge()}>
-                <Unplug size={14} strokeWidth={1.75} aria-hidden="true" />
-                Disconnect
-              </button>
-            </>
-          ) : t.pairingUrl ? (
-            <>
-              <a className={t.pairingBlocked ? styles.primary : styles.button} href={t.pairingUrl} target="_blank" rel="noopener noreferrer">
-                <ExternalLink size={14} strokeWidth={1.75} aria-hidden="true" />
-                Open the Allow page
-              </a>
-              <button type="button" className={styles.button} onClick={cancelPairing}>
-                Cancel
-              </button>
-            </>
-          ) : (
-            <button type="button" className={styles.button} onClick={() => void connect()}>
-              <Plug size={14} strokeWidth={1.75} aria-hidden="true" />
-              Connect {name}
-            </button>
+          {t.connection === 'needs_login' && t.info?.loginCommand && (
+            <p className={styles.hint}>
+              Run <code>{t.info.loginCommand}</code> in Terminal, then Sync now.
+            </p>
           )}
-        </div>
-        {t.pairingUrl && (
-          <p className={styles.hint}>
-            {t.pairingBlocked
-              ? 'Your browser blocked the Allow window. Open the Allow page, click Allow, and come back. This connects on its own.'
-              : 'Click Allow on the bridge’s page, in a popup or a new tab. This connects on its own; then you can close that page.'}
-          </p>
-        )}
-        {note && (
-          <p className={styles.hint} role="status">
-            {note}
-          </p>
-        )}
 
-      </div>
+          {t.connection === 'needs_network' && <p className={styles.hint}>The bridge is running. {networkHint(t.info)}, then Sync now.</p>}
+
+          <div className={styles.buttons}>
+            {paired ? (
+              <>
+                <button type="button" className={styles.button} disabled={t.syncing} onClick={() => void syncTracker()}>
+                  <RefreshCw size={14} strokeWidth={1.75} className={t.syncing ? trackerStyles.spin : undefined} aria-hidden="true" />
+                  Sync now
+                </button>
+                <button type="button" className={styles.button} onClick={() => void disconnectBridge()}>
+                  <Unplug size={14} strokeWidth={1.75} aria-hidden="true" />
+                  Disconnect
+                </button>
+              </>
+            ) : t.pairingUrl ? (
+              <>
+                <a className={t.pairingBlocked ? styles.primary : styles.button} href={t.pairingUrl} target="_blank" rel="noopener noreferrer">
+                  <ExternalLink size={14} strokeWidth={1.75} aria-hidden="true" />
+                  Open the Allow page
+                </a>
+                <button type="button" className={styles.button} onClick={cancelPairing}>
+                  Cancel
+                </button>
+              </>
+            ) : (
+              <button type="button" className={styles.button} onClick={() => void connect()}>
+                <Plug size={14} strokeWidth={1.75} aria-hidden="true" />
+                Connect {name}
+              </button>
+            )}
+          </div>
+          {t.pairingUrl && (
+            <p className={styles.hint}>
+              {t.pairingBlocked
+                ? 'Your browser blocked the Allow window. Open the Allow page, click Allow, and come back. This connects on its own.'
+                : 'Click Allow on the bridge’s page, in a popup or a new tab. This connects on its own; then you can close that page.'}
+            </p>
+          )}
+          {note && (
+            <p className={styles.hint} role="status">
+              {note}
+            </p>
+          )}
+
+        </div>
+      )}
     </section>
   );
 }

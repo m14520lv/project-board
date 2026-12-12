@@ -1,14 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
   afterHealth,
-  bridgeNote,
-  MAYBE_NETWORK_NOTE,
   needsNetworkText,
+  networkNeed,
   offNetworkFor,
   offNetworkText,
   readNetwork,
-  trackerNetworkNote,
 } from './network';
+import { requirementText } from './platform';
 
 describe('readNetwork', () => {
   it('keeps the known features in order and a boolean reachable', () => {
@@ -40,17 +39,12 @@ describe('the words', () => {
     expect(needsNetworkText(' . ')).toBe('Needs your company network (VPN).');
   });
 
-  it('the tracker note, the note before any bridge, and the off-network line', () => {
-    expect(trackerNetworkNote('')).toBe('Needs your company network (VPN). Without it, linked cards show their last synced status.');
-    expect(trackerNetworkNote('Connect to the office VPN')).toBe(
-      'Needs your company network: connect to the office VPN. Without it, linked cards show their last synced status.',
-    );
-    expect(MAYBE_NETWORK_NOTE).toMatch(/^Your tracker may need your company network \(VPN\)\./);
+  it('the off-network line', () => {
     expect(offNetworkText('Connect to the office VPN')).toBe('Needs your company network: connect to the office VPN.');
   });
 
   it('never names a specific network itself', () => {
-    for (const s of [needsNetworkText(''), trackerNetworkNote(''), MAYBE_NETWORK_NOTE, offNetworkText('')]) {
+    for (const s of [needsNetworkText(''), offNetworkText(''), requirementText('mac', 'maybe'), requirementText('mac', { clause: '' })]) {
       expect(s).not.toMatch(/roblox|globalprotect|\bros\b|sapi|rbx|gateway/i);
     }
   });
@@ -74,11 +68,12 @@ describe('when to say it', () => {
     expect(offNetworkFor(undefined, 'ai', true)).toBe(false);
   });
 
-  it('the bridge stop: "may" before any bridge, specific after, nothing for a bridge that needs none', () => {
-    expect(bridgeNote(null)).toBe(MAYBE_NETWORK_NOTE);
-    expect(bridgeNote({ networkHint: 'Connect to the office VPN', network: { needs: ['tracker'], reachable: null } })).toBe(
-      trackerNetworkNote('Connect to the office VPN'),
-    );
-    expect(bridgeNote({ networkHint: '', network: { needs: ['ai'], reachable: null } })).toBeNull();
+  it('the requirements line: "maybe" before any bridge if asked, the clause for a needed feature, else nothing', () => {
+    const hinted = { networkHint: 'Connect to the office VPN', network: { needs: ['tracker' as const], reachable: null } };
+    expect(networkNeed(null, ['tracker'], 'maybe')).toBe('maybe');
+    expect(networkNeed(undefined, ['ai'])).toBeNull();
+    expect(networkNeed(hinted, ['tracker'])).toEqual({ clause: 'connect to the office VPN' });
+    expect(networkNeed({ ...hinted, networkHint: '' }, ['ai', 'tracker'])).toEqual({ clause: '' });
+    expect(networkNeed(hinted, ['ai', 'chat'])).toBeNull();
   });
 });

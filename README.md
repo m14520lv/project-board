@@ -19,6 +19,9 @@ with the owner of the site.
 
 - **Use the hosted link (no fork):** open the live app above. Your board is yours: it's saved in your browser, and
   sync goes to a data repo you own with a token only you hold.
+- **The bridge (optional) needs a Mac.** Windows isn't supported yet. Linked tracker items, AI, the work calendar, and
+  chat to-dos run through a small helper on your Mac; whoever shares it with you also has its installer, which you
+  double-click. On an iPhone or iPad, connect from your Mac, and the device shows the last synced data.
 - **Fork it:** fork this repo, then **Settings → Pages → Source: GitHub Actions**. The workflow builds for
   `https://<you>.github.io/<repo name>/`, whatever you named the fork. If you use the bridge, add your fork's origin
   once: `npm run bridge:install -- --origin https://<you>.github.io` (the setup screen shows this command with the

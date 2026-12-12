@@ -37,12 +37,6 @@ export function needsNetworkText(hint: string): string {
   return h ? `Needs your company network: ${h}.` : 'Needs your company network (VPN).';
 }
 
-/** The quiet note in the tracker section and the tour's bridge stops, shown up front, before anything fails. */
-export const trackerNetworkNote = (hint: string): string => `${needsNetworkText(hint)} Without it, linked cards show their last synced status.`;
-
-/** The same note before any bridge has answered, when the app can't know yet. */
-export const MAYBE_NETWORK_NOTE = 'Your tracker may need your company network (VPN). Without it, linked cards show their last synced status.';
-
 /** What AI, calendar, and chat say under their switch while the network is out of reach: one line, as three repeat. */
 export const offNetworkText = (hint: string): string => needsNetworkText(hint);
 
@@ -56,8 +50,17 @@ export const afterHealth = (off: boolean, reachable: boolean | null): boolean =>
 export const offNetworkFor = (network: BridgeNetwork | null | undefined, feature: NetworkFeature, off: boolean): boolean =>
   off && network !== null && network !== undefined && network.needs.includes(feature);
 
-/** The note a bridge stop shows: specific once a bridge has answered, a "may" before, nothing for one that needs none. */
-export function bridgeNote(info: { networkHint: string; network: BridgeNetwork } | null): string | null {
-  if (!info) return MAYBE_NETWORK_NOTE;
-  return info.network.needs.includes('tracker') ? trackerNetworkNote(info.networkHint) : null;
+/**
+ * What the bridge's requirements line (D-166) says about the network: the bridge's hint as a clause when one of
+ * `features` needs it, `before` while no bridge has answered (the app can't know yet), or null when none does.
+ */
+export type NetworkNeed = { clause: string } | 'maybe' | null;
+
+export function networkNeed(
+  info: { networkHint: string; network: BridgeNetwork } | null | undefined,
+  features: readonly NetworkFeature[],
+  before: 'maybe' | null = null,
+): NetworkNeed {
+  if (!info) return before;
+  return features.some((f) => info.network.needs.includes(f)) ? { clause: clause(info.networkHint) } : null;
 }

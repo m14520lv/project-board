@@ -10,8 +10,9 @@ import { atStop, toBridgeStop, tour, tourButton } from './tour';
  */
 
 const settings = (page: Page) => page.getByRole('dialog', { name: 'Settings' });
-const NOTE = 'Needs your company network: connect to the office VPN. Without it, linked cards show their last synced status.';
-const MAYBE = 'Your tracker may need your company network (VPN). Without it, linked cards show their last synced status.';
+/** D-166: one requirements line for the Mac and the company network. */
+const NOTE = 'Needs a Mac on your company network: connect to the office VPN. Windows isn’t supported yet.';
+const MAYBE = 'Needs a Mac, and maybe your company network (VPN). Windows isn’t supported yet.';
 const OFF = 'Needs your company network: connect to the office VPN.';
 const ALL = ['tracker', 'ai', 'calendar', 'chat'];
 

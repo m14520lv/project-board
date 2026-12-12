@@ -4,11 +4,11 @@ import { test as base, expect, type BrowserContext, type Locator, type Page } fr
 /** Wednesday, Dec 2 2026, 9:30 local. The fixed "now" for deterministic tests (§14.2). */
 export const FIXED_NOW = new Date('2026-12-02T09:30:00-08:00');
 
-type Fixtures = { consoleGuard: void; noRealBridge: void; seedSetup: void; animationTimeline: void; nativeTiming: void };
+type Fixtures = { consoleGuard: void; noRealBridge: void; seedSetup: void; seedPlatform: void; animationTimeline: void; nativeTiming: void };
 
 /** The browser's own clock and frames, kept on `window.native` before a test installs its clock (D-144). */
 export type NativeTiming = { now: () => number; raf: (cb: FrameRequestCallback) => number };
-type Options = { setupSeen: boolean };
+type Options = { setupSeen: boolean; uaPlatform: string | null };
 
 export const SETUP_KEY = 'project-board:setup-done';
 
@@ -33,6 +33,23 @@ export const test = base.extend<Fixtures & Options>({
   seedSetup: [
     async ({ context, setupSeen }, use) => {
       if (setupSeen) await skipSetup(context);
+      await use();
+    },
+    { auto: true },
+  ],
+  // The bridge runs only on a Mac (D-166), but "Desktop Chrome" says Windows in its user agent and Chromium's
+  // userAgentData reports the machine running it (Linux on CI). Every spec is a Mac unless it says otherwise with
+  // test.use({ uaPlatform: 'Windows' }), or null for no userAgentData at all, like Safari, so only the user agent counts
+  // (an iPhone's, for example).
+  uaPlatform: ['macOS', { option: true }],
+  seedPlatform: [
+    async ({ context, uaPlatform }, use) => {
+      await context.addInitScript((platform) => {
+        Object.defineProperty(Navigator.prototype, 'userAgentData', {
+          configurable: true,
+          get: () => (platform ? { platform, mobile: false, brands: [] } : undefined),
+        });
+      }, uaPlatform);
       await use();
     },
     { auto: true },

@@ -3,7 +3,9 @@ import { useChat } from '../../assist/chat';
 import { AVAILABILITY_TEXT, refreshCalendar, useAiAvailability, useAssist } from '../../assist/engine';
 import { useOffNetworkText } from '../../assist/network';
 import { useNow } from '../../hooks/useNow';
+import { deviceUnavailableText } from '../../lib/platform';
 import { clock } from '../../logic/calendar';
+import { networkNeed } from '../../logic/network';
 import { reachReason } from '../../logic/reach';
 import { formatSynced } from '../../logic/tracker';
 import { SUGGESTION_KINDS, type Settings, type SuggestionKind } from '../../logic/schema';
@@ -13,6 +15,7 @@ import { useTracker } from '../../tracker/engine';
 import trackerStyles from '../tracker/Tracker.module.css';
 import assist from '../assist/Assist.module.css';
 import styles from '../SettingsPanel.module.css';
+import { BridgeRequirement } from './BridgeRequirement';
 import { ExplainedToggle } from './Explainer';
 
 /**
@@ -25,6 +28,9 @@ const sectionText = (name: string): typeof AVAILABILITY_TEXT => ({
   needs_login: `The bridge needs you to sign in again before it can reach the AI. The command is under ${name}.`,
 });
 
+/** D-166 why the bridge's switches can't run on this device, or null on a Mac (and on the demo, which says its own). */
+const useUnavailable = (): string | null => (useBoard((s) => s.mode) === 'demo' ? null : deviceUnavailableText());
+
 const setFlag = (key: 'ai' | 'calendar' | 'chat', value: boolean) =>
   useBoard.getState().commit((b, at) => ({ ...b, settings: { ...b.settings, [key]: value, updatedAt: at } as Settings }));
 
@@ -35,6 +41,8 @@ const setFlag = (key: 'ai' | 'calendar' | 'chat', value: boolean) =>
  */
 export function AssistSettings() {
   const settings = useBoard((s) => s.board?.settings);
+  const info = useTracker((s) => s.info);
+  const unavailable = useUnavailable();
   if (!settings) return null;
   return (
     <section className={styles.section} aria-labelledby="settings-assist" data-settings-section="assist">
@@ -42,6 +50,8 @@ export function AssistSettings() {
         Assist
       </h3>
       <p className={styles.hint}>AI, your work calendar, and chat to-dos run through the bridge on your Mac. Meetings show only their titles and times.</p>
+      {/* Where the bridge can't run, each switch says why, so the section doesn't say it a fourth time. */}
+      {!unavailable && <BridgeRequirement network={networkNeed(info, ['ai', 'calendar', 'chat'])} />}
       <div>
         <AiToggle />
         <CalendarToggle />
@@ -56,15 +66,20 @@ export function AiToggle() {
   const settings = useBoard((s) => s.board?.settings);
   const availability = useAiAvailability();
   const offNetwork = useOffNetworkText('ai');
+  const unavailable = useUnavailable();
   if (!settings) return null;
+  // A switch that's already on stays clickable, so a board a Mac set up can turn it off here.
+  const disabled = unavailable !== null && !settings.ai;
   return (
     <ExplainedToggle topic="ai">
-      <label className={trackerStyles.toggle}>
-        <input type="checkbox" checked={settings.ai} onChange={(e) => setFlag('ai', e.target.checked)} />
+      <label className={`${trackerStyles.toggle} ${disabled ? assist.unavailable : ''}`}>
+        <input type="checkbox" checked={settings.ai} disabled={disabled} onChange={(e) => setFlag('ai', e.target.checked)} />
         <span>
           AI capture, drafts, and plans
           <span className={trackerStyles.toggleHint}>
-            {settings.ai && availability !== 'ready'
+            {unavailable
+              ? unavailable
+              : settings.ai && availability !== 'ready'
               ? sectionText(settings.tracker.name)[availability]
               : settings.ai && offNetwork
                 ? offNetwork
@@ -84,8 +99,12 @@ export function CalendarToggle() {
   const connectUrl = useAssist((s) => s.connectUrl);
   const reading = useAssist((s) => s.reading);
   const offNetwork = useOffNetworkText('calendar');
+  const unavailable = useUnavailable();
   if (!settings) return null;
-  const calendarStatus = !settings.calendar
+  const disabled = unavailable !== null && !settings.calendar;
+  const calendarStatus = unavailable
+    ? unavailable
+    : !settings.calendar
     ? 'Off. Meetings stay off cards and the rail.'
     : calendar === 'needs_connect'
       ? 'Needs calendar access, one time.'
@@ -99,15 +118,20 @@ export function CalendarToggle() {
   return (
     <>
       <ExplainedToggle topic="calendar">
-        <label className={trackerStyles.toggle}>
-          <input type="checkbox" checked={settings.calendar} onChange={(e) => setFlag('calendar', e.target.checked)} />
+        <label className={`${trackerStyles.toggle} ${disabled ? assist.unavailable : ''}`}>
+          <input
+            type="checkbox"
+            checked={settings.calendar}
+            disabled={disabled}
+            onChange={(e) => setFlag('calendar', e.target.checked)}
+          />
           <span>
             Work calendar
             <span className={trackerStyles.toggleHint}>{calendarStatus}</span>
           </span>
         </label>
       </ExplainedToggle>
-      {settings.calendar && (calendar === 'needs_connect' || calendar === 'ready') && (
+      {!unavailable && settings.calendar && (calendar === 'needs_connect' || calendar === 'ready') && (
         <div className={`${styles.buttons} ${assist.indent}`}>
           {calendar === 'needs_connect' && connectUrl && (
             <a className={styles.button} href={connectUrl} target="_blank" rel="noreferrer noopener">
@@ -141,6 +165,7 @@ export function ChatToggle({ checked, onChange }: ChatToggleProps = {}) {
   const chatConnectUrl = useChat((s) => s.connectUrl);
   const chatReadAt = useChat((s) => s.readAt);
   const offNetwork = useOffNetworkText('chat');
+  const unavailable = useUnavailable();
   if (!settings) return null;
   const on = checked ?? settings.chat;
   const name = settings.tracker.name;
@@ -149,7 +174,9 @@ export function ChatToggle({ checked, onChange }: ChatToggleProps = {}) {
   const chatBlocked =
     mode === 'demo'
       ? 'Runs through the bridge on your Mac, so it’s off on the demo board.'
-      : connection === 'unpaired'
+      : unavailable
+        ? unavailable
+        : connection === 'unpaired'
         ? checked !== undefined
           ? `Starts once the bridge is connected under ${name}.`
           : `Needs the bridge on your Mac. Connect it under ${name}.`

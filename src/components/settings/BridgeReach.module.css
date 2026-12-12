@@ -19,6 +19,23 @@
   overflow-wrap: anywhere;
 }
 
+/* §17.5 what the bridge needs (D-162): gray like every hint, the icon on the first line's center. */
+.requirement {
+  display: flex;
+  gap: 6px;
+  color: var(--text-3);
+  font: var(--font-control);
+}
+
+.requirement span {
+  text-wrap: pretty;
+}
+
+.requirement svg {
+  flex: none;
+  margin-top: calc((1lh - 14px) / 2);
+}
+
 .help {
   display: flex;
   flex-direction: column;

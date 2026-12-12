@@ -69,7 +69,10 @@ export function BridgeReachHelp({ reach }: { reach: Exclude<BridgeReach, 'found'
   }
   return (
     <div className={styles.help} data-reach={reach}>
-      <p className={panel.hint}>If you have the bridge, run this once in its folder so it answers this page, then check again:</p>
+      <p className={panel.hint}>
+        To set it up, double-click the installer from whoever shared the bridge with you. It walks you through everything. Already have
+        the bridge? Run this once in its folder so it answers this page, then check again:
+      </p>
       <InstallCommand />
     </div>
   );
