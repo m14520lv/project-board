@@ -4,6 +4,24 @@ Screenshot review loop (SPEC §14.4), run after every milestone with at least 2 
 
 ---
 
+## The installer's setup page (2026-12-12, D-170)
+
+### Pass 1
+States: the tour's Optional: the bridge stop on a Mac with no bridge answering (the same help shows in Settings → tracker). Chromium and WebKit, light and dark at 1440 and 390.
+
+| # | Checklist item | Finding | Fix |
+|---|---|---|---|
+| 1 | Intentional details | With the setup-page sentence added, the help became one five-line block that mixed two readers: someone new (double-click the installer) and someone who already has the bridge (run the command). The second path's lead-in sat far from its command. | Split into two paragraphs: the installer, then "Already have the bridge? …" directly above the command. |
+
+### Pass 2
+| # | Checklist item | Finding | Fix |
+|---|---|---|---|
+| 1 | Intentional details | At 1440 the first paragraph ended on a lone "here." | `text-wrap: pretty` on the help paragraphs, as the reach line above already has. |
+
+- After the fix: no orphans in either width; the red "Not found on this Mac" pairs color with words; the gray ramp holds (only the title is ink); axe reports no serious violations in light or dark.
+
+---
+
 ## Sign in with GitHub, and the Mac app (2026-12-12, D-168, D-169)
 
 ### Pass 1

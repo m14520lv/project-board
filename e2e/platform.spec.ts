@@ -134,7 +134,9 @@ test.describe('on a Mac', () => {
     await atStop(page, 'bridge');
     await expect(requirement(tour(page))).toHaveText(ON_A_MAC);
     await expect(tour(page).getByText('Bridge: Not found on this Mac')).toBeVisible();
-    await expect(tour(page).getByText(/double-click the installer from whoever shared the bridge with you/)).toBeVisible();
+    await expect(
+      tour(page).getByText(/double-click the installer from whoever shared the bridge with you\. It opens a setup page that walks you through each step/),
+    ).toBeVisible();
     const origin = new URL(page.url()).origin;
     await expect(tour(page).locator('code')).toHaveText(`npm run bridge:install -- --origin ${origin}`);
     await expect(tourButton(page, 'Check again')).toBeVisible();
