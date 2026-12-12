@@ -132,7 +132,7 @@ test.describe('Assist explainers with reduced motion', () => {
       expect(await loops(card(page, t.topic))).toBe(0);
       if (t.topic === 'chat') {
         // The still frame is the moment before Add: the proposed row shows, the added one doesn't.
-        await expect(card(page, 'chat').getByText('From chat: Send the deck')).toHaveCSS('opacity', '1');
+        await expect(card(page, 'chat').getByText(/^From chat thread/)).toHaveCSS('opacity', '1');
         const added = await card(page, 'chat')
           .getByText('Message', { exact: true })
           .evaluate((el) => {

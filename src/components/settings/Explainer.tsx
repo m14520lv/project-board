@@ -38,9 +38,9 @@ const EXPLAINERS: Record<ExplainerTopic, Explainer> = {
   },
   chat: {
     title: 'Chat to-dos',
-    summary: 'The bridge spots promises in messages you sent, like “I’ll send the deck before the review”, and the board offers each on the card it matches, dated for that meeting.',
-    reads: 'Messages you sent, or marked with a reaction, from the last 14 days, through the bridge on your Mac.',
-    never: 'Saves or syncs your messages, or adds a to-do without your click.',
+    summary: 'The bridge spots promises in messages you sent, reading the thread to make each one clear, and the board offers it on the card it matches. Done ones go away, or ask to be marked done.',
+    reads: 'Messages you sent or reacted to in the last 14 days, their thread (or nearby channel and topic if still unclear), and your later messages, through the bridge on your Mac.',
+    never: 'Keeps message text on disk, sends your board off this device, or adds or checks off a to-do without your click.',
     Scene: ChatScene,
   },
   suggestions: {
@@ -322,9 +322,12 @@ function CalendarScene() {
 function ChatScene() {
   return (
     <div className={styles.scene}>
+      <div className={styles.thread}>
+        <span className={`${styles.bubble} ${styles.theirs} ${styles.chatBubble}`}>Can someone share the pricing deck?</span>
+      </div>
       <div className={styles.bubbleRow}>
-        <span className={`${styles.bubble} ${styles.chatBubble}`}>I’ll send the deck before the review</span>
-        <span className={`${styles.bubble} ${styles.fly} ${styles.chatFly}`}>I’ll send the deck before the review</span>
+        <span className={`${styles.bubble} ${styles.chatBubble}`}>I’ll send it before the review</span>
+        <span className={`${styles.bubble} ${styles.fly} ${styles.chatFly}`}>I’ll send it before the review</span>
       </div>
       <div className={styles.mini}>
         <span className={styles.cardTitle}>Pricing launch</span>
@@ -336,8 +339,8 @@ function ChatScene() {
           <div className={`${styles.line} ${styles.suggest} ${styles.chatSuggest}`}>
             <span className={styles.ghost} />
             <span className={styles.text}>
-              From chat: Send the deck
-              <span className={styles.detail}>{'before Pricing review, Today\u00a011:00\u00a0AM'}</span>
+              Send the pricing deck
+              <span className={styles.detail}>{'From chat thread · before Pricing review, Today\u00a011:00\u00a0AM'}</span>
             </span>
             <span className={`${styles.quiet} ${styles.chatAdd}`}>Add</span>
           </div>
@@ -345,7 +348,7 @@ function ChatScene() {
             <span className={styles.pill}>Do today</span>
             <Ring />
             <span className={styles.text}>
-              Send the deck{' '}
+              Send the pricing deck{' '}
               <span className={styles.linkChip}>
                 <Link2 size={10} strokeWidth={2} />
                 Message

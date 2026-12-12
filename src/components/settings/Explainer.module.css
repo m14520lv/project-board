@@ -354,6 +354,17 @@
   color: var(--text-2);
 }
 
+/* Their message, the thread the bridge reads for context: on the left, its tail on the other side. */
+.thread {
+  display: flex;
+}
+
+.theirs {
+  border-radius: var(--r-popover) var(--r-popover) var(--r-popover) var(--r-pill);
+  background: var(--surface);
+  color: var(--text-3);
+}
+
 .fly {
   position: absolute;
   top: 0;

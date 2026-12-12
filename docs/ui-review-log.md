@@ -4,6 +4,22 @@ Screenshot review loop (SPEC §14.4), run after every milestone with at least 2 
 
 ---
 
+## Chat to-dos explainer brought up to D-164 (2026-12-12)
+
+The Chat to-dos ⓘ card, pinned, at three moments of its loop, in light and dark at 1440 and 390 px (Chromium; WebKit headless drew the glass layers see-through in element and page shots alike, Settings included, so it was judged on Chromium).
+
+### Pass 1
+| # | Finding | Fix |
+|---|---|---|
+| 1 | The scene still showed "From chat: Send the deck", the label D-164 replaced. | The row reads like the board now: the to-do, then "From chat thread · before Pricing review, Today 11:00 AM". |
+| 2 | Nothing showed that the thread is read for context. | A teammate's question sits above my vague reply, so the to-do's clarity visibly comes from the thread. |
+| 3 | The summary and Reads ran to nine lines at 288 px. | Tightened to two sentences and one Reads clause. |
+
+### Pass 2
+No new findings: the thread bubble steps down to `--text-3` on `--surface`, mine stays on the right, and nothing in the card competes with the board's pills.
+
+---
+
 ## Chat to-dos that say what they are (2026-12-11, D-164)
 
 New states, against the fake bridge with made-up messages: a thread to-do on a card with "From Slack thread in #launch-team · Due tomorrow", "Looks done — Send the pricing deck" with "You said so in Slack" and Mark done, and the rail's to-do with **Add to Calculator** first, in light and dark at 1440 and 390 px (Chromium). Then the demo board (`?demo=1`) at the same sizes for the session-end check.
