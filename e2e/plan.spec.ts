@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 import { boardOf, importBoard, item, project } from './boards';
-import { advanceDays, expect, expectNoSeriousA11yViolations, FIXED_NOW, openBoard, settle, test } from './fixtures';
+import { advanceDays, clickRowAction, expect, expectNoSeriousA11yViolations, FIXED_NOW, openBoard, settle, test } from './fixtures';
 
 /** M4: plans, due dates, the date picker, inline tokens, and hover actions (SPEC §5.4, §5.5, §6). */
 
@@ -84,16 +84,14 @@ test.describe('time edge cases (M4, D-12, D-14)', () => {
     await openBoard(page, '', at(4, 9, 30));
     await importBoard(page, oneItem('Return the library books'));
     const row = rowOf(page, 'Return the library books');
-    await row.hover();
-    await row.locator('[data-action="due"]').click();
+    await clickRowAction(row, 'due');
     await picker(page).getByRole('button', { name: /^Tomorrow/ }).click();
     await expectPill(row, 'Do Mon');
     await expect(rail(page).getByText('Mon', { exact: true })).toBeVisible();
 
     await importBoard(page, oneItem('Return the library books', {}, { holidays: ['2026-12-07'] }));
     const again = rowOf(page, 'Return the library books');
-    await again.hover();
-    await again.locator('[data-action="due"]').click();
+    await clickRowAction(again, 'due');
     await picker(page).getByRole('button', { name: /^Tomorrow/ }).click();
     await expectPill(again, 'Do Tue');
     await expect(rail(page).getByText('Tue', { exact: true })).toBeVisible();
@@ -165,8 +163,7 @@ test.describe('one date per item (D-128, D-129)', () => {
     await expect(chip(row)).toHaveCount(0);
     await expect(railRow(page, 'Submit the expense form')).toHaveCount(0);
 
-    await row.hover();
-    await row.locator('[data-action="due"]').click();
+    await clickRowAction(row, 'due');
     await picker(page).getByRole('button', { name: /^Tomorrow/ }).click();
     await settle(page);
     await expectPill(row, 'Do tmrw');
@@ -447,8 +444,7 @@ test.describe('hover actions (M4, §5.4)', () => {
     expect(await pressed(dated)).toEqual({ due: 'true' });
     expect(await pressed(plain)).toEqual({ due: 'false' });
 
-    await plain.hover();
-    await plain.locator('[data-action="due"]').click();
+    await clickRowAction(plain, 'due');
     await picker(page).getByRole('button', { name: /^Today/ }).click();
     await expectPill(plain, 'Do today');
     expect(await pressed(plain)).toEqual({ due: 'true' });

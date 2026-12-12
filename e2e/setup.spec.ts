@@ -186,6 +186,21 @@ test('Skip tour closes it for good on this device, and Settings can run it again
   await expect(page.getByRole('button', { name: 'Settings' })).toBeFocused();
 });
 
+test('Run setup again with the tour already loaded: Settings is gone before it opens, and Esc closes it back to Settings', async ({ page }) => {
+  await openBoard(page, '');
+  await tourButton(page, 'Skip tour').click();
+  await expect(tour(page)).toHaveCount(0);
+  // No reload: the tour's chunk is loaded, so nothing but Settings' exit stands between the click and the tour.
+  await openSettings(page);
+  await settings(page).getByRole('button', { name: 'Run setup again' }).click();
+  await atStop(page, 'welcome');
+  await expect(settings(page)).toHaveCount(0);
+  await expect(tourButton(page, 'Start')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(tour(page)).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Settings' })).toBeFocused();
+});
+
 test('the demo never shows the tour, and has no Run setup again', async ({ page }) => {
   await openBoard(page, '?demo=1');
   await page.waitForTimeout(500);

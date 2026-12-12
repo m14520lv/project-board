@@ -6,7 +6,7 @@ import { describeImport, readImport, replaceBoard, type ImportSummary } from '..
 import { exportBoard } from '../store/actions';
 import type { BoardData } from '../logic/schema';
 import { useBoard } from '../store/board';
-import { runSetupAgain } from '../store/setup';
+import { runSetupAgain, settingsClosed, settingsOpened } from '../store/setup';
 import { useToasts } from '../store/toasts';
 import { useUi } from '../store/ui';
 import { dur, easeIos, easeOut } from '../styles/motion';
@@ -23,7 +23,10 @@ const focusable = (root: HTMLElement) => [...root.querySelectorAll<HTMLElement>(
 /** Settings (D-37): a glass slide-over on the right with Sync, History, and Data (§2.2). */
 export function SettingsPanel() {
   const open = useUi((s) => s.settingsOpen);
-  return createPortal(<AnimatePresence>{open && <Panel />}</AnimatePresence>, document.body);
+  useEffect(() => {
+    if (open) settingsOpened();
+  }, [open]);
+  return createPortal(<AnimatePresence onExitComplete={settingsClosed}>{open && <Panel />}</AnimatePresence>, document.body);
 }
 
 type Pending = { kind: 'confirm'; data: BoardData; summary: ImportSummary; name: string } | { kind: 'error'; message: string } | null;
@@ -48,7 +51,7 @@ function Panel() {
     } else {
       ref.current?.querySelector<HTMLElement>(FOCUSABLE)?.focus({ preventScroll: true });
     }
-    // Only when focus went down with the panel: a dialog opened from here (Run setup again) keeps it.
+    // Only when focus went down with the panel: whatever opened in its place keeps it.
     return () => {
       const now = document.activeElement;
       if (!now || now === document.body) opener?.focus({ preventScroll: true });
@@ -62,7 +65,8 @@ function Panel() {
   // Esc works wherever focus is, even after the confirm box it was in goes away.
   useEffect(() => {
     const onEscape = (e: globalThis.KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      // Still mounted while it fades out: an Esc then belongs to whatever opened in its place.
+      if (e.key !== 'Escape' || e.defaultPrevented || !useUi.getState().settingsOpen) return;
       e.preventDefault();
       if (pending?.kind === 'confirm') cancelImport();
       else close();

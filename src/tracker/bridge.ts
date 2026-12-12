@@ -351,7 +351,8 @@ const WINDOW_NAME = 'project-board-bridge';
 
 /**
  * Opens the Allow window right now, from inside the click. With a ticket and a bridge origin already known it opens the
- * Allow page itself; otherwise a blank window that `startPairing` points at the page. Null when the browser blocked it.
+ * Allow page itself (and returns its challenge); otherwise a blank window that `startPairing` points at the page. Null
+ * when the browser blocked it.
  */
 export function openAllowWindow(): { popup: Window | null; challenge: string | null } {
   const challenge = ticket && active ? ticket.challenge : null;
@@ -368,11 +369,13 @@ export function openAllowWindow(): { popup: Window | null; challenge: string | n
  * until then the user may still be opening a blocked page. Only the bridge origin's messages count; an older bridge
  * still posts the token itself, which is accepted only from the window we opened.
  */
-export function startPairing(t: PairTicket, popup: Window | null): PairSession {
+export function startPairing(t: PairTicket, popup: Window | null, openedOnPage: boolean): PairSession {
   const { verifier } = t;
   const from = bridgeOrigin();
   const url = pairUrl(from, t.challenge);
-  if (popup && !popup.closed) {
+  // A window opened on the Allow page still reads as about:blank until that page commits, so pointing it again would
+  // load the page twice.
+  if (popup && !popup.closed && !openedOnPage) {
     try {
       // Same-origin only while it's still the blank window; once on the bridge's page, reading it throws.
       if (popup.location.href === 'about:blank') popup.location.replace(url);

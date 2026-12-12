@@ -660,6 +660,8 @@ test.describe('pairing', () => {
     await openSettings(page);
     const settings = page.getByRole('dialog', { name: 'Settings' });
     await expect.poll(() => bridge.log.filter((l) => l.path === '/health').length).toBeGreaterThan(0);
+    // Still loading when pairing starts: a window opened on the Allow page reads as about:blank until it commits.
+    bridge.pairPageDelayMs = 1000;
     const popupPromise = context.waitForEvent('page');
     await settings.getByRole('button', { name: 'Connect Work tracker' }).click();
     const popup = await popupPromise;
@@ -670,6 +672,8 @@ test.describe('pairing', () => {
     await expect(settings.getByText(/blocked the Allow window/)).toHaveCount(0);
     await popup.getByRole('button', { name: 'Allow' }).click();
     await expect(settings.getByText(/Bridge: Connected/)).toBeVisible();
+    // Loaded once: pointing it at the page again reloads it under the user.
+    expect(bridge.log.filter((l) => l.method === 'GET' && l.path === '/pair')).toHaveLength(1);
   });
 
   test('a blocked Allow window: the in-app link opens it, and Allow connects without clicking Connect again (D-149)', async ({ page, context }) => {

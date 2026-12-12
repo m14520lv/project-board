@@ -239,7 +239,7 @@ export async function connectBridge(): Promise<'paired' | 'cancelled' | 'expired
     popup?.close();
     return 'cancelled';
   }
-  const session = bridge.startPairing(ticket, popup);
+  const session = bridge.startPairing(ticket, popup, challenge !== null);
   pairing = session;
   set({ pairingUrl: session.url, pairingBlocked: session.blocked });
   const result = await session.done;

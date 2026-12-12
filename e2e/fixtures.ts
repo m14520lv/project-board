@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import { test as base, expect, type BrowserContext, type Page } from '@playwright/test';
+import { test as base, expect, type BrowserContext, type Locator, type Page } from '@playwright/test';
 
 /** Wednesday, Dec 2 2026, 9:30 local. The fixed "now" for deterministic tests (§14.2). */
 export const FIXED_NOW = new Date('2026-12-02T09:30:00-08:00');
@@ -15,6 +15,15 @@ export const SETUP_KEY = 'project-board:setup-done';
 /** Marks first-run setup as done on this device (§19), so a fresh empty board opens straight to the board. */
 export async function skipSetup(context: BrowserContext): Promise<void> {
   await context.addInitScript((key) => localStorage.setItem(key, '1'), SETUP_KEY);
+}
+
+/**
+ * Refuses both bridge ports (§17.6, D-148), so nothing reaches a real bridge on the machine running the tests. The
+ * `noRealBridge` fixture does this for the test's own context; any context a spec makes itself must call it too.
+ */
+export async function blockRealBridge(context: BrowserContext): Promise<void> {
+  await context.route('http://127.0.0.1:47321/**', (route) => route.abort('connectionrefused'));
+  await context.route('https://127.0.0.1:47322/**', (route) => route.abort('connectionrefused'));
 }
 
 /** Every test fails on any console error or warning, or an uncaught page error (§14.3). */
@@ -68,8 +77,7 @@ export const test = base.extend<Fixtures & Options>({
   // Tests never reach a real bridge on the machine running them (§17.6). FakeBridge routes registered later win.
   noRealBridge: [
     async ({ context }, use) => {
-      await context.route('http://127.0.0.1:47321/**', (route) => route.abort('connectionrefused'));
-      await context.route('https://127.0.0.1:47322/**', (route) => route.abort('connectionrefused'));
+      await blockRealBridge(context);
       await use();
     },
     { auto: true },
@@ -131,6 +139,25 @@ export async function advanceDays(page: Page, days: number): Promise<void> {
  */
 export async function settle(page: Page, steps = 30): Promise<void> {
   await page.waitForTimeout(steps * 16);
+}
+
+/**
+ * Clicks one of an item row's hover actions (§5.4) as a person does: point at it, see it, click. The actions take the
+ * pointer only while the row is hovered, and Playwright checks what's under the point before it moves the mouse, so
+ * once a row has moved or scrolled away from a resting pointer (a picker closing, the card reflowing, the sticky
+ * header in the way) a plain click would retry forever against the row's own text. The row goes to mid-screen, clear
+ * of the header, and the pointer moves onto the action until it's live.
+ */
+export async function clickRowAction(row: Locator, action: string): Promise<void> {
+  const button = row.locator(`[data-action="${action}"]`);
+  await row.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  // Waits for the row to stop moving.
+  await row.hover();
+  await expect(async () => {
+    await button.hover({ force: true });
+    await expect(button).toHaveCSS('pointer-events', 'auto', { timeout: 500 });
+  }).toPass({ timeout: 5_000 });
+  await button.click();
 }
 
 /**

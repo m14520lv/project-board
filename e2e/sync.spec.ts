@@ -1,6 +1,6 @@
 import type { Browser, Page } from '@playwright/test';
 import { boardOf, importBoard, item, openSettings, project } from './boards';
-import { expect, expectNoSeriousA11yViolations, FIXED_NOW, openBoard, settle, skipSetup, test } from './fixtures';
+import { blockRealBridge, expect, expectNoSeriousA11yViolations, FIXED_NOW, openBoard, settle, skipSetup, test } from './fixtures';
 import { FakeGitHub, OWNER, REPO, TOKEN } from './github';
 import type { BoardData } from '../src/logic/schema';
 
@@ -54,6 +54,7 @@ const remoteItem = (b: BoardData, id: string) => b.projects.flatMap((p) => p.ite
 /** A second "device": its own browser context (own IndexedDB and localStorage), same fake repo. */
 async function secondDevice(browser: Browser, gh: FakeGitHub, offsetMs = 60_000) {
   const context = await browser.newContext({ baseURL: test.info().project.use.baseURL, viewport: { width: 1440, height: 900 } });
+  await blockRealBridge(context);
   await gh.attach(context);
   await skipSetup(context);
   const page = await context.newPage();

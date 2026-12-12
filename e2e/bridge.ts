@@ -127,6 +127,8 @@ export class FakeBridge {
   readonly searches: string[] = [];
   /** How long a search takes to answer, in ms. */
   searchDelayMs = 0;
+  /** How long the Allow page takes to answer, in ms, like a slow first HTTPS connection. */
+  pairPageDelayMs = 0;
   /** False answers like a list that stopped at its page cap, which must never mark anything deleted. */
   listComplete = true;
   /** When set, posting an update answers with this error (nothing is posted). */
@@ -235,7 +237,10 @@ export class FakeBridge {
     this.log.push({ method: req.method(), path: url.pathname, origin, authorized, secure: url.protocol === 'https:' });
     if (this.offline) return route.abort('connectionrefused');
 
-    if (url.pathname === '/pair' && req.method() === 'GET') return this.pairPage(route, url);
+    if (url.pathname === '/pair' && req.method() === 'GET') {
+      if (this.pairPageDelayMs) await new Promise((r) => setTimeout(r, this.pairPageDelayMs));
+      return this.pairPage(route, url);
+    }
     if ((url.pathname === '/pair/approve' || url.pathname === '/pair/cancel') && req.method() === 'POST') {
       const { challenge } = JSON.parse(req.postData() ?? '{}') as { challenge?: string };
       const approve = url.pathname === '/pair/approve';

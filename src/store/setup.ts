@@ -27,9 +27,27 @@ export function markSetupDone(): void {
   }
 }
 
-/** Settings → Run setup again. */
+let setupAfterSettings = false;
+
+/**
+ * Settings → Run setup again. The tour opens once Settings has finished closing (`settingsClosed`): mounted over the
+ * fading panel, WebKit could leave the panel's exit unfinished, an invisible dialog over the board, and focus would
+ * have nowhere to go back to.
+ */
 export function runSetupAgain(): void {
   if (useBoard.getState().mode !== 'local') return;
+  setupAfterSettings = true;
   useUi.getState().setSettingsOpen(false);
+}
+
+/** Settings' exit finished. */
+export function settingsClosed(): void {
+  if (!setupAfterSettings) return;
+  setupAfterSettings = false;
   useUi.getState().setSetupOpen(true);
+}
+
+/** Settings opened again before it finished closing: the user chose Settings, not the tour. */
+export function settingsOpened(): void {
+  setupAfterSettings = false;
 }

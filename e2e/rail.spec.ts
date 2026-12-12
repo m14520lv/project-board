@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import type { Page } from '@playwright/test';
 import { boardOf, chooseImportFile, importBoard, item, openSettings, project } from './boards';
-import { advanceDays, expect, expectNoSeriousA11yViolations, openBoard, settle, test } from './fixtures';
+import { advanceDays, clickRowAction, expect, expectNoSeriousA11yViolations, openBoard, settle, test } from './fixtures';
 
 /** M5: priorities, the Today rail, drag, jump-to, and Settings export/import (SPEC §7, §8). */
 
@@ -104,8 +104,8 @@ test.describe('card and rail agree (M5)', () => {
 
     // Card: the badge menu renumbers.
     // Unnumbered Today rows offer "Set priority" in their hover actions (D-117).
-    await rowOf(page, 'Fix the crash on cold start').hover();
-    await rowOf(page, 'Fix the crash on cold start').getByRole('button', { name: 'Set priority' }).click();
+    await expect(rowOf(page, 'Fix the crash on cold start').getByRole('button', { name: 'Set priority' })).toBeAttached();
+    await clickRowAction(rowOf(page, 'Fix the crash on cold start'), 'priority');
     await page.getByRole('menuitemradio', { name: '2' }).click();
     await expectInSync(page);
     await expect(railRow(page, 'Fix the crash on cold start')).toHaveAttribute('aria-label', /priority 2,/);
@@ -127,8 +127,7 @@ test.describe('card and rail agree (M5)', () => {
     await picker.getByRole('button', { name: 'Clear' }).click();
     await expectInSync(page);
     await expect(railRow(page, 'Compare the two renewal quotes')).toHaveCount(0);
-    await rowOf(page, 'Compare the two renewal quotes').hover();
-    await rowOf(page, 'Compare the two renewal quotes').locator('[data-action="due"]').click();
+    await clickRowAction(rowOf(page, 'Compare the two renewal quotes'), 'due');
     await picker.getByRole('button', { name: /^Today/ }).click();
     await expectInSync(page);
     await expect(railRow(page, 'Compare the two renewal quotes')).toHaveAttribute('aria-label', /^Compare/);
@@ -353,6 +352,9 @@ test.describe('a long rail (M5, §8)', () => {
     const n = await name.evaluate((el) => ({ sw: el.scrollWidth, cw: el.clientWidth, ov: getComputedStyle(el).textOverflow, h: el.getBoundingClientRect().height }));
     expect(n.sw).toBeGreaterThan(n.cw);
     expect(n.ov).toBe('ellipsis');
+    // The import's Undo toast goes first: one that times out mid-scan makes the scan run again (D-136), and on a busy
+    // WebKit runner one scan of a board this size takes ~10 s.
+    await expect(page.getByRole('status').locator('> *')).toHaveCount(0);
     await expectNoSeriousA11yViolations(page);
   });
 
