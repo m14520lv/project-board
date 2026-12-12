@@ -245,7 +245,9 @@ test.describe('import', () => {
     await expect(c.getByRole('button', { name: 'Payment form is done' })).toBeVisible();
     await c.getByRole('button', { name: 'Status history for Checkout' }).click();
     const history = page.getByRole('dialog', { name: 'Status history for Checkout' });
-    await expect(history.getByRole('listitem')).toHaveCount(3);
+    // My status first, as current (D-159), then the three imports.
+    await expect(history.getByRole('listitem')).toHaveCount(4);
+    await expect(history.locator('li[aria-current="true"]')).toContainText('Payment form is done');
     await expect(history.getByText('Imported', { exact: true })).toHaveCount(3);
     await page.keyboard.press('Escape');
 
@@ -253,7 +255,7 @@ test.describe('import', () => {
     await syncNow(page);
     await c.getByRole('button', { name: 'Status history for Checkout' }).click();
     await expect(history).toHaveCSS('opacity', '1');
-    await expect(history.getByRole('listitem')).toHaveCount(3);
+    await expect(history.getByRole('listitem')).toHaveCount(4);
     await expect(history.getByText('Design review done, edited')).toBeVisible();
     await page.waitForFunction(() => document.getAnimations().length === 0);
     await expectNoSeriousA11yViolations(page);
@@ -276,8 +278,9 @@ test.describe('import', () => {
       await expect(history).toHaveCSS('opacity', '1');
       return history;
     };
+    // The current status (D-159), my earlier post, and three imports.
     let history = await openHistory();
-    await expect(history.getByRole('listitem')).toHaveCount(4);
+    await expect(history.getByRole('listitem')).toHaveCount(5);
     await expect(history.getByText(/^Deleted in /)).toHaveCount(0);
     await page.keyboard.press('Escape');
 
@@ -294,7 +297,7 @@ test.describe('import', () => {
     bridge.listComplete = true;
     await syncNow(page);
     history = await openHistory();
-    await expect(history.getByRole('listitem')).toHaveCount(4);
+    await expect(history.getByRole('listitem')).toHaveCount(5);
     const marks = history.getByText('Deleted in Work tracker', { exact: true });
     await expect(marks).toHaveCount(2);
     for (const text of ['Design review done', 'Posted from this card']) {
@@ -315,7 +318,8 @@ test.describe('import', () => {
     await syncNow(page);
     await expect(c.getByRole('button', { name: 'Shipped to 10%' })).toBeVisible();
     history = await openHistory();
-    await expect(history.getByRole('listitem')).toHaveCount(5);
+    await expect(history.getByRole('listitem')).toHaveCount(6);
+    await expect(history.locator('li[aria-current="true"]')).toContainText('Shipped to 10%');
     await expect(history.getByText('Deleted in Work tracker', { exact: true })).toHaveCount(1);
     await expect(history.getByRole('listitem').filter({ hasText: 'Posted from this card' }).getByText('Deleted in Work tracker', { exact: true })).toBeVisible();
   });
@@ -373,8 +377,10 @@ test.describe('sending', () => {
     await expect(c.getByRole('button', { name: 'Payment form is done' })).toBeVisible();
     await c.getByRole('button', { name: 'Status history for Checkout' }).click();
     const history = page.getByRole('dialog', { name: 'Status history for Checkout' });
-    await expect(history.getByRole('listitem')).toHaveCount(3);
-    await expect(history.getByText('Payment form is done')).toHaveCount(0);
+    // The sent status is current, shown once (D-159), and never comes back as an import.
+    await expect(history.getByRole('listitem')).toHaveCount(4);
+    await expect(history.locator('li[aria-current="true"]')).toContainText('Payment form is done');
+    await expect(history.getByText('Payment form is done')).toHaveCount(1);
   });
 
   test('older own entries can be posted from history, through the same confirm', async ({ page }) => {
@@ -388,17 +394,19 @@ test.describe('sending', () => {
     ]);
     await card(page).getByRole('button', { name: 'Status history for Checkout' }).click();
     const history = page.getByRole('dialog', { name: 'Status history for Checkout' });
-    await history.getByRole('listitem').first().hover();
-    await history.getByRole('button', { name: 'Post this status to WT #2062' }).click();
+    // The current status leads the list (D-159); the older entry is next.
+    const older = history.getByRole('listitem').filter({ hasText: 'Started the payment form' });
+    await older.hover();
+    await older.getByRole('button', { name: 'Post this status to WT #2062' }).click();
     const confirm = history.getByRole('group', { name: 'Post update to WT #2062?' });
     await expect(confirm.getByRole('button', { name: 'Cancel' })).toBeFocused();
     // Esc closes only the confirm, not the history.
     await page.keyboard.press('Escape');
     await expect(confirm).toHaveCount(0);
     await expect(history).toBeVisible();
-    await history.getByRole('button', { name: 'Post this status to WT #2062' }).click();
+    await older.getByRole('button', { name: 'Post this status to WT #2062' }).click();
     await confirm.getByRole('button', { name: 'Post update' }).click();
-    await expect(history.getByText('Sent', { exact: true }).locator('..')).toHaveAccessibleDescription(/^Posted to WT #2062 · /);
+    await expect(older.getByText('Sent', { exact: true }).locator('..')).toHaveAccessibleDescription(/^Posted to WT #2062 · /);
     expect(bridge.posts.map((p) => p.text)).toEqual(['Started the payment form']);
   });
 

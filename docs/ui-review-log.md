@@ -4,6 +4,22 @@ Screenshot review loop (SPEC §14.4), run after every milestone with at least 2 
 
 ---
 
+## The full status in the history popover (2026-12-11, D-159)
+
+New states: the board with no More on truncated statuses, and the history popover with its Current entry, in light and dark at 1440 and 390 px (Chromium; the WebKit baselines checked too).
+
+### Pass 1
+| # | Checklist item | Finding | Fix |
+|---|---|---|---|
+| 1 | No overlays on text | On a card with no send marker (Website refresh), hovering the row drew two fades over the end of the status: the empty marker group's backdrop and the actions'. The text read "enginee·in." | The marker's group isn't drawn when its marker is empty, so only the actions' single fade remains, as D-151 intended. |
+| 2 | Intentional details | "No past updates yet." ran straight on under the current entry with no separator, so it read as part of the current text. | A `--ring` divider above it when the current entry is shown. |
+| 3 | Gray by default / words with color | The Current pill is the only color in the popover: `--ok-text` with a light tint, and the word says it. The text stays `--text-2`. At rest the board shows a clean ellipsis with nothing painted over it. | None. |
+
+### Pass 2
+Re-shot after both fixes, in light and dark at both widths. A single fade under the archive icon on hover, the divider separates the empty line, and the pill reads in dark mode without glowing. DO TODAY, DO TMRW, and ADDRESS still lead. No further issues.
+
+---
+
 ## Leaving the demo (2026-12-11, D-158)
 
 New states: the demo board's header pill at rest and hovered (with its tooltip), in light and dark at 1440, 768, and 390 px, in Chromium and WebKit; ⌘K with "Leave demo"; Settings → Sync on the demo.

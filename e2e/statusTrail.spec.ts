@@ -4,7 +4,7 @@ import { boardOf, importBoard, item, project } from './boards';
 import { FakeBridge, type FakeBridgeOptions } from './bridge';
 import { expect, expectNoSeriousA11yViolations, openBoard, test } from './fixtures';
 
-/** D-151: the status row's trailing marker and its revealed actions, and unfolding a long status. All data is made up. */
+/** D-151: the status row's trailing marker and its revealed actions; D-159: a long status and the history's current entry. All data is made up. */
 
 const TRACKER = { name: 'Work tracker', label: 'WT', autoPost: false as const };
 const LONG =
@@ -220,76 +220,98 @@ test.describe('trailing marker on touch', () => {
 });
 
 test.describe('long status', () => {
-  const more = (page: Page) => card(page).getByRole('button', { name: /^(More|Less) of the status for Checkout$/ });
   const text = (page: Page) => card(page).getByRole('button', { name: LONG });
+  const history = (page: Page) => page.getByRole('dialog', { name: 'Status history for Checkout' });
+  const openHistory = async (page: Page) => {
+    await card(page).getByRole('button', { name: 'Status history for Checkout' }).click();
+    await expect(history(page)).toHaveCSS('opacity', '1');
+  };
+  const currentEntry = (page: Page) => history(page).locator('li[aria-current="true"]');
 
-  test('More unfolds the full text inline and Less folds it; the card grows and shrinks', async ({ page }) => {
+  test('stays one line with an ellipsis and no More button; the full text is in its name and tooltip (D-159)', async ({ page }) => {
     await setup(page, [checkout(LONG)]);
-    await expect(more(page)).toHaveText('More of the status for Checkout');
-    await expect(more(page)).toHaveAttribute('aria-expanded', 'false');
-    await expect(more(page)).toHaveAttribute('aria-controls', (await text(page).getAttribute('id'))!);
-    const folded = (await text(page).boundingBox())!;
-    const cardFolded = (await card(page).boundingBox())!;
-    // Screen readers already get the whole status from the text button's name.
+    await expect(text(page)).toBeVisible();
+    // The card's own menu is "More for Checkout"; the status row has no More or Less of its own.
+    await expect(row(page).getByRole('button', { name: /^(More|Less)\b/ })).toHaveCount(0);
+    await expect(row(page).getByText(/^(More|Less)$/)).toHaveCount(0);
+    const inner = text(page).locator('[class*="_textInner_"]');
+    expect(await inner.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+    await expect(inner).toHaveCSS('text-overflow', 'ellipsis');
+    await expect(inner).toHaveCSS('white-space', 'nowrap');
+    const lh = await inner.evaluate((el) => parseFloat(getComputedStyle(el).lineHeight));
+    expect((await inner.boundingBox())!.height).toBeLessThanOrEqual(lh + 1);
     await expect(text(page)).toHaveAccessibleName(LONG);
-
-    await more(page).click();
-    await expect(more(page)).toHaveAttribute('aria-expanded', 'true');
-    await expect(more(page)).toHaveText('Less of the status for Checkout');
-    const open = (await text(page).boundingBox())!;
-    expect(open.height).toBeGreaterThan(folded.height * 2);
-    expect((await card(page).boundingBox())!.height).toBeGreaterThan(cardFolded.height);
-    // No ellipsis or tooltip while the whole text shows.
-    await expect(text(page)).not.toHaveAttribute('aria-describedby');
-    await expectNoSeriousA11yViolations(page);
-
-    await more(page).click();
-    await expect(more(page)).toHaveAttribute('aria-expanded', 'false');
-    expect((await text(page).boundingBox())!.height).toBe(folded.height);
+    await expect(text(page)).toHaveAccessibleDescription(LONG);
+    // At rest nothing is painted over the end of the text: the marker's backdrop only shows while revealed.
+    await expect(lead(page)).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
   });
 
-  test('by keyboard: Enter unfolds, Esc folds, and clicking the text still quick-fixes it', async ({ page, browserName }) => {
-    await setup(page, [checkout(LONG)]);
-    await more(page).focus();
-    await page.keyboard.press('Enter');
-    await expect(more(page)).toHaveAttribute('aria-expanded', 'true');
-    await page.keyboard.press('Escape');
-    await expect(more(page)).toHaveAttribute('aria-expanded', 'false');
-    await expect(more(page)).toBeFocused();
-    await page.keyboard.press('Space');
-    await expect(more(page)).toHaveAttribute('aria-expanded', 'true');
-    // Esc from the text folds it too.
-    await page.keyboard.press(`Shift+${tabKey(browserName)}`);
-    await expect(text(page)).toBeFocused();
-    await page.keyboard.press('Escape');
-    await expect(more(page)).toHaveAttribute('aria-expanded', 'false');
+  for (const scheme of ['light', 'dark'] as const) {
+    test(`${scheme}: the history popover opens with the whole current status, marked by a green Current pill`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      await setup(page, [checkout(LONG, {}, { status: { current: status('s-mine', LONG, '2026-12-02T16:00:00.000Z'), history: [status('s-old', 'Kickoff done', '2026-11-20T16:00:00.000Z', { archivedAt: '2026-12-02T16:00:00.000Z' })] } })]);
+      await openHistory(page);
+      const items = history(page).getByRole('listitem');
+      await expect(items).toHaveCount(2);
+      await expect(items.first()).toHaveAttribute('aria-current', 'true');
+      await expect(items.first()).toContainText(LONG);
+      await expect(items.nth(1)).not.toHaveAttribute('aria-current');
+      await expect(items.nth(1)).toContainText('Kickoff done');
+      const pill = currentEntry(page).getByText('Current', { exact: true });
+      await expect(pill).toBeVisible();
+      const ok = await page.evaluate(() => {
+        const probe = document.createElement('span');
+        probe.style.color = 'var(--ok-text)';
+        document.body.append(probe);
+        const c = getComputedStyle(probe).color;
+        probe.remove();
+        return c;
+      });
+      await expect(pill).toHaveCSS('color', ok);
+      // The full text wraps in the popover rather than truncating.
+      const p = currentEntry(page).locator('p');
+      expect(await p.evaluate((el) => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().height > parseFloat(getComputedStyle(el).lineHeight) * 1.5)).toBe(true);
+      await expectNoSeriousA11yViolations(page);
+    });
+  }
 
-    await text(page).click();
+  test('the current entry shows what was just typed: an edit, then a new status after archiving', async ({ page }) => {
+    await setup(page, [checkout('Payment form is done')]);
+    await card(page).getByRole('button', { name: 'Payment form is done' }).click();
     const field = card(page).getByRole('textbox', { name: 'Status for Checkout' });
-    await expect(field).toBeFocused();
-    await expect(field).toHaveValue(LONG);
-    await field.press('Escape');
-    await expect(more(page)).toHaveAttribute('aria-expanded', 'false');
+    await field.press('End');
+    await field.pressSequentially(' and the refund flow is in review');
+    // Straight to the history: leaving the field saves what was typed, so the popover shows it.
+    await openHistory(page);
+    await expect(currentEntry(page)).toContainText('Payment form is done and the refund flow is in review');
+    await expect(history(page).getByRole('listitem')).toHaveCount(1);
+    await expect(history(page)).toContainText('No past updates yet.');
+    await page.keyboard.press('Escape');
+
+    await row(page).hover({ position: { x: 4, y: 8 } });
+    await archiveButton(page).click();
+    await card(page).getByRole('textbox', { name: 'New status for Checkout' }).fill('Receipts email is next');
+    await openHistory(page);
+    await expect(currentEntry(page)).toContainText('Receipts email is next');
+    await expect(history(page).getByRole('listitem').nth(1)).toContainText('Payment form is done and the refund flow is in review');
+    await expect(history(page)).not.toContainText('No past updates yet.');
   });
 
-  test('an imported update unfolds with its line breaks', async ({ page }) => {
+  test('an imported current update keeps its line breaks in the popover', async ({ page }) => {
     const imported = 'Week of Nov 30\nShipped the payment form behind a flag.\nRefunds start Monday; receipts email after that.';
     await setup(page, [checkout(imported, { source: 'tracker', externalId: 'u-9', externalVersion: 1 })]);
-    await more(page).click();
-    const lines = await card(page).locator('[class*="_textInner_"]').evaluate((el) => Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight)));
+    await openHistory(page);
+    const p = currentEntry(page).locator('p');
+    const lines = await p.evaluate((el) => Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight)));
     expect(lines).toBeGreaterThanOrEqual(3);
+    await expect(currentEntry(page).getByText('Imported', { exact: true })).toBeVisible();
   });
 
-  test('the toggle is not there when the status fits', async ({ page }) => {
-    await setup(page, [checkout('Done')]);
-    await expect(card(page).getByRole('button', { name: 'Done', exact: true })).toBeVisible();
-    await expect(more(page)).toHaveCount(0);
-  });
-
-  test('the collapsed card unfolds its status too', async ({ page }) => {
-    await setup(page, [checkout(LONG, {}, { collapsed: true })]);
-    await more(page).click();
-    await expect(more(page)).toHaveAttribute('aria-expanded', 'true');
+  test('no status: no current entry, just the empty line', async ({ page }) => {
+    await setup(page, [checkout('x', {}, { status: { current: null, history: [] } })]);
+    await openHistory(page);
+    await expect(currentEntry(page)).toHaveCount(0);
+    await expect(history(page)).toHaveText('No past updates yet.');
   });
 });
 
@@ -382,22 +404,12 @@ test.describe('editing the status on a phone', () => {
 test.describe('long status on touch', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
-  test('a tap unfolds it, and the toggle has a 40 px hit area', async ({ page }) => {
+  test('one line and no More button; the history shows the whole status as current', async ({ page }) => {
     await setup(page, [checkout(LONG)]);
-    const more = card(page).getByRole('button', { name: /^(More|Less) of the status for Checkout$/ });
-    const hits = await more.evaluate((el) => {
-      const r = el.getBoundingClientRect();
-      const cx = r.left + r.width / 2;
-      const cy = r.top + r.height / 2;
-      return [[-18, 0], [18, 0], [0, -18], [0, 18]].map(([dx, dy]) => {
-        const hit = document.elementFromPoint(cx + dx!, cy + dy!);
-        return !!hit && (hit === el || el.contains(hit));
-      });
-    });
-    expect(hits).toEqual([true, true, true, true]);
-    await more.tap();
-    await expect(more).toHaveAttribute('aria-expanded', 'true');
-    await more.tap();
-    await expect(more).toHaveAttribute('aria-expanded', 'false');
+    await expect(row(page).getByText(/^(More|Less)$/)).toHaveCount(0);
+    await card(page).getByRole('button', { name: 'Status history for Checkout' }).tap();
+    const history = page.getByRole('dialog', { name: 'Status history for Checkout' });
+    await expect(history.locator('li[aria-current="true"]')).toContainText(LONG);
+    await expect(history.getByText('Current', { exact: true })).toBeVisible();
   });
 });

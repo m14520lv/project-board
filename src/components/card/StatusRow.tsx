@@ -1,13 +1,13 @@
 import { AlertTriangle, Archive, ChevronDown, Loader2, Sparkles } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { memo, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type Ref, type RefObject } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type Ref } from 'react';
 import { useStatusDraft } from '../../assist/useDraft';
 import { sameFields } from '../../lib/memo';
 import { formatShortDate } from '../../logic/format';
 import { addStatus, cleanStatusText, editStatus } from '../../logic/ops';
 import type { Project, Settings } from '../../logic/schema';
 import { statusOverdue, type Warning } from '../../logic/stale';
-import { visibleHistory } from '../../logic/status';
+import { historyRows } from '../../logic/status';
 import { useBoard } from '../../store/board';
 import { ImportedPill, SendControl } from '../tracker/StatusExtras';
 import { dur, easeOut, springPop } from '../../styles/motion';
@@ -44,12 +44,8 @@ function StatusRowView({ project, settings, now }: StatusRowProps) {
   const archive = useRef<HTMLButtonElement>(null);
   const text = useRef<HTMLButtonElement>(null);
   const refocus = useRef<'text' | 'archive' | null>(null);
-  /** The entry whose full text is unfolded (D-151); a new or edited entry starts folded again. */
-  const [openId, setOpenId] = useState<string | null>(null);
-  const expanded = mode === 'view' && current !== null && openId === current.id;
-  const [measureText, truncated] = useTruncated(current?.text, expanded);
-  const textId = useId();
-  const geometry = useRowGeometry(chevron);
+  const [measureText, truncated] = useTruncated(current?.text);
+  const geometry = useRowGeometry();
   const draft = useStatusDraft(project);
 
   // A finished draft opens the new-status field with it filled in; Enter saves it like typed text.
@@ -83,16 +79,10 @@ function StatusRowView({ project, settings, now }: StatusRowProps) {
     close(viaKey ? 'text' : null);
   };
 
-  const history = visibleHistory(project.status);
+  const rows = historyRows(project.status);
 
   return (
-    <div
-      ref={geometry.row}
-      className={styles.row}
-      data-jump="status"
-      data-expanded={expanded ? '' : undefined}
-      data-editing={current && mode !== 'view' ? '' : undefined}
-    >
+    <div className={styles.row} data-jump="status" data-editing={current && mode !== 'view' ? '' : undefined}>
       <Tooltip content="Status history">
         <button
           ref={chevron}
@@ -119,7 +109,7 @@ function StatusRowView({ project, settings, now }: StatusRowProps) {
         {overdue && <OverdueIcon key="overdue" warning={overdue} exitDuration={fade(dur.pillOut)} />}
       </AnimatePresence>
 
-      <div ref={geometry.slot} className={styles.slot}>
+      <div className={styles.slot}>
         {current ? (
           <AnimatePresence initial={false} custom={mode}>
             {mode === 'view' ? (
@@ -140,16 +130,17 @@ function StatusRowView({ project, settings, now }: StatusRowProps) {
                 animate="shown"
                 exit="out"
               >
-                {/* An imported update belongs to the tracker: it reads here, but a quick fix would only be overwritten. */}
-                <Tooltip content={!expanded && (truncated || current.source === 'tracker') ? current.text : null}>
+                {/*
+                  One line at rest; the full text is in this tooltip, the button's name, and the history popover's
+                  current entry (D-159). An imported update belongs to the tracker: a quick fix would be overwritten.
+                */}
+                <Tooltip content={truncated || current.source === 'tracker' ? current.text : null}>
                   <button
                     ref={text}
                     type="button"
-                    id={textId}
                     className={current.source === 'tracker' ? `${styles.text} ${styles.readonly}` : styles.text}
                     data-source={current.source}
                     onClick={() => (current.source === 'tracker' ? setHistoryOpen(true) : setMode('fix'))}
-                    onKeyDown={(e) => foldOnEscape(e, expanded, () => setOpenId(null))}
                   >
                     <span ref={measureText} className={styles.textInner}>
                       {current.text}
@@ -198,25 +189,12 @@ function StatusRowView({ project, settings, now }: StatusRowProps) {
       </div>
 
       {/*
-        D-151: [More/Less][send arrow or Sent] rest at the far right. Hover or keyboard focus slides them left over the
-        end of the text, and the AI and archive actions fade in where they were.
+        D-151: the send arrow or Sent rests at the far right. Hover or keyboard focus slides it left over the end of the
+        text, and the AI and archive actions fade in where it was.
       */}
       <div ref={geometry.trail} className={styles.trail} data-overlay={current ? '' : undefined}>
         {current && (
           <div className={styles.lead}>
-            {(truncated || expanded) && (
-              <button
-                type="button"
-                className={styles.more}
-                aria-expanded={expanded}
-                aria-controls={textId}
-                onClick={() => setOpenId(expanded ? null : current.id)}
-                onKeyDown={(e) => foldOnEscape(e, expanded, () => setOpenId(null))}
-              >
-                {expanded ? 'Less' : 'More'}
-                <span className="sr-only"> of the status for {name}</span>
-              </button>
-            )}
             <span className={styles.marker}>{mode === 'view' && <SendControl project={project} entry={current} settings={settings} />}</span>
           </div>
         )}
@@ -259,14 +237,15 @@ function StatusRowView({ project, settings, now }: StatusRowProps) {
       </div>
 
       <Popover anchor={chevron.current} open={historyOpen} onClose={() => setHistoryOpen(false)} label={`Status history for ${name}`} className={styles.history}>
-        {history.length > 0 ? (
+        {rows.length > 0 && (
           <ol className={styles.entries}>
-            {history.map((e) => (
-              <li key={e.id} className={styles.entry}>
+            {rows.map(({ entry: e, current: isCurrent }) => (
+              <li key={e.id} className={styles.entry} aria-current={isCurrent ? 'true' : undefined}>
                 <div className={styles.entryHead}>
                   <time className={`${styles.entryDate} tabular`} dateTime={e.createdAt}>
                     {formatShortDate(e.createdAt, now)}
                   </time>
+                  {isCurrent && <span className={styles.currentPill}>Current</span>}
                   {e.source === 'tracker' && <ImportedPill project={project} settings={settings} />}
                   <span className={styles.spacer} />
                   <SendControl project={project} entry={e} settings={settings} inline className={styles.sendReveal} />
@@ -277,29 +256,25 @@ function StatusRowView({ project, settings, now }: StatusRowProps) {
               </li>
             ))}
           </ol>
-        ) : (
-          <p className={styles.empty}>No past updates yet.</p>
         )}
+        {!rows.some((r) => !r.current) && <p className={styles.empty}>No past updates yet.</p>}
       </Popover>
     </div>
   );
 }
 
-/**
- * Whether a single-line element is cut off by its ellipsis; re-checked on resize and when the text changes. While the
- * text is unfolded it wraps and can't overflow, so the last folded answer holds until it folds again.
- */
-function useTruncated(text: string | undefined, expanded: boolean) {
+/** Whether a single-line element is cut off by its ellipsis; re-checked on resize and when the text changes. */
+function useTruncated(text: string | undefined) {
   const [el, setEl] = useState<HTMLElement | null>(null);
   const [truncated, setTruncated] = useState(false);
   useLayoutEffect(() => {
-    if (!el || expanded) return;
+    if (!el) return;
     const check = () => setTruncated(el.scrollWidth > el.clientWidth);
     check();
     const ro = new ResizeObserver(check);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [el, text, expanded]);
+  }, [el, text]);
   // The outgoing layer detaches after the new one attaches, so a null must not clear the new element.
   const ref = useCallback((node: HTMLElement | null) => {
     if (node) setEl(node);
@@ -308,52 +283,23 @@ function useTruncated(text: string | undefined, expanded: boolean) {
 }
 
 /**
- * D-151 geometry, from layout boxes (transforms never feed back in), written straight to the style so a resize never
- * re-renders the row:
- * - `--trail-shift`: how far the marker slides left on hover, the width of the actions it uncovers.
- * - `--head-w` / `--tail-w`: what sits left and right of the status on its first line, so an unfolded status can start
- *   its first line where the folded one does and run the full width below it.
- * - `--chevron-mt` / `--trail-mt`: where the folded row centers its icon buttons, so unfolding keeps them on that line.
+ * D-151: how far the marker slides left on hover, the width of the actions it uncovers. Written straight to the style
+ * from layout boxes (transforms never feed back in), so a resize never re-renders the row.
  */
-function useRowGeometry(chevron: RefObject<HTMLButtonElement | null>) {
-  const row = useRef<HTMLDivElement>(null);
-  const slot = useRef<HTMLDivElement>(null);
+function useRowGeometry() {
   const trail = useRef<HTMLDivElement>(null);
   const actions = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    const r = row.current;
-    const s = slot.current;
     const t = trail.current;
     const a = actions.current;
-    if (!r || !s || !t || !a) return;
-    const set = () => {
-      const style = getComputedStyle(r);
-      const gap = parseFloat(style.columnGap) || 0;
-      const head = s.previousElementSibling as HTMLElement | null;
-      t.style.setProperty('--trail-shift', `${a.offsetWidth}px`);
-      r.style.setProperty('--head-w', `${head ? head.offsetLeft + head.offsetWidth + gap : 0}px`);
-      r.style.setProperty('--tail-w', `${r.clientWidth - t.offsetLeft + gap}px`);
-      if (r.dataset.expanded !== undefined) return;
-      // Rects, not offsetTop: centering lands on half pixels, which offsetTop rounds away.
-      const top = r.getBoundingClientRect().top + (parseFloat(style.paddingTop) || 0);
-      const c = chevron.current;
-      if (c) r.style.setProperty('--chevron-mt', `${c.getBoundingClientRect().top - top}px`);
-      r.style.setProperty('--trail-mt', `${t.getBoundingClientRect().top - top}px`);
-    };
+    if (!t || !a) return;
+    const set = () => t.style.setProperty('--trail-shift', `${a.offsetWidth}px`);
     set();
     const ro = new ResizeObserver(set);
-    for (const el of [r, s, t, a]) ro.observe(el);
+    ro.observe(a);
     return () => ro.disconnect();
   }, []);
-  return { row, slot, trail, actions };
-}
-
-/** Esc folds an unfolded status back to one line (D-151), and goes no further. */
-function foldOnEscape(e: KeyboardEvent<HTMLElement>, expanded: boolean, fold: () => void) {
-  if (e.key !== 'Escape' || !expanded) return;
-  e.preventDefault();
-  e.stopPropagation();
-  fold();
+  return { trail, actions };
 }
 
 /** Icon only (D-130): the triangle pairs with the word "Overdue" in its accessible name and its tooltip. */

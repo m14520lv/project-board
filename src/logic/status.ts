@@ -19,3 +19,18 @@ export function normalizeStatus(entries: readonly StatusEntry[]): Status {
 export function visibleHistory(status: Status): StatusEntry[] {
   return status.history.filter((e) => !e.deletedAt);
 }
+
+export interface HistoryRow {
+  entry: StatusEntry;
+  current: boolean;
+}
+
+/**
+ * The history popover's list (D-159): the current status first, marked current, then past updates newest first. A
+ * blank current has nothing to read, so it's left out.
+ */
+export function historyRows(status: Status): HistoryRow[] {
+  const past = visibleHistory(status).map((entry) => ({ entry, current: false }));
+  const cur = status.current;
+  return cur && !cur.deletedAt && cur.text.trim() ? [{ entry: cur, current: true }, ...past] : past;
+}

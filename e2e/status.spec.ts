@@ -4,7 +4,7 @@ import { advanceDays, expect, expectNoSeriousA11yViolations, openBoard, test } f
 const board = (page: Page) => page.getByRole('main', { name: 'Board' });
 const card = (page: Page, title: string) => board(page).getByRole('article', { name: title, exact: true });
 const statusDate = (c: Locator) => c.locator('[class*="_row_"] > time');
-/** The archive icon is hover-revealed, and at rest a long status's More sits over it (D-151): point at the row first. */
+/** The archive icon is hover-revealed (D-151): point at the row first, as a person does. */
 const archiveStatus = async (c: Locator, title: string) => {
   await c.locator('[data-jump="status"]').hover();
   await c.getByRole('button', { name: `Archive status for ${title}` }).click();
@@ -61,7 +61,7 @@ test.describe('status row (M2, local board)', () => {
 
     await c.getByRole('button', { name: 'Status history for Launch plan' }).click();
     const history = page.getByRole('dialog', { name: 'Status history for Launch plan' });
-    await expect(history.getByRole('listitem')).toHaveText([/^Dec 2\s*Kickoff done$/]);
+    await expect(history.getByRole('listitem')).toHaveText([/^Dec 3\s*Current\s*Design review booked$/, /^Dec 2\s*Kickoff done$/]);
     await page.keyboard.press('Escape');
     await expect(history).toHaveCount(0);
     await expect(c.getByRole('button', { name: 'Status history for Launch plan' })).toBeFocused();
@@ -114,7 +114,10 @@ test.describe('status row (M2, demo board)', () => {
     await chevron.click();
     await expect(chevron).toHaveAttribute('aria-expanded', 'true');
     const history = page.getByRole('dialog', { name: 'Status history for Vendor contract renewal' });
-    await expect(history.getByRole('listitem')).toHaveText([/^Nov 24\s*Waiting on legal review before we can sign\.$/]);
+    await expect(history.getByRole('listitem')).toHaveText([
+      /^Dec 2\s*Current\s*Legal signed off; countersigning Friday\.$/,
+      /^Nov 24\s*Waiting on legal review before we can sign\.$/,
+    ]);
     expect(await history.evaluate((el) => (el as HTMLElement).offsetWidth)).toBe(320);
     await page.keyboard.press('Escape');
     await expect(history).toHaveCount(0);
@@ -173,7 +176,7 @@ test.describe('status row (M2, demo board)', () => {
     await expect(c.getByText('Edited just now')).toBeVisible();
   });
 
-  test('history lists entries newest first, says "No past updates yet." when empty, and passes axe while open', async ({ page }) => {
+  test('history lists the current status, then entries newest first, says "No past updates yet." when empty, and passes axe while open', async ({ page }) => {
     await openBoard(page);
     await card(page, 'Expense report').getByRole('button', { name: 'Status history for Expense report' }).click();
     const empty = page.getByRole('dialog', { name: 'Status history for Expense report' });
@@ -182,7 +185,7 @@ test.describe('status row (M2, demo board)', () => {
 
     await card(page, 'Spring launch').getByRole('button', { name: 'Status history for Spring launch' }).click();
     const history = page.getByRole('dialog', { name: 'Status history for Spring launch' });
-    await expect(history.getByRole('listitem')).toHaveText([/^Nov 20\s*Scoping with marketing/]);
+    await expect(history.getByRole('listitem')).toHaveText([/Current\s*On track for the 14th\. Pricing copy is the last open question\.$/, /^Nov 20\s*Scoping with marketing/]);
     await expect(history).toHaveCSS('opacity', '1');
     await expectNoSeriousA11yViolations(page);
   });

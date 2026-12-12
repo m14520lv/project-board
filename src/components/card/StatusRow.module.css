@@ -130,71 +130,6 @@
   white-space: nowrap;
 }
 
-/*
- * D-151 unfolded: the status keeps its first line where it was (indented past "Status · date") and runs the full row
- * width below it. The slot reaches under the header and the trail; they stay on top of it.
- */
-.row[data-expanded] .slot {
-  margin-right: calc(-1 * var(--tail-w, 0px));
-  margin-left: calc(-1 * var(--head-w, 0px));
-}
-
-.row[data-expanded] > :not(.slot) {
-  position: relative;
-  z-index: 1;
-}
-
-.row[data-expanded] .textInner {
-  overflow: visible;
-  text-indent: var(--head-w, 0px);
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
-/* Imported updates keep their line breaks. */
-.row[data-expanded] .text[data-source='tracker'] .textInner {
-  white-space: pre-line;
-}
-
-/* Keeps the first line clear of the trail; later lines run under where it would be. */
-.row[data-expanded] .textInner::before {
-  content: '';
-  float: right;
-  width: var(--tail-w, 0px);
-  height: 1px;
-}
-
-/* The icon buttons stay where the folded row centered them, on the first line, not on the whole paragraph. */
-.row[data-expanded] .chevron {
-  align-self: flex-start;
-  margin-top: var(--chevron-mt, 0px);
-}
-
-.row[data-expanded] .trail {
-  align-self: flex-start;
-  margin-top: var(--trail-mt, 0px);
-}
-
-/* Quiet on purpose: a meta-size gray word, never louder than the status it opens. */
-.more {
-  flex: none;
-  border-radius: var(--r-pill);
-  color: var(--text-3);
-  font: var(--font-meta);
-  font-weight: var(--fw-medium);
-  white-space: nowrap;
-  cursor: pointer;
-  transition: color var(--dur-fast) var(--ease-out);
-}
-
-.more:hover {
-  color: var(--text);
-}
-
-.more:focus-visible {
-  outline-offset: 1px;
-}
-
 /* Same surface as the title editor (D-60): the fill spreads around the text, so nothing moves. */
 .input {
   display: block;
@@ -246,7 +181,7 @@
 }
 
 /*
- * D-151 trailing cluster: [More/Less][send arrow or Sent] then [AI][archive]. At rest only the first group shows, flush
+ * D-151 trailing cluster: [send arrow or Sent] then [AI][archive]. At rest only the first group shows, flush
  * right. Revealed, it slides left by the actions' width over the end of the text (on a solid card-colored backdrop, so
  * nothing shows through and nothing reflows) and the actions fade in where it was.
  */
@@ -277,6 +212,11 @@
 }
 
 .marker:empty {
+  display: none;
+}
+
+/* No marker, nothing to slide: an empty group would still paint its backdrop fade over the end of the text. */
+.lead:has(> .marker:empty) {
   display: none;
 }
 
@@ -446,6 +386,10 @@
   font: var(--font-control);
 }
 
+.entries + .empty {
+  border-top: 1px solid var(--ring);
+}
+
 /* The hit area grows to 40 px, but the hover fill stays the visible size (content-box). */
 @media (max-width: 899px) {
   /* Far enough below the title that the ⋯ and archive hit areas don't overlap. */
@@ -471,18 +415,6 @@
     padding: 9px;
     background-clip: content-box;
   }
-
-  /* Clear of the send arrow's widened hit area, which reaches past the row gap. */
-  .more {
-    position: relative;
-    margin-right: var(--space-2);
-  }
-
-  .more::after {
-    content: '';
-    position: absolute;
-    inset: -12px -8px;
-  }
 }
 
 /* §17.3 in the history list, the send arrow and "Sent" are hover-revealed; always shown without a hover pointer. */
@@ -507,6 +439,19 @@
 
 .spacer {
   flex: 1;
+}
+
+/* D-159 the current entry: green paired with its word, the one colored mark in the popover. */
+.currentPill {
+  display: inline-block;
+  flex: none;
+  padding: 0 5px;
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--ok) 12%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ok) 35%, transparent);
+  color: var(--ok-text);
+  font: var(--font-badge);
+  white-space: nowrap;
 }
 
 /* Imported updates keep their line breaks in history; the row itself stays one line. */
