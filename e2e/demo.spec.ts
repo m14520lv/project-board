@@ -117,9 +117,19 @@ test('⌘K offers Leave demo only on the demo board', async ({ page }) => {
 test('Settings → Sync on the demo offers Leave demo', async ({ page }) => {
   await openBoard(page, '?demo=1');
   await openSettings(page);
-  const settings = page.getByRole('dialog', { name: 'Settings' });
+  const settings = page.getByRole('dialog', { name: 'Settings' }).locator('[data-settings-section="sync"]');
   await expect(settings.getByText('This is the demo board. It never syncs. Leave the demo to set up sync')).toBeVisible();
   await settings.getByRole('button', { name: 'Leave demo' }).click();
+  await expect(page).toHaveURL(/\/project-board\/$/);
+  await expect(badge(page)).toHaveCount(0);
+});
+
+test('the tracker section on the demo offers Leave demo', async ({ page }) => {
+  await openBoard(page, '?demo=1');
+  await openSettings(page);
+  const section = page.locator('[data-settings-section="tracker"]');
+  await expect(section.getByText('This is the demo board. It never connects. Leave the demo to connect')).toBeVisible();
+  await section.getByRole('button', { name: 'Leave demo' }).click();
   await expect(page).toHaveURL(/\/project-board\/$/);
   await expect(badge(page)).toHaveCount(0);
 });

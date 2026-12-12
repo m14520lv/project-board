@@ -1,8 +1,9 @@
-import { ExternalLink, Plug, RefreshCw, Unplug } from 'lucide-react';
+import { ExternalLink, LogOut, Plug, RefreshCw, Unplug } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useNow } from '../../hooks/useNow';
 import { reachLabel, type BridgeReach } from '../../logic/reach';
 import { formatSynced } from '../../logic/tracker';
+import { leaveDemo } from '../../store/actions';
 import { useBoard } from '../../store/board';
 import { cancelPairing, connectBridge, disconnectBridge, networkHint, probeBridge, syncTracker, useTracker, type Connection } from '../../tracker/engine';
 import trackerStyles from '../tracker/Tracker.module.css';
@@ -80,7 +81,15 @@ export function TrackerSettings() {
         Link cards to {name} items through a small bridge on your Mac. Linked cards show the item’s status and import its updates. Other
         devices show the last synced data.
       </p>
-      {demo && <p className={styles.hint}>This is the demo board. It never connects; open the app without ?demo=1 to connect.</p>}
+      {demo && (
+        <>
+          <p className={styles.hint}>This is the demo board. It never connects. Leave the demo to connect your own board.</p>
+          <button type="button" className={styles.linkButton} onClick={leaveDemo}>
+            <LogOut size={13} strokeWidth={1.75} aria-hidden="true" />
+            Leave demo
+          </button>
+        </>
+      )}
 
       <div inert={demo}>
         <p className={styles.syncLine} data-state={lineState(t.connection, waiting, t.reach)} aria-live="polite">

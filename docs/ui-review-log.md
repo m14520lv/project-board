@@ -22,6 +22,9 @@ New states: the demo board's header pill at rest and hovered (with its tooltip),
 | 2 | Intentional details | Hover: `--hover` fill on the button half only, tooltip "Back to your own board" below it, glass. Dark: the ring reads at rest without a fill. 768 px: "Projects · Demo · Leave demo" with plenty of room. | None. |
 | 3 | Snapshots | The 1440 baselines still passed without the pill (faint gray text sits under the color threshold). | Regenerated all 16 on purpose; each differs only inside the pill's box. |
 
+### Pass 3 (tracker section follow-up)
+Settings → the tracker section on the demo, light and dark (WebKit): "It never connects. Leave the demo to connect your own board." then the same Leave demo button as Sync, above the dimmed controls. Matches Sync; no issues.
+
 ---
 
 ## Bridge failure states (2026-12-11, D-157)
