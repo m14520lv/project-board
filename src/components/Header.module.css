@@ -172,6 +172,7 @@
 }
 
 .iconButton {
+  position: relative;
   width: 32px;
   color: var(--text-3);
 }

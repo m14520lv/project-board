@@ -395,7 +395,7 @@ test.describe('Settings: export and import JSON (M5, pulled from M6)', () => {
     await openSettings(page);
     await expectNoSeriousA11yViolations(page);
     const download = page.waitForEvent('download');
-    await page.getByRole('button', { name: 'Export JSON' }).click();
+    await page.getByRole('button', { name: 'Download a backup' }).click();
     const file = await download;
     expect(file.suggestedFilename()).toBe('project-board-2026-12-02.json');
     const data = JSON.parse(await readFile((await file.path())!, 'utf8'));
@@ -423,7 +423,7 @@ test.describe('Settings: export and import JSON (M5, pulled from M6)', () => {
     // Not JSON: an inline error, nothing replaced.
     await openSettings(page);
     await chooseImportFile(page, '{ nope');
-    await expect(page.getByRole('alert')).toContainText('Couldn’t import that file.');
+    await expect(page.getByRole('alert')).toContainText('Couldn’t restore that file.');
     await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog', { name: 'Settings' })).toBeHidden();
     await expect(card(page, 'Spring launch')).toBeVisible();

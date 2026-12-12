@@ -159,7 +159,10 @@ export class FakeBridge {
   legacyPairing: boolean;
   readonly secure: boolean;
   /** More capabilities and authorized endpoints, from helpers like `e2e/chatBridge.ts`. The first answer wins. */
-  readonly extensions: { capabilities?: () => Record<string, string>; handle?: (method: string, url: URL) => { status: number; body: unknown } | null }[] = [];
+  readonly extensions: {
+    capabilities?: () => Record<string, string>;
+    handle?: (method: string, url: URL, body: string | null) => { status: number; body: unknown } | null;
+  }[] = [];
 
   private constructor(appOrigin: string, opts: FakeBridgeOptions) {
     this.allowedOrigin = opts.allowedOrigin ?? appOrigin;
@@ -260,7 +263,7 @@ export class FakeBridge {
         status: 204,
         headers: {
           ...this.cors(origin),
-          'access-control-allow-methods': 'GET, POST, DELETE',
+          'access-control-allow-methods': 'GET, POST, PUT, DELETE',
           'access-control-allow-headers': 'authorization, content-type',
           'access-control-allow-private-network': 'true',
         },
@@ -293,7 +296,7 @@ export class FakeBridge {
     }
     if (!authorized) return this.json(route, 401, { error: 'unpaired' }, origin);
     for (const ext of this.extensions) {
-      const answer = ext.handle?.(req.method(), url);
+      const answer = ext.handle?.(req.method(), url, req.postData());
       if (answer) return this.json(route, answer.status, answer.body, origin);
     }
     if (url.pathname === '/pair' && req.method() === 'DELETE') {

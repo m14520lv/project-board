@@ -4,6 +4,27 @@ Screenshot review loop (SPEC §14.4), run after every milestone with at least 2 
 
 ---
 
+## Keeping the board safe without sync (2026-12-12, D-167)
+
+### Pass 1
+States: a real (non-demo) board with sync off and its header notice; Settings → Sync's intro card and its "Sync is off" view; Settings → Backup without a bridge in Chromium (save picker) and WebKit (download); the tour's Sync stop; and the demo board. Light and dark at 1440 and 390.
+
+| # | Checklist item | Finding | Fix |
+|---|---|---|---|
+| 1 | Hierarchy / intentional details | The "second copy, not a replacement for sync" hint sat between **Keep a backup file…** and Download/Restore, so it read as a caption for the wrong buttons. | The hint opens the section, above the status lines. |
+| 2 | Intentional details | Sync's intro card had a one-bullet list ("Nothing is public…") under the paragraph, followed by the new warning: three blocks where two would do. | The sentence joined the paragraph; the warning follows it. |
+| 3 | Type scale | In the tour, the warning used the meta size under body-size tour text, so the most important sentence on the stop was the smallest. | `SyncWhy inherit` takes the tour text's size; the icon aligns with its first line. |
+
+Checked and kept: the "Highly recommended" tag (warn text, hairline ring, no fill, sentence case) reads lighter than the filled uppercase DO TODAY / DO TMRW / ADDRESS pills in both modes. The header's "⚠ Not backed up" is meta size, warn text, no fill, and quieter than "New project". At 390 px it's a dot on the gear, and the gear's tooltip says why.
+
+### Pass 2
+- The three fixes hold in both engines and modes.
+- **Backup section:** the file line's **Keep a backup file…** sat right on top of **Download a backup**, so the status lines and the section's buttons read as one stack of three buttons. The status list now has `--space-2` below it.
+- Demo board, light and dark at 1440 and 390: no notice and no badge (the demo hides both). Nothing from this change shows there. The suggestion row's **Add** now sits flush right (D-160).
+- No further issues.
+
+---
+
 ## Needs a Mac, in one line with the company network (2026-12-12, D-166)
 
 ### Pass 1

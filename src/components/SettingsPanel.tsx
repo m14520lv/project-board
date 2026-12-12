@@ -3,8 +3,9 @@ import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { describeImport, readImport, replaceBoard, type ImportSummary } from '../logic/transfer';
-import { exportBoard } from '../store/actions';
+import { downloadBackup } from '../backup/engine';
 import type { BoardData } from '../logic/schema';
+import { exportBoard } from '../store/actions';
 import { useBoard } from '../store/board';
 import { runSetupAgain, settingsClosed, settingsOpened } from '../store/setup';
 import { useToasts } from '../store/toasts';
@@ -14,6 +15,7 @@ import { HistorySettings } from './settings/HistorySettings';
 import { SyncSettings } from './settings/SyncSettings';
 import { TrackerSettings } from './settings/TrackerSettings';
 import { AssistSettings } from './settings/AssistSettings';
+import { BackupStatus } from './settings/BackupStatus';
 import styles from './SettingsPanel.module.css';
 
 const FOCUSABLE =
@@ -145,24 +147,25 @@ function Panel() {
 
         <section className={styles.section} aria-labelledby="settings-data" data-settings-section="data">
           <h3 id="settings-data" className={styles.heading}>
-            Data
+            Backup
           </h3>
-          <p className={styles.hint}>Save a copy of the whole board, or replace it with one you saved before.</p>
+          <p className={styles.hint}>A backup file is a second copy of the whole board, not a replacement for sync. Restoring one replaces the board.</p>
+          {!demo && <BackupStatus />}
           <div className={styles.buttons}>
-            <button type="button" className={styles.button} onClick={exportBoard}>
+            <button type="button" className={styles.button} onClick={demo ? exportBoard : downloadBackup}>
               <Download size={14} strokeWidth={1.75} aria-hidden="true" />
-              Export JSON
+              Download a backup
             </button>
             <button ref={importButton} type="button" className={styles.button} onClick={() => file.current?.click()}>
               <Upload size={14} strokeWidth={1.75} aria-hidden="true" />
-              Import JSON…
+              Restore from backup file…
             </button>
             <input ref={file} type="file" accept="application/json,.json" className="sr-only" tabIndex={-1} aria-hidden="true" onChange={onFile} />
           </div>
 
           {pending?.kind === 'error' && (
             <p className={styles.error} role="alert">
-              Couldn’t import that file. {pending.message}
+              Couldn’t restore that file. {pending.message}
             </p>
           )}
           {pending?.kind === 'confirm' && (

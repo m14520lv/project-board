@@ -12,6 +12,8 @@ import { dur, easeOut, springLayout } from '../../styles/motion';
 import { probeBridge, useTracker } from '../../tracker/engine';
 import { AiToggle, CalendarToggle, ChatToggle, SuggestionsToggle } from '../settings/AssistSettings';
 import { SyncSettings } from '../settings/SyncSettings';
+import { RecommendedTag, SyncWhy } from '../settings/SyncRecommended';
+import { requestPersistence } from '../../backup/engine';
 import { TrackerSettings } from '../settings/TrackerSettings';
 import panel from '../SettingsPanel.module.css';
 import { BridgeStop } from './BridgeStop';
@@ -176,6 +178,7 @@ function TourView() {
     if (chatShown.current) useBoard.getState().commit((b, at) => applyTourChat(b, chatOn, true, at));
     setClosing(true);
     markSetupDone();
+    void requestPersistence();
     window.setTimeout(() => useUi.getState().setSetupOpen(false), (reduced ? dur.fast : dur.base) * 1000);
   };
   const go = (by: 1 | -1) => {
@@ -348,7 +351,13 @@ const STOPS: Record<TourStop, (p: StopProps) => StopContent> = {
   }),
   sync: ({ setSyncing }) => ({
     title: 'Sync to your own GitHub',
-    text: <p>Your board is saved in this browser. To open it on other devices too, keep it in a private GitHub repository that you own.</p>,
+    text: (
+      <>
+        <RecommendedTag />
+        <p>Keep your board in a private GitHub repository that you own, and open it on any device.</p>
+        <SyncWhy inherit />
+      </>
+    ),
     controls: <SyncSettings embedded onActive={setSyncing} />,
   }),
   bridge: () => ({

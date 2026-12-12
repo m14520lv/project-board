@@ -20,6 +20,7 @@ import { setupDoneOnDevice } from './store/setup';
 import { startSync, useSync } from './sync/engine';
 import { LoginBanner } from './components/tracker/LoginBanner';
 import { startTracker, useTracker } from './tracker/engine';
+import { startBackup } from './backup/engine';
 import { useUi } from './store/ui';
 import styles from './App.module.css';
 
@@ -63,6 +64,11 @@ export function App() {
   // §17.5: with no bridge paired on this device the tracker engine makes no requests; linked cards show cached data.
   useEffect(() => {
     if (mode === 'local') startTracker();
+  }, [mode]);
+
+  // §2.5: the backup file and the browser's storage promise. Never in the demo.
+  useEffect(() => {
+    if (mode === 'local') startBackup();
   }, [mode]);
 
   // §19: decided once, after sync and the bridge have read this device's saved connections (the effects above).

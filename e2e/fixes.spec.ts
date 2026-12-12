@@ -108,10 +108,10 @@ test.describe('Settings opens from the real header button (fix 3, D-90)', () => 
       await expect(dialog.getByRole('button', { name: 'Close settings' })).toBeFocused();
 
       const download = page.waitForEvent('download');
-      await dialog.getByRole('button', { name: 'Export JSON' }).click();
+      await dialog.getByRole('button', { name: 'Download a backup' }).click();
       expect((await download).suggestedFilename()).toMatch(/^project-board-\d{4}-\d{2}-\d{2}\.json$/);
       const chooser = page.waitForEvent('filechooser');
-      await dialog.getByRole('button', { name: 'Import JSON…' }).click();
+      await dialog.getByRole('button', { name: 'Restore from backup file…' }).click();
       expect((await chooser).isMultiple()).toBe(false);
 
       await dialog.getByRole('button', { name: 'Close settings' }).click();

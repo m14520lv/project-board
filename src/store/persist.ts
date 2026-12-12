@@ -1,4 +1,4 @@
-import { createStore, get, set, type UseStore } from 'idb-keyval';
+import { createStore, del, get, set, type UseStore } from 'idb-keyval';
 import { emptyBoard, parseBoard, type BoardData } from '../logic/schema';
 
 const BOARD_KEY = 'board';
@@ -49,3 +49,10 @@ export async function loadSyncMeta(): Promise<SyncMeta | undefined> {
 export function saveSyncMeta(meta: SyncMeta): Promise<void> {
   return set(SYNC_KEY, meta, db());
 }
+
+const BACKUP_FILE_KEY = 'backup-file';
+
+/** The file "Keep a backup file…" writes to (§2.5). A handle, not the file: the browser asks again before writing after a reload. */
+export const loadBackupHandle = (): Promise<FileSystemFileHandle | undefined> => get<FileSystemFileHandle>(BACKUP_FILE_KEY, db());
+export const saveBackupHandle = (h: FileSystemFileHandle): Promise<void> => set(BACKUP_FILE_KEY, h, db());
+export const forgetBackupHandle = (): Promise<void> => del(BACKUP_FILE_KEY, db());

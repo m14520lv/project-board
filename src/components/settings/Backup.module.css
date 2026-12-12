@@ -1,0 +1,106 @@
+/*
+ * §2.5 "Highly recommended" and the backup lines. Gray by default: the tag and the warnings carry their color with a
+ * word and an icon, at the meta size with no fill, so they stay below the plan pills.
+ */
+.tag {
+  display: inline-flex;
+  flex: none;
+  align-self: flex-start;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 var(--space-2) 0 6px;
+  border-radius: var(--r-full);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn-text) 35%, transparent);
+  color: var(--warn-text);
+  font: var(--font-meta);
+  font-weight: var(--fw-semibold);
+  white-space: nowrap;
+}
+
+.why {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0;
+  color: var(--text-2);
+  font: var(--font-control);
+}
+
+.why[data-inherit] {
+  font: inherit;
+}
+
+.why[data-inherit] svg {
+  margin-top: 0.2em;
+}
+
+.why svg,
+.line svg[data-tone='warn'] {
+  flex: none;
+  margin-top: 2px;
+  color: var(--warn-text);
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.offWord {
+  color: var(--text-2);
+  font: var(--font-control);
+  font-weight: var(--fw-semibold);
+}
+
+.lines {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-2);
+  padding: 0;
+  list-style: none;
+}
+
+.line {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  color: var(--text-2);
+  font: var(--font-control);
+}
+
+.line svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--text-3);
+}
+
+.line svg[data-tone='ok'] {
+  color: var(--ok-text);
+}
+
+.lineText {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.word[data-tone='warn'] {
+  color: var(--warn-text);
+}
+
+.detail {
+  color: var(--text-3);
+  font: var(--font-meta);
+}
+
+.inline {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}

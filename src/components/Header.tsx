@@ -4,6 +4,7 @@ import { useScrolled } from '../hooks/useScrolled';
 import { isMac, modKey } from '../lib/platform';
 import { leaveDemo, openCapture } from '../store/actions';
 import { useBoard } from '../store/board';
+import { BackupBadge, BackupNotice, useBackupNotice } from './BackupNotice';
 import { LiveSyncDot } from './SyncDot';
 import { Tooltip } from './Tooltip';
 import styles from './Header.module.css';
@@ -23,6 +24,7 @@ function HeaderView({ onNewProject, onOpenSearch, onOpenSettings }: HeaderProps)
   const searchKey = modKey('K');
   const ai = useBoard((s) => s.board?.settings.ai ?? false);
   const demo = useBoard((s) => s.mode === 'demo');
+  const notice = useBackupNotice();
 
   return (
     <header className={styles.header} data-scrolled={scrolled ? '' : undefined}>
@@ -79,10 +81,12 @@ function HeaderView({ onNewProject, onOpenSearch, onOpenSettings }: HeaderProps)
             </button>
           </Tooltip>
         )}
+        <BackupNotice />
         <LiveSyncDot onOpenSettings={onOpenSettings} />
-        <Tooltip content="Settings">
+        <Tooltip content={notice ? `Settings · ${notice.label}` : 'Settings'}>
           <button type="button" className={styles.iconButton} onClick={() => onOpenSettings?.()} aria-label="Settings" data-settings-trigger="">
             <Settings size={16} strokeWidth={1.75} aria-hidden="true" />
+            <BackupBadge shown={notice !== null} />
           </button>
         </Tooltip>
       </div>

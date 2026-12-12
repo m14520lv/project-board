@@ -1,0 +1,52 @@
+/* §2.5 the header notice: the warning color carries an icon and words, at the meta size with no fill (D-167). */
+.notice {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 var(--space-2);
+  border-radius: var(--r-full);
+  color: var(--warn-text);
+  font: var(--font-meta);
+  font-weight: var(--fw-medium);
+  white-space: nowrap;
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    transform var(--dur-press) var(--ease-out);
+}
+
+.notice:hover {
+  background-color: var(--hover);
+}
+
+.notice:active {
+  transform: scale(var(--scale-press));
+}
+
+.notice:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+.badge {
+  display: none;
+  position: absolute;
+  top: 9px;
+  right: 9px;
+  width: 7px;
+  height: 7px;
+  border-radius: var(--r-round);
+  background-color: var(--warn-text);
+  box-shadow: 0 0 0 2px var(--bg);
+}
+
+@media (max-width: 599px) {
+  .notice {
+    display: none;
+  }
+
+  .badge {
+    display: block;
+  }
+}

@@ -5,11 +5,16 @@ import { repoPageUrl, type SyncStep } from '../../logic/syncSetup';
 import type { BoardCounts } from '../../logic/merge';
 import { forgetToken, resolveChoice, setDeviceName, syncNow, useSync } from '../../sync/engine';
 import { useNow } from '../../hooks/useNow';
+import { formatShortDate } from '../../logic/format';
 import { leaveDemo } from '../../store/actions';
 import { useBoard } from '../../store/board';
 import styles from '../SettingsPanel.module.css';
 import flow from './SyncSetup.module.css';
 import { SyncSetupFlow } from './SyncSetupFlow';
+import { RecommendedTag, SyncWhy } from './SyncRecommended';
+import backup from './Backup.module.css';
+import { snoozeNotice, useBackup } from '../../backup/engine';
+import { useNoticeShown } from '../BackupNotice';
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const counts = (c: BoardCounts) => `${plural(c.projects, 'project')}, ${plural(c.items, 'item')}`;
@@ -28,6 +33,8 @@ export function SyncSettings({ embedded = false, onActive }: { embedded?: boolea
   // null: the status card (or the intro when nothing is saved); a step: the cards, from there.
   const [flowAt, setFlowAt] = useState<SyncStep | null>(null);
   const [later, setLater] = useState(false);
+  const snoozable = useNoticeShown() && !embedded;
+  const snoozedUntil = useBackup((b) => b.snoozedUntil);
 
   useEffect(() => setDevice(s.deviceName), [s.deviceName]);
   // Turned off (or cancelled at the connect choice): back to the first card, not a stale "Sync is on".
@@ -153,10 +160,28 @@ export function SyncSettings({ embedded = false, onActive }: { embedded?: boolea
       ) : (
         !demo && (
           <div className={flow.off}>
-            {!embedded && <p className={styles.hint}>Sync is off. Your board is saved in this browser.</p>}
-            <button type="button" className={embedded ? styles.primary : styles.button} onClick={() => setFlowAt('repo')}>
-              Set up sync
-            </button>
+            {!embedded && (
+              <>
+                <div className={backup.head}>
+                  <span className={backup.offWord}>Sync is off</span>
+                  <RecommendedTag />
+                </div>
+                <SyncWhy />
+              </>
+            )}
+            <div className={styles.buttons}>
+              <button type="button" className={styles.primary} onClick={() => setFlowAt('repo')}>
+                Set up sync
+              </button>
+              {snoozable && (
+                <button type="button" className={styles.linkButton} onClick={() => snoozeNotice()} data-snooze="">
+                  Remind me in a week
+                </button>
+              )}
+            </div>
+            {!embedded && !snoozable && snoozedUntil !== null && snoozedUntil > now.getTime() && (
+              <p className={styles.fieldHint}>The reminder in the header is hidden until {formatShortDate(new Date(snoozedUntil).toISOString(), now)}.</p>
+            )}
           </div>
         )
       )}

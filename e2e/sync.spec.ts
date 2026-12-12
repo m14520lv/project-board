@@ -518,7 +518,7 @@ test.describe('the token never leaks (§2.3)', () => {
     expect(idb).not.toContain(TOKEN);
 
     const download = page.waitForEvent('download');
-    await settings(page).getByRole('button', { name: 'Export JSON' }).click();
+    await settings(page).getByRole('button', { name: 'Download a backup' }).click();
     const file = await (await download).path();
     const { readFile } = await import('node:fs/promises');
     expect(await readFile(file, 'utf8')).not.toContain(TOKEN);
@@ -571,7 +571,8 @@ test.describe('setup cards (D-156)', () => {
     await expect(s.getByText('Sync is off')).toBeVisible();
     await expect(s.getByRole('textbox')).toHaveCount(0);
     await s.getByRole('button', { name: 'Not now' }).click();
-    await expect(s.getByText('Sync is off. Your board is saved in this browser.')).toBeVisible();
+    await expect(s.getByText('Without it, your board lives only in this browser and can be lost if browser data is cleared.')).toBeVisible();
+    await expect(s.getByText('Highly recommended')).toBeVisible();
     await s.getByRole('button', { name: 'Set up sync' }).click();
 
     await expect(s.getByText('Step 2 of 5').first()).toBeVisible();

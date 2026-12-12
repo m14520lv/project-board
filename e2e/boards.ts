@@ -2,7 +2,7 @@ import { Buffer } from 'node:buffer';
 import { expect, type Page } from '@playwright/test';
 import { CURRENT_SCHEMA_VERSION, defaultSettings, type BoardData, type Item, type Project } from '../src/logic/schema';
 
-/** Small fake boards for E2E, loaded through Settings → Import JSON so tests exercise the real import path. */
+/** Small fake boards for E2E, loaded through Settings → Restore from backup file so tests exercise the real import path. */
 
 const STAMP = '2026-11-20T12:00:00.000Z';
 
@@ -58,7 +58,7 @@ export async function chooseImportFile(page: Page, contents: string, name = 'boa
   await page.getByRole('dialog', { name: 'Settings' }).locator('input[type="file"]').setInputFiles({ name, mimeType: 'application/json', buffer: Buffer.from(contents) });
 }
 
-/** Replaces the whole board with `data` through Settings → Import JSON → Replace board. */
+/** Replaces the whole board with `data` through Settings → Restore from backup file → Replace board. */
 export async function importBoard(page: Page, data: BoardData) {
   await openSettings(page);
   await chooseImportFile(page, JSON.stringify(data));

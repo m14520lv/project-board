@@ -19,6 +19,7 @@ import { checkAndConnect, useSync } from '../../sync/engine';
 import { dur, easeOut } from '../../styles/motion';
 import styles from '../SettingsPanel.module.css';
 import flow from './SyncSetup.module.css';
+import { RecommendedTag, SyncWhy } from './SyncRecommended';
 
 /** One card slides a few pixels toward where it's going; reduced motion keeps only the fade (MotionConfig). */
 const slide = {
@@ -120,6 +121,7 @@ export function SyncSetupFlow({ start = 'intro', onExit, changing = false, statu
         <span className={flow.progress} aria-hidden={step === 'intro' ? undefined : 'true'}>
           {step === 'intro' ? 'Sync is off' : `Step ${number} of ${SYNC_STEPS.length}`}
         </span>
+        {step === 'intro' && !changing && <RecommendedTag />}
         <span className="sr-only" aria-live="polite">
           {step === 'intro' ? '' : `Step ${number} of ${SYNC_STEPS.length}`}
         </span>
@@ -142,12 +144,9 @@ export function SyncSetupFlow({ start = 'intro', onExit, changing = false, statu
               </h4>
               <p className={flow.text}>
                 Sync saves your board to a private GitHub repository that you own. Any device you set up with the same repository
-                shows the same board.
+                shows the same board. Nothing is public, and nothing goes anywhere else.
               </p>
-              <ul className={flow.facts}>
-                <li>Nothing is public, and nothing goes anywhere else.</li>
-                <li>Without it, your board stays in this browser and works offline.</li>
-              </ul>
+              <SyncWhy />
               <div className={flow.actions}>
                 {changing ? (
                   <button type="button" className={styles.cancel} onClick={() => onExit('cancel')}>

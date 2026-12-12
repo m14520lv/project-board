@@ -38,6 +38,7 @@ export type BridgeErrorKind =
   | 'needs_login'
   | 'needs_connect'
   | 'needs_network'
+  | 'no_access'
   | 'timeout'
   | 'not_found'
   | 'rate_limited'
@@ -71,7 +72,7 @@ export interface BridgeInfo {
   network: BridgeNetwork;
   state: 'ready' | 'needs_login';
   paired: boolean;
-  capabilities: { ai: Capability; calendar: Capability; chat: Capability };
+  capabilities: { ai: Capability; calendar: Capability; chat: Capability; backup: Capability };
 }
 
 export function getToken(): string | null {
@@ -111,6 +112,7 @@ export function readInfo(raw: unknown): BridgeInfo | null {
       ai: capability((r.capabilities as Record<string, unknown> | undefined)?.ai),
       calendar: capability((r.capabilities as Record<string, unknown> | undefined)?.calendar),
       chat: capability((r.capabilities as Record<string, unknown> | undefined)?.chat),
+      backup: capability((r.capabilities as Record<string, unknown> | undefined)?.backup),
     },
   };
 }
@@ -131,6 +133,7 @@ const KINDS: Record<string, BridgeErrorKind> = {
   no_signin: 'needs_login',
   needs_connect: 'needs_connect',
   needs_network: 'needs_network',
+  no_access: 'no_access',
   timeout: 'timeout',
   not_found: 'not_found',
   rate_limited: 'rate_limited',
