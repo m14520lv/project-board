@@ -108,6 +108,14 @@
   padding: 0 var(--space-3) var(--space-8);
 }
 
+/* The header loses its inset on a phone, so labels and rows line up with the title instead of sitting a step in. */
+@media (max-width: 899px) {
+  .sections {
+    padding-inline: 0;
+    margin-inline: calc(-1 * var(--space-2));
+  }
+}
+
 .list {
   display: flex;
   flex-direction: column;

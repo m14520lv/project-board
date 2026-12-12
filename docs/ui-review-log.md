@@ -20,6 +20,17 @@ Checked and kept: the code is the largest text on the card but sits on a `--surf
 ### Pass 2
 Re-shot the same states. The nudge reads once, the tour stop fits at 390 px with Back and Done in view, and the dot lines up with "Waiting". The signed-in card's revoke note is a line shorter. No further issues.
 
+### End of session: demo board
+`?demo=1` in light and dark at 1440 and 390, plus the mobile Today tab, card hover, card menu, and the sync tooltip. The three weakest details:
+
+| # | Finding | Fix |
+|---|---|---|
+| 1 | On a phone, the Today tab's section labels, number badges, and "Done today" sat 20 px in from the title and day lines, because the header drops its inset there but the sections kept theirs. | Below 900 px the sections drop their inset too, so everything starts at the title's edge. At 1440 nothing moves. |
+| 2 | "Plan my day" sat 2 px under the meetings line, so the link read as part of that sentence. | A `--space-1` gap above it. |
+| 3 | The card menu's "No color" swatch was an empty ring that read as a missing color, with no hint on touch where there's no tooltip. | The usual diagonal slash in `--text-4`, replaced by the check once it's picked. |
+
+Checked and kept: the quieter sentence-case "Tomorrow" label (§8), the rail divider's weight (it stays clear in long lists), the row actions' 16 px fade, and the phone header's "Leave demo" in place of the wordmark (D-158).
+
 ---
 
 ## Keeping the board safe without sync (2026-12-12, D-167)

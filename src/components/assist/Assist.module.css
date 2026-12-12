@@ -209,6 +209,7 @@
 /* Plan my day takes its own line under the load, so no line ends or starts on a bare separator. */
 .dayAction {
   display: block;
+  margin-top: var(--space-1);
 }
 
 .dayText .link,
