@@ -3,19 +3,23 @@ import { d, makeBoard, makeEvent, makeItem, makeProject, MON_FRI } from '../test
 import {
   CHAT_API_VERSION,
   CHAT_LOOKBACK_DAYS,
+  chatDoneKey,
+  chatDoneLabel,
   chatExpires,
   chatItemText,
   chatKey,
   chatSince,
+  chatSourceLabel,
   channelLabel,
   MAX_CHAT_COMMITMENTS,
   readChat,
   safePermalink,
+  withoutLinks,
   type ChatCommitment,
 } from './chat';
 import { planContext } from './plan';
 import type { BoardData, CalendarEvent, Project } from './schema';
-import { addChatItem, cardSuggestion, chatTarget, dayWord, dismissSuggestion, railSuggestions, setKindOff, suggestions, type Suggestion } from './suggest';
+import { addChatItem, cardSuggestion, chatTarget, dayWord, dismissSuggestion, markChatDone, railSuggestions, setKindOff, suggestions, type Suggestion } from './suggest';
 
 // Wed Dec 2 2026, 9:30 Pacific. Next workday Thu Dec 3. All messages, links, and names are made up.
 const NOW = d(2026, 12, 2);
@@ -45,12 +49,13 @@ describe('readChat (§18.9)', () => {
     const r = readChat(envelope([raw({ sourceSnippet: '  I’ll send   the deck\nbefore the review ' })], { fetchedAt: '2026-12-02T09:30:00-08:00' }), NOW);
     expect(r).toEqual({
       fetchedAt: NOW.toISOString(),
-      commitments: [{ ...raw(), sourceSnippet: 'I’ll send the deck before the review' }],
+      serviceName: null,
+      commitments: [{ ...raw(), status: 'open', sourceSnippet: 'I’ll send the deck before the review' }],
     });
   });
 
   it('rejects a wrong envelope or version without throwing', () => {
-    for (const bad of [null, 'x', [], {}, envelope([], { version: 2 }), envelope([], { fetchedAt: 'soon' }), { version: 1, commitments: 'x', fetchedAt: NOW.toISOString() }]) {
+    for (const bad of [null, 'x', [], {}, envelope([], { version: 3 }), envelope([], { fetchedAt: 'soon' }), { version: 1, commitments: 'x', fetchedAt: NOW.toISOString() }]) {
       expect(readChat(bad, NOW)).toBeNull();
     }
   });
@@ -75,6 +80,43 @@ describe('readChat (§18.9)', () => {
       'nope',
     ];
     expect(read(bad)).toEqual([]);
+  });
+
+  it('reads v2: status, the done message, context, topics, threads, and the service name', () => {
+    const r = readChat(
+      envelope(
+        [
+          raw({ status: 'resolved', resolvedPermalink: `${LINK}9`, resolvedAt: NOW.toISOString(), context: ' Pricing  thread ', topics: ['pricing', ' deck '], inThread: true }),
+          raw({ id: 'm-2', status: 'open', resolvedPermalink: 'http://chat.example.com/x', resolvedAt: 'soon', context: 'x'.repeat(281), topics: Array(6).fill('a'), inThread: 'yes' }),
+          raw({ id: 'm-3', status: 'maybe' }),
+        ],
+        { version: 2, serviceName: ' Chatter ' },
+      ),
+      NOW,
+    )!;
+    expect(r.serviceName).toBe('Chatter');
+    expect(r.commitments.map((c) => c.id)).toEqual(['m-2', 'm-1']);
+    expect(r.commitments[1]).toMatchObject({ status: 'resolved', resolvedPermalink: `${LINK}9`, resolvedAt: NOW.toISOString(), context: 'Pricing thread', topics: ['pricing', 'deck'], inThread: true });
+    // A bad decorative field is dropped on its own; a bad status drops the entry.
+    expect(r.commitments[0]).toMatchObject({ status: 'open', resolvedPermalink: null, resolvedAt: null, context: null, topics: null, inThread: null });
+    expect(readChat(envelope([], { version: 2, serviceName: 'x'.repeat(41) }), NOW)!.serviceName).toBeNull();
+    expect(readChat(envelope([], { version: 2 }), NOW)!.serviceName).toBeNull();
+    expect(readChat(envelope([], { version: 1, serviceName: 'Chatter' }), NOW)!.serviceName).toBeNull();
+  });
+
+  it('drops vague to-dos an older bridge might still send, and reads who asked', () => {
+    const r = readChat(envelope([raw({ id: 'a', text: 'Try it out' }), raw({ id: 'b', text: 'Follow up on your marked message' }), raw({ id: 'c', askedBy: 'Sam' }), raw({ id: 'd', askedBy: 'x'.repeat(41) })]), NOW)!;
+    expect(r.commitments.map((c) => [c.id, c.askedBy])).toEqual([
+      ['c', 'Sam'],
+      ['d', null],
+    ]);
+  });
+
+  it('caps open and resolved ones separately, so resolved ones never crowd out open ones', () => {
+    const many = Array.from({ length: MAX_CHAT_COMMITMENTS + 2 }, (_, i) => raw({ id: `r${i}`, status: 'resolved', sentAt: new Date(NOW.getTime() - i * 60_000).toISOString() }));
+    const list = read([...many, raw({ id: 'open', sentAt: d(2026, 11, 30).toISOString() })]);
+    expect(list).toHaveLength(MAX_CHAT_COMMITMENTS + 1);
+    expect(list[0]!.id).toBe('open');
   });
 
   it('keeps optional fields optional or null', () => {
@@ -128,8 +170,21 @@ describe('chat helpers', () => {
     expect(Date.parse(chatExpires(c))).toBe(Date.parse(c.sentAt) + 15 * DAY);
   });
 
-  it('keeps the link as plain text in the item', () => {
+  it('keeps the link as plain text in the item, and reads the words back without it', () => {
     expect(chatItemText('Send it', LINK)).toBe(`Send it · ${LINK}`);
+    expect(withoutLinks(chatItemText('Send  it', LINK))).toBe('Send it');
+    expect(withoutLinks(`See ${LINK} first`)).toBe('See first');
+    expect(chatDoneKey('m-1')).toBe('chatdone:m-1');
+    expect(chatDoneKey('x'.repeat(100)).length).toBeLessThanOrEqual(120);
+  });
+
+  it('names the source by the bridge’s service name, else “chat”', () => {
+    expect(chatSourceLabel('Chatter', { channelName: 'launch-team', inThread: true })).toBe('From Chatter thread in #launch-team');
+    expect(chatSourceLabel('Chatter', { channelName: 'launch-team', inThread: false })).toBe('From Chatter message in #launch-team');
+    expect(chatSourceLabel('Chatter', { channelName: null, inThread: true })).toBe('From Chatter thread');
+    expect(chatSourceLabel(null, { channelName: null })).toBe('From chat message');
+    expect(chatDoneLabel('Chatter')).toBe('You said so in Chatter');
+    expect(chatDoneLabel(null)).toBe('You said so in chat');
   });
 
   it('labels channels, and nothing for direct messages', () => {
@@ -160,6 +215,7 @@ describe('chatTarget', () => {
   it('goes to the card the meeting matches, dated that day, with the synced title', () => {
     expect(chatTarget(board([launch(), hiring()], [review]), one(meetingRef), ctx)).toEqual({
       project: launch(),
+      guess: null,
       due: '2026-12-02',
       meeting: { title: 'Pricing review', start: review.start },
     });
@@ -168,12 +224,13 @@ describe('chatTarget', () => {
   it('uses the bridge’s copy of the meeting when the calendar doesn’t have it', () => {
     const tomorrow = d(2026, 12, 3, 14).toISOString();
     const t = chatTarget(board([launch()]), one({ eventId: 'gone', eventTitle: 'Pricing sync', eventStart: tomorrow }), ctx);
-    expect(t).toEqual({ project: launch(), due: '2026-12-03', meeting: { title: 'Pricing sync', start: tomorrow } });
+    expect(t).toEqual({ project: launch(), guess: null, due: '2026-12-03', meeting: { title: 'Pricing sync', start: tomorrow } });
     const untitled = { ...review, title: '  ' };
     expect(chatTarget(board([launch()], [untitled]), one(meetingRef), ctx).meeting!.title).toBe('Old name');
     // A title alone still picks the card; the date then comes from `due`.
     expect(chatTarget(board([launch()]), one({ eventTitle: 'Pricing sync', due: '2026-12-04' }), ctx)).toEqual({
       project: launch(),
+      guess: null,
       due: '2026-12-04',
       meeting: { title: 'Pricing sync', start: null },
     });
@@ -184,7 +241,19 @@ describe('chatTarget', () => {
   it('falls back to the commitment’s own words, then to no card', () => {
     const noMatch = { eventId: 'e9', eventTitle: 'Quarterly offsite', eventStart: review.start };
     expect(chatTarget(board([launch(), hiring()]), one({ text: 'Share the hiring budget draft', ...noMatch }), ctx).project?.id).toBe('h');
-    expect(chatTarget(board([launch(), hiring()]), one({ text: 'Water the plants' }), ctx)).toEqual({ project: null, due: null, meeting: null });
+    expect(chatTarget(board([launch(), hiring()]), one({ text: 'Water the office plants' }), ctx)).toEqual({ project: null, guess: null, due: null, meeting: null });
+    // Topics count as the to-do's words for D-120's matching.
+    expect(chatTarget(board([launch(), hiring()]), one({ text: 'Answer Sam and Lee', topics: ['hiring budget'] }), ctx).project?.id).toBe('h');
+  });
+
+  it('with no sure card, offers the ranking’s top one as the guess, or a clear winner outright', () => {
+    const calc = makeProject({ id: 'c', title: 'Calculator', order: 2, items: [makeItem({ text: 'Ship the discount rules' })] });
+    // One title word: a guess for the rail, not enough to put it on the card.
+    const guess = chatTarget(board([launch(), hiring(), calc]), one({ text: 'Try the calculator beta' }), ctx);
+    expect(guess).toMatchObject({ project: null, guess: { id: 'c' } });
+    // Topics and item words together make a clear winner.
+    const sure = chatTarget(board([launch(), hiring(), calc]), one({ text: 'Try the calculator beta', topics: ['calculator', 'discount rules'] }), ctx);
+    expect(sure).toMatchObject({ project: { id: 'c' }, guess: null });
   });
 
   it('uses the due date without a meeting, never before today', () => {
@@ -217,27 +286,42 @@ describe('chat suggestions', () => {
       key: 'chat:m-1',
       kind: 'chat',
       projectId: 'p',
-      text: 'From chat: Send the pricing deck to the team',
+      text: 'Send the pricing deck to the team',
       detail: 'before Pricing review, Today\u00a011:00\u00a0AM',
-      action: { type: 'chat', projectId: 'p', text: 'Send the pricing deck to the team', due: '2026-12-02', permalink: LINK, snippet: 'I’ll send the deck before the review', channel: '#launch-team' },
+      action: {
+        type: 'chat',
+        projectId: 'p',
+        text: 'Send the pricing deck to the team',
+        due: '2026-12-02',
+        permalink: LINK,
+        source: 'From chat message in #launch-team',
+        context: '“I’ll send the deck before the review”',
+        guessId: null,
+      },
       expires: chatExpires(c),
     });
   });
 
+  it('names the service and the thread, and prefers the bridge’s context to the quote', () => {
+    const c = one({ ...meetingRef, channelName: 'launch-team', inThread: true, context: 'Pricing thread with Sam', sourceSnippet: 'quote' });
+    const [s] = suggestions(board([launch()], [review]), ctx, { ai: false, chat: [c], chatService: 'Chatter' }).filter((x) => x.kind === 'chat');
+    expect(s!.action).toMatchObject({ source: 'From Chatter thread in #launch-team', context: 'Pricing thread with Sam' });
+  });
+
   it('shows the due day, or nothing, and puts unmatched ones in the rail', () => {
     const list = [
-      one({ id: 'a', text: 'Pricing FAQ', due: '2026-12-03' }),
-      one({ id: 'b', text: 'Water the plants' }),
-      one({ id: 'c', text: 'Agenda', eventTitle: 'Pricing sync', due: '2026-12-04' }),
-      one({ id: 'd', text: 'Agenda draft', eventTitle: 'Pricing sync' }),
+      one({ id: 'a', text: 'Update the pricing FAQ', due: '2026-12-03' }),
+      one({ id: 'b', text: 'Water the office plants' }),
+      one({ id: 'c', text: 'Write the meeting agenda', eventTitle: 'Pricing sync', due: '2026-12-04' }),
+      one({ id: 'd', text: 'Draft the meeting agenda', eventTitle: 'Pricing sync' }),
     ];
     const [dated, plain, titled, bare] = suggestions(board([launch()]), ctx, opts(list));
-    expect(dated).toMatchObject({ projectId: 'p', detail: 'Due tomorrow', action: { snippet: null, channel: null } });
+    expect(dated).toMatchObject({ projectId: 'p', detail: 'Due\u00a0tomorrow', action: { context: null, source: 'From chat message' } });
     expect(plain).toMatchObject({ projectId: null, detail: '', action: { projectId: null, due: null } });
-    expect(titled).toMatchObject({ projectId: 'p', detail: 'before Pricing sync, due Fri' });
+    expect(titled).toMatchObject({ projectId: 'p', detail: 'before Pricing sync, due\u00a0Fri' });
     expect(bare).toMatchObject({ projectId: 'p', detail: 'before Pricing sync' });
-    const later = suggestions(board([launch()]), ctx, opts([one({ id: 'e', text: 'Pricing recap', due: '2026-12-18' }), one({ id: 'f', text: 'Pricing notes', due: '2026-12-02' })]));
-    expect(later.map((x) => x.detail)).toEqual(['Due Dec\u00a018', 'Due today']);
+    const later = suggestions(board([launch()]), ctx, opts([one({ id: 'e', text: 'Send the pricing recap', due: '2026-12-18' }), one({ id: 'f', text: 'Share the pricing notes', due: '2026-12-02' })]));
+    expect(later.map((x) => x.detail)).toEqual(['Due\u00a0Dec\u00a018', 'Due\u00a0today']);
     expect(railSuggestions([dated!, plain!])).toEqual([plain]);
   });
 
@@ -289,5 +373,67 @@ describe('addChatItem', () => {
 
   it('does nothing for a card that is gone', () => {
     expect(addChatItem(b, s!, action, 'missing', 'new', ctx, now)).toBe(b);
+  });
+});
+
+describe('resolved chat to-dos', () => {
+  const opts = (list: ChatCommitment[]) => ({ ai: false, chat: list, chatService: 'Chatter' });
+  const DONE = `${LINK}9`;
+  const resolved = (over: Record<string, unknown> = {}) => one({ status: 'resolved', resolvedPermalink: DONE, resolvedAt: NOW.toISOString(), ...over });
+  const chats = (b: BoardData, list: ChatCommitment[]) => suggestions(b, ctx, opts(list)).filter((x) => x.kind === 'chat');
+
+  it('a resolved one is never offered to add', () => {
+    expect(chats(board([launch(), hiring()]), [resolved()])).toEqual([]);
+  });
+
+  it('asks to check off the item that holds its link, quietly, with the message that says so', () => {
+    const added = makeItem({ id: 'i1', text: chatItemText('Send the pricing deck to the team', LINK) });
+    const b = board([launch({ items: [added] })]);
+    const [s, ...rest] = chats(b, [resolved()]);
+    expect(rest).toEqual([]);
+    expect(s).toEqual({
+      key: 'chatdone:m-1',
+      kind: 'chat',
+      projectId: 'p',
+      text: 'Looks done — Send the pricing deck to the team',
+      detail: '',
+      action: { type: 'chatDone', projectId: 'p', itemId: 'i1', itemText: 'Send the pricing deck to the team', permalink: DONE, source: 'You said so in Chatter' },
+      expires: chatExpires(resolved()),
+    });
+    // Without the done message's link, the words stay.
+    expect(chats(b, [resolved({ resolvedPermalink: null })])[0]!.action).toMatchObject({ permalink: null });
+    // A long item is shortened at a word; an item that is only the link falls back to the to-do's words.
+    const long = board([launch({ items: [makeItem({ id: 'i1', text: chatItemText('word '.repeat(30), LINK) })] })]);
+    const text = chats(long, [resolved()])[0]!.text;
+    expect(text.length).toBeLessThanOrEqual('Looks done — '.length + 80);
+    expect(text.endsWith('…')).toBe(true);
+    const bare = board([launch({ items: [makeItem({ id: 'i1', text: LINK })] })]);
+    expect(chats(bare, [resolved()])[0]!.text).toBe('Looks done — Send the pricing deck to the team');
+  });
+
+  it('goes before a new to-do on the same card, since it says what’s already true', () => {
+    const b = board([launch({ items: [makeItem({ id: 'i1', text: chatItemText('Send it', LINK) })] })]);
+    const fresh = one({ id: 'a', text: 'Update the pricing FAQ for support', permalink: `${LINK}7` });
+    const list = suggestions(b, ctx, opts([fresh, resolved()]));
+    expect(cardSuggestion(list, 'p')?.key).toBe('chatdone:m-1');
+  });
+
+  it('says nothing when that item is already checked off, deleted, or dismissed', () => {
+    const doneItem = makeItem({ id: 'i1', text: chatItemText('Send it', LINK), done: true, doneAt: NOW.toISOString() });
+    expect(chats(board([launch({ items: [doneItem, makeItem({ id: 'i2', text: 'Send the pricing deck to the team' })] })]), [resolved()])).toEqual([]);
+    const b = board([launch({ items: [makeItem({ id: 'i1', text: chatItemText('Send it', LINK) })] })]);
+    const [s] = chats(b, [resolved()]);
+    expect(chats(dismissSuggestion(b, s!, NOW), [resolved()])).toEqual([]);
+  });
+
+  it('Mark done checks the item off and records the answer in one step', () => {
+    const b = board([launch({ items: [makeItem({ id: 'i1', text: chatItemText('Send it', LINK) })] })]);
+    const [s] = chats(b, [resolved()]);
+    const a = s!.action as Extract<Suggestion['action'], { type: 'chatDone' }>;
+    const next = markChatDone(b, s!, a, NOW.toISOString());
+    expect(next.projects[0]!.items[0]).toMatchObject({ done: true, doneAt: NOW.toISOString() });
+    expect(next.settings.suggestions.dismissed).toEqual({ 'chatdone:m-1': chatExpires(resolved()) });
+    expect(chats(next, [resolved()])).toEqual([]);
+    expect(markChatDone(b, s!, { ...a, projectId: 'missing' }, NOW.toISOString())).toBe(b);
   });
 });

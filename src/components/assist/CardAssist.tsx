@@ -1,4 +1,4 @@
-import { CalendarDays, MoreHorizontal, X } from 'lucide-react';
+import { CalendarDays, Check, MoreHorizontal, X } from 'lucide-react';
 import { memo, useRef, useState } from 'react';
 import { dismiss, mute, runSuggestion, turnOffKind, useCardSuggestion, useNextMeeting } from '../../assist/useAssist';
 import { usePlanContext } from '../../hooks/usePlan';
@@ -21,20 +21,28 @@ export const ACTION_LABEL: Record<SuggestionAction['type'], string> = {
   digest: 'Open',
   match: 'Choose',
   chat: 'Add',
+  chatDone: 'Mark done',
 };
 
-/** §18.9 the chat message a to-do came from, in a new tab. Only an https link is ever an href. */
+/**
+ * §18.9 the chat message a to-do came from ("From Slack thread in #launch-team"), or the one that says it's done, in a
+ * new tab. Only an https link is ever an href; without one the words stay as plain text.
+ */
 export function MessageLink({ action }: { action: SuggestionAction }) {
-  const href = action.type === 'chat' ? safePermalink(action.permalink) : null;
-  if (action.type !== 'chat' || !href) return null;
+  if (action.type !== 'chat' && action.type !== 'chatDone') return null;
+  const href = action.permalink ? safePermalink(action.permalink) : null;
+  if (!href) return <span data-message-link="">{action.source}</span>;
   return (
-    <Tooltip content={[action.channel && `In ${action.channel}`, action.snippet && `“${action.snippet}”`].filter(Boolean).join(' · ') || null}>
+    <Tooltip content={action.type === 'chat' ? action.context : null}>
       <a className={styles.link} href={href} target="_blank" rel="noopener noreferrer" data-message-link="">
-        Open message<span className="sr-only"> (new tab)</span>
+        {action.source}
+        <span className="sr-only"> (new tab)</span>
       </a>
     </Tooltip>
   );
 }
+
+const hasLink = (a: SuggestionAction) => a.type === 'chat' || a.type === 'chatDone';
 
 /** §18.2 the card's next matched meeting, one gray line. The prep suggestion already names it, so then it steps aside. */
 export const CardMeeting = memo(function CardMeeting({ projectId }: { projectId: string }) {
@@ -65,16 +73,21 @@ function SuggestionRow({ s }: { s: Suggestion }) {
   const ctx = usePlanContext();
   return (
     <div className={styles.suggestion} data-suggestion={s.kind} role="group" aria-label={`Suggestion: ${linkText(s.text)}`}>
-      <span className={styles.ghost} aria-hidden="true" />
+      {s.action.type === 'chatDone' ? <Check className={styles.doneMark} size={16} strokeWidth={1.75} aria-hidden="true" /> : <span className={styles.ghost} aria-hidden="true" />}
       <span className={styles.suggestionBody}>
         <span className={styles.suggestionText}>
           <LinkText text={s.text} />
         </span>
-        {(s.detail || s.action.type === 'chat') && (
+        {(s.detail || hasLink(s.action)) && (
           <span className={`${styles.suggestionDetail} tabular`}>
+            {hasLink(s.action) && (
+              <span className={styles.source}>
+                <MessageLink action={s.action} />
+                {s.detail && ' ·'}
+              </span>
+            )}
+            {s.detail && hasLink(s.action) && ' '}
             {s.detail}
-            {s.detail && s.action.type === 'chat' && ' '}
-            <MessageLink action={s.action} />
           </span>
         )}
       </span>

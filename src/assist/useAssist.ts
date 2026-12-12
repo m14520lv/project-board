@@ -10,6 +10,7 @@ import {
   addChatItem,
   cardSuggestions,
   dismissSuggestion,
+  markChatDone,
   muteUntil,
   railSuggestions,
   setKindOff,
@@ -25,12 +26,13 @@ import { useAiAvailability } from './engine';
 
 /** §18.4 suggestions, computed once per board version however many cards ask, like the priority ranks. */
 type Chat = readonly ChatCommitment[];
-let cache: { board: BoardData; ctx: PlanContext; ai: boolean; chat: Chat; list: Suggestion[]; cards: Map<string, Suggestion> } | null = null;
+let cache: { board: BoardData; ctx: PlanContext; ai: boolean; chat: Chat; service: string | null; list: Suggestion[]; cards: Map<string, Suggestion> } | null = null;
 
 function cached(board: BoardData, ctx: PlanContext, ai: boolean, chat: Chat) {
-  if (cache?.board !== board || cache.ctx !== ctx || cache.ai !== ai || cache.chat !== chat) {
-    const list = suggestions(board, ctx, { ai, chat });
-    cache = { board, ctx, ai, chat, list, cards: cardSuggestions(list) };
+  const service = useChat.getState().serviceName;
+  if (cache?.board !== board || cache.ctx !== ctx || cache.ai !== ai || cache.chat !== chat || cache.service !== service) {
+    const list = suggestions(board, ctx, { ai, chat, chatService: service });
+    cache = { board, ctx, ai, chat, service, list, cards: cardSuggestions(list) };
   }
   return cache;
 }
@@ -38,7 +40,7 @@ function cached(board: BoardData, ctx: PlanContext, ai: boolean, chat: Chat) {
 export const suggestionsFor = (board: BoardData, ctx: PlanContext, ai: boolean, chat: Chat): Suggestion[] => cached(board, ctx, ai, chat).list;
 const cardFor = (board: BoardData, ctx: PlanContext, ai: boolean, chat: Chat, projectId: string) => cached(board, ctx, ai, chat).cards.get(projectId) ?? null;
 
-const sig = (s: Suggestion | null | undefined) => (s ? `${s.key}\u0000${s.text}\u0000${s.detail}\u0000${s.projectId}` : '');
+const sig = (s: Suggestion | null | undefined) => (s ? `${s.key}\u0000${s.text}\u0000${s.detail}\u0000${s.projectId}\u0000${JSON.stringify(s.action)}` : '');
 
 /** A card's one suggestion. The selector returns a string, so typing elsewhere doesn't re-render the card. */
 export function useCardSuggestion(projectId: string): Suggestion | null {
@@ -104,6 +106,16 @@ export function addChat(s: Suggestion, projectId: string, ctx: PlanContext): voi
   toast(`Added “${a.text}”`, step);
 }
 
+/** Mark done on "Looks done": checks the item off. One undo step brings the suggestion back too. */
+export function markDone(s: Suggestion): void {
+  if (s.action.type !== 'chatDone') return;
+  const a = s.action;
+  const { commit, breakGroup } = useBoard.getState();
+  breakGroup();
+  const step = commit((b, t) => markChatDone(b, s, a, t));
+  toast(`Checked off “${a.itemText}”`, step);
+}
+
 /** The suggestion's main button. Adding and moving are undoable edits; the rest open a sheet or the composer. */
 export function runSuggestion(s: Suggestion, ctx: PlanContext): void {
   const a = s.action;
@@ -138,6 +150,9 @@ export function runSuggestion(s: Suggestion, ctx: PlanContext): void {
       return;
     case 'chat':
       if (a.projectId) addChat(s, a.projectId, ctx);
+      return;
+    case 'chatDone':
+      markDone(s);
   }
 }
 

@@ -1,12 +1,14 @@
 import { z } from 'zod';
+import { isActionable } from './chatQuality';
 
 /**
  * §18.9 chat to-dos: what the bridge's `GET /chat/commitments` answers, read as untrusted input. The bridge finds
  * commitments in my own sent messages, plus messages I marked with a reaction. The app only proposes them (D-141, D-142).
  */
 
-/** The contract's version. The app sends it as `?v=` and reads only answers that carry it. */
-export const CHAT_API_VERSION = 1;
+/** The contract's version. The app asks with `?v=2` and still reads a v1 bridge's answers (D-164). */
+export const CHAT_API_VERSION = 2;
+export const CHAT_API_VERSIONS = [1, 2] as const;
 /** How far back the app asks. A dismissal outlives this window, so nothing comes back once dismissed. */
 export const CHAT_LOOKBACK_DAYS = 14;
 /** Found commitments below this confidence are dropped; reacted ones are always kept. */
@@ -39,16 +41,34 @@ export const ChatCommitmentSchema = z.object({
   eventStart: ISOTime.nullish(),
   /** A channel's name without "#", or null for direct messages. */
   channelName: text(80, 1).nullish(),
+  /** The first name of who asked, when someone did. */
+  askedBy: text(40, 1).nullish().catch(null),
   /** A short quote, if the bridge has one at hand. It stores no message text, so this is often absent. */
   sourceSnippet: text(280).nullish(),
   /** How sure the detection is, 0 to 1. Absent means sure. */
   confidence: z.number().min(0).max(1).nullish(),
+  /** v2: `resolved` once a later message of mine says it's done. A v1 answer is always open. */
+  status: z
+    .enum(['open', 'resolved'])
+    .nullish()
+    .transform((s) => s ?? 'open'),
+  /** v2: the later message that says it's done. */
+  resolvedPermalink: z.url({ protocol: /^https$/ }).max(2000).nullish().catch(null),
+  resolvedAt: ISOTime.nullish().catch(null),
+  /** v2: one sentence on what the thread is about. Decorative, so a bad one is dropped on its own. */
+  context: text(280, 1).nullish().catch(null),
+  /** v2: words that say which project it belongs to, for picking a card. */
+  topics: z.array(text(40, 1)).max(5).nullish().catch(null),
+  /** v2: the message was a reply in a thread. */
+  inThread: z.boolean().nullish().catch(null),
 });
 
 export const ChatResponseSchema = z.object({
-  version: z.literal(CHAT_API_VERSION),
+  version: z.union([z.literal(1), z.literal(2)]),
   commitments: z.array(z.unknown()),
   fetchedAt: ISOTime,
+  /** v2: the chat service's product name, for "From {name} message". The app never names one itself. */
+  serviceName: text(40, 1).nullish().catch(null),
 });
 
 export type ChatCommitment = z.output<typeof ChatCommitmentSchema>;
@@ -56,6 +76,7 @@ export type ChatCommitment = z.output<typeof ChatCommitmentSchema>;
 export interface ChatRead {
   commitments: ChatCommitment[];
   fetchedAt: string;
+  serviceName: string | null;
 }
 
 /** The `since` the app asks with: the start of the lookback window. */
@@ -65,7 +86,7 @@ export function chatSince(now: Date): string {
 
 /**
  * Untrusted bridge answer → commitments. Null when the envelope or its version is wrong. Invalid, duplicate,
- * out-of-window, and low-confidence entries are dropped; the newest MAX_CHAT_COMMITMENTS are kept, newest first.
+ * out-of-window, low-confidence, and vague ("Try it out") entries are dropped; the newest MAX_CHAT_COMMITMENTS are kept, newest first.
  */
 export function readChat(raw: unknown, now: Date): ChatRead | null {
   const envelope = ChatResponseSchema.safeParse(raw);
@@ -81,15 +102,25 @@ export function readChat(raw: unknown, now: Date): ChatRead | null {
     const sent = Date.parse(c.sentAt);
     if (seen.has(c.id) || sent < since || sent > until) continue;
     if (c.source === 'sent' && c.confidence != null && c.confidence < CHAT_MIN_CONFIDENCE) continue;
+    if (!isActionable(c.text)) continue;
     seen.add(c.id);
     out.push(c);
   }
   out.sort((a, b) => Date.parse(b.sentAt) - Date.parse(a.sentAt) || (a.id < b.id ? -1 : 1));
-  return { commitments: out.slice(0, MAX_CHAT_COMMITMENTS), fetchedAt: new Date(envelope.data.fetchedAt).toISOString() };
+  // Resolved ones never crowd out open ones: each gets its own cap.
+  const open = out.filter((c) => c.status === 'open').slice(0, MAX_CHAT_COMMITMENTS);
+  const resolved = out.filter((c) => c.status === 'resolved').slice(0, MAX_CHAT_COMMITMENTS);
+  return {
+    commitments: [...open, ...resolved],
+    fetchedAt: new Date(envelope.data.fetchedAt).toISOString(),
+    serviceName: envelope.data.version === 2 ? (envelope.data.serviceName ?? null) : null,
+  };
 }
 
 /** The dismissal key. Ids are at most 100 characters, so this fits the 120-character key limit. */
 export const chatKey = (id: string) => `chat:${id}`;
+/** The "Looks done" answer is its own key: adding the to-do earlier recorded `chat:{id}`. */
+export const chatDoneKey = (id: string) => `chatdone:${id}`;
 
 /** A dismissal lasts until the bridge can no longer return the message, plus a day. */
 export const chatExpires = (c: Pick<ChatCommitment, 'sentAt'>) => new Date(Date.parse(c.sentAt) + (CHAT_LOOKBACK_DAYS + 1) * DAY).toISOString();
@@ -100,7 +131,24 @@ export const chatItemText = (text: string, permalink: string) => `${text} · ${p
 /** "#launch-team" for a channel; nothing for a direct message. */
 export const channelLabel = (name: string | null | undefined) => (name ? `#${name.replace(/^#+/, '')}` : null);
 
-/** The href for "Open message": https only, or nothing. */
+/** "From Slack thread in #launch-team", "From Slack message": where it came from, named by the bridge, else "chat". */
+export function chatSourceLabel(service: string | null | undefined, c: Pick<ChatCommitment, 'channelName' | 'inThread'>): string {
+  const where = `From ${service || 'chat'} ${c.inThread ? 'thread' : 'message'}`;
+  const channel = channelLabel(c.channelName);
+  return channel ? `${where} in ${channel}` : where;
+}
+
+/** "You said so in Slack": the link to the message that says a to-do is done. */
+export const chatDoneLabel = (service: string | null | undefined) => `You said so in ${service || 'chat'}`;
+
+/** An item's words without the message links Add put there. */
+export const withoutLinks = (text: string) =>
+  text
+    .replace(/\s*·?\s*https?:\/\/\S+/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+/** The href for the source link: https only, or nothing. */
 export function safePermalink(url: string): string | null {
   try {
     return new URL(url).protocol === 'https:' ? url : null;

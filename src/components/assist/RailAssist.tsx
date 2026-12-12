@@ -92,7 +92,10 @@ export const RailSuggestions = memo(function RailSuggestions() {
               <MessageLink action={s.action} />
               <span className={styles.railActions}>
                 {s.action.type === 'chat' ? (
-                  <AddToMenu s={s} />
+                  <>
+                    <AddToGuess s={s} />
+                    <AddToMenu s={s} />
+                  </>
                 ) : (
                   <button type="button" className={styles.quiet} onClick={() => runSuggestion(s, ctx)}>
                     {ACTION_LABEL[s.action.type]}
@@ -111,12 +114,27 @@ export const RailSuggestions = memo(function RailSuggestions() {
   );
 });
 
+/** §18.9 the likeliest card for a chat to-do no card matched for sure, one click away (D-164). */
+function AddToGuess({ s }: { s: Suggestion }) {
+  const ctx = usePlanContext();
+  const guessId = s.action.type === 'chat' ? s.action.guessId : null;
+  const title = useBoard((st) => (guessId && st.board ? (liveProjects(st.board).find((p) => p.id === guessId)?.title ?? null) : null));
+  if (!guessId || title === null) return null;
+  return (
+    <button type="button" className={styles.quiet} onClick={() => addChat(s, guessId, ctx)}>
+      Add to {title || 'Untitled'}
+    </button>
+  );
+}
+
 /** §18.9 a chat to-do no card matched: Add asks which card it goes on. */
 function AddToMenu({ s }: { s: Suggestion }) {
   const ctx = usePlanContext();
-  const projects = useBoard(useShallow((st) => (st.board ? liveProjects(st.board) : NO_PROJECTS)));
+  const guessId = s.action.type === 'chat' ? s.action.guessId : null;
+  const projects = useBoard(useShallow((st) => (st.board ? liveProjects(st.board).filter((p) => p.id !== guessId) : NO_PROJECTS)));
   const trigger = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
+  if (guessId && projects.length === 0) return null;
   return (
     <>
       <button

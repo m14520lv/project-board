@@ -9,6 +9,7 @@ import { expect, expectNoSeriousA11yViolations, openBoard, test } from './fixtur
 
 const at = (h: number, m = 0, day = 2) => new Date(`2026-12-0${day}T${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:00.000-08:00`).toISOString();
 const LINK = 'https://chat.example.com/archives/C0000/p1001';
+const DONE_LINK = 'https://chat.example.com/archives/D0000/p1002';
 
 const review: FakeEvent = {
   id: 'e1',
@@ -53,7 +54,8 @@ async function setup(page: Page, data: BoardData, chatOpts: Parameters<typeof in
 const card = (page: Page, name: string) => page.getByRole('article', { name });
 const settingsDialog = (page: Page) => page.getByRole('dialog', { name: 'Settings' });
 const chatToggle = (page: Page) => settingsDialog(page).getByRole('checkbox', { name: /^Chat to-dos/ });
-const chatRow = (page: Page, cardName = 'Spring launch') => card(page, cardName).getByRole('group', { name: /^Suggestion: From chat:/ });
+const chatRow = (page: Page, cardName = 'Spring launch', text = 'Send the pricing deck') => card(page, cardName).getByRole('group', { name: `Suggestion: ${text}` });
+const chatRows = (page: Page) => page.locator('[data-suggestion="chat"]');
 const toast = (page: Page, text: string | RegExp) => page.getByRole('status').locator('> *', { hasText: text });
 const reads = (chat: FakeChat | null) => chat?.reads.length ?? 0;
 
@@ -63,7 +65,7 @@ test.describe('chat to-dos', () => {
     await expect.poll(() => bridge.log.filter((l) => l.path === '/health').length).toBeGreaterThan(0);
     await page.waitForTimeout(500);
     expect(bridge.log.filter((l) => l.path.startsWith('/chat'))).toEqual([]);
-    await expect(page.getByRole('group', { name: /^Suggestion: From chat:/ })).toHaveCount(0);
+    await expect(chatRows(page)).toHaveCount(0);
 
     await openSettings(page);
     await expect(chatToggle(page)).toBeEnabled();
@@ -94,7 +96,9 @@ test.describe('chat to-dos', () => {
   test('a commitment becomes a quiet suggestion; Add puts a dated item with its link in the matched card', async ({ page }) => {
     await setup(page, board(), { commitments: [deck()] });
     const row = chatRow(page);
-    await expect(row).toHaveAccessibleName('Suggestion: From chat: Send the pricing deck');
+    await expect(row).toBeVisible();
+    // The bridge names the service; the link says where the message is.
+    await expect(row.getByRole('link', { name: /^From Slack message in #launch-team/ })).toHaveAttribute('href', LINK);
     await expect(row).toContainText(/before Spring launch review, Today\s11:00\sAM/);
     // It takes the card's one slot ahead of prep for the same meeting, and nothing shows anywhere else.
     await expect(page.getByRole('group', { name: /^Suggestion:/ })).toHaveCount(1);
@@ -113,11 +117,11 @@ test.describe('chat to-dos', () => {
   });
 
   test('a due date without a meeting dates the item that day', async ({ page }) => {
-    await setup(page, board(), { commitments: [deck({ eventId: null, eventTitle: null, eventStart: null, due: '2026-12-03', text: 'Spring launch FAQ for support' })] });
-    const row = chatRow(page);
+    await setup(page, board(), { commitments: [deck({ eventId: null, eventTitle: null, eventStart: null, due: '2026-12-03', text: 'Update the Spring launch FAQ for support' })] });
+    const row = chatRow(page, 'Spring launch', 'Update the Spring launch FAQ for support');
     await expect(row).toContainText(/Due\stomorrow/);
     await row.getByRole('button', { name: 'Add' }).click();
-    const added = card(page, 'Spring launch').locator('[data-item-id]', { has: page.locator('textarea', { hasText: 'Spring launch FAQ for support' }) });
+    const added = card(page, 'Spring launch').locator('[data-item-id]', { has: page.locator('textarea', { hasText: 'Update the Spring launch FAQ for support' }) });
     await expect(added.getByText('Do tmrw', { exact: true })).toBeVisible();
   });
 
@@ -133,12 +137,12 @@ test.describe('chat to-dos', () => {
     await expect(card(page, 'Spring launch')).toBeVisible();
     await expect.poll(() => reads(chat)).toBeGreaterThan(before);
     await page.waitForTimeout(300);
-    await expect(page.getByRole('group', { name: /^Suggestion: From chat:/ })).toHaveCount(0);
+    await expect(chatRows(page)).toHaveCount(0);
   });
 
-  test('Open message opens the https link in a new tab, without the opener or referrer', async ({ page }) => {
+  test('the source link opens the https link in a new tab, without the opener or referrer', async ({ page }) => {
     await setup(page, board(), { commitments: [deck(), deck({ id: 'm-2', text: 'Plain http link', permalink: 'http://chat.example.com/x' })] });
-    const link = chatRow(page).getByRole('link', { name: /^Open message/ });
+    const link = chatRow(page).getByRole('link', { name: /^From Slack message/ });
     await expect(link).toHaveAttribute('href', LINK);
     await expect(link).toHaveAttribute('target', '_blank');
     await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
@@ -165,16 +169,77 @@ test.describe('chat to-dos', () => {
   });
 
   test('a commitment no card matches waits in the rail, and Add asks which card', async ({ page }) => {
-    await setup(page, board(), { commitments: [deck({ eventId: null, eventTitle: null, eventStart: null, source: 'reacted', text: 'Book the team offsite venue' })] });
+    await setup(page, board(), { commitments: [deck({ eventId: null, eventTitle: null, eventStart: null, channelName: null, source: 'reacted', text: 'Book the team offsite venue' })] });
     const rail = page.getByRole('complementary');
     await rail.getByRole('button', { name: 'Suggestions · 1' }).click();
-    await expect(rail.getByText('From chat: Book the team offsite venue')).toBeVisible();
-    await expect(rail.getByRole('link', { name: /^Open message/ })).toHaveAttribute('href', LINK);
+    await expect(rail.getByText('Book the team offsite venue')).toBeVisible();
+    await expect(rail.getByRole('link', { name: /^From Slack message/ })).toHaveAttribute('href', LINK);
+    // No card is likely, so there's no first guess.
+    await expect(rail.getByRole('button', { name: /^Add to [^…]/ })).toHaveCount(0);
     await rail.getByRole('button', { name: 'Add to…' }).click();
     await expectNoSeriousA11yViolations(page);
     await page.getByRole('menuitem', { name: 'Mobile app' }).click();
     await expect(card(page, 'Mobile app').locator('textarea', { hasText: 'Book the team offsite venue' })).toHaveCount(1);
     await expect(rail.getByRole('button', { name: /^Suggestions/ })).toHaveCount(0);
+  });
+
+  test('a thread’s to-do reads on its own, names its source, and offers the likeliest card first', async ({ page }) => {
+    const calc = project('p3', 'Calculator', [item('c1', 'Write the help page')]);
+    const data = { ...boardOf([launch(), mobile(), calc], { chat: true }), calendar: { events: [review], fetchedAt: at(9) } };
+    const text = 'Try the new pricing calculator and report whether discounts apply';
+    await setup(page, data, {
+      commitments: [deck({ eventId: null, eventTitle: null, eventStart: null, channelName: 'calc-beta', inThread: true, text, context: 'A thread about the calculator beta', topics: ['pricing calculator'] })],
+    });
+    const rail = page.getByRole('complementary');
+    await rail.getByRole('button', { name: 'Suggestions · 1' }).click();
+    await expect(rail.getByText(text)).toBeVisible();
+    await expect(rail.getByRole('link', { name: /^From Slack thread in #calc-beta/ })).toHaveAttribute('href', LINK);
+    const first = rail.getByRole('button', { name: 'Add to Calculator' });
+    await expect(first).toBeVisible();
+    await expect(rail.getByRole('button', { name: 'Add to…' })).toBeVisible();
+    await expectNoSeriousA11yViolations(page);
+    await first.click();
+    await expect(card(page, 'Calculator').locator('textarea', { hasText: `${text} · ${LINK}` })).toHaveCount(1);
+    await expect(rail.getByRole('button', { name: /^Suggestions/ })).toHaveCount(0);
+  });
+
+  test('a to-do that a later message resolves disappears before it’s added', async ({ page }) => {
+    const { chat } = await setup(page, board(), { commitments: [deck()] });
+    await expect(chatRow(page)).toBeVisible();
+    chat!.commitments = [deck({ status: 'resolved', resolvedPermalink: DONE_LINK, resolvedAt: at(9) })];
+    const before = reads(chat);
+    // The next read rides on the 10-minute /health check while the page is visible.
+    await page.clock.fastForward(10 * 60_000 + 1000);
+    await expect.poll(() => reads(chat)).toBeGreaterThan(before);
+    await expect(chatRows(page)).toHaveCount(0);
+    // Nothing was added or checked off on its own.
+    await expect(card(page, 'Spring launch').locator('textarea', { hasText: LINK })).toHaveCount(0);
+  });
+
+  test('“Looks done” on an item already on a card: Mark done checks it off, with Undo; nothing happens without the click', async ({ page }) => {
+    const added = item('i2', `Send the pricing deck · ${LINK}`);
+    const data = { ...boardOf([launch({ items: [item('i1', 'Finalize pricing page copy'), added] }), mobile()], { chat: true }), calendar: { events: [review], fetchedAt: at(9) } };
+    await setup(page, data, { commitments: [deck({ status: 'resolved', resolvedPermalink: DONE_LINK, resolvedAt: at(9) })] });
+    const row = chatRow(page, 'Spring launch', 'Looks done — Send the pricing deck');
+    await expect(row).toBeVisible();
+    await expect(row.getByRole('link', { name: /^You said so in Slack/ })).toHaveAttribute('href', DONE_LINK);
+    const box = card(page, 'Spring launch').getByRole('checkbox', { name: /^Send the pricing deck/ });
+    await expect(box).not.toBeChecked();
+    await expectNoSeriousA11yViolations(page);
+
+    await row.getByRole('button', { name: 'Mark done' }).click();
+    await expect(row).toHaveCount(0);
+    await expect(box).toBeChecked();
+    await toast(page, 'Checked off “Send the pricing deck”').getByRole('button', { name: 'Undo' }).click();
+    await expect(box).not.toBeChecked();
+    await expect(row).toBeVisible();
+  });
+
+  test('a bridge from before v2: the app asks again with v1 and still shows its to-dos', async ({ page }) => {
+    const { chat } = await setup(page, board(), { commitments: [deck()], versions: [1] });
+    await expect(chatRow(page).getByRole('link', { name: /^From chat message in #launch-team/ })).toBeVisible();
+    expect(chat!.versionsAsked.slice(0, 2)).toEqual(['2', '1']);
+    await expect.poll(() => chat!.versionsAsked.filter((v) => v === '2').length).toBe(1);
   });
 
   test('a bridge that needs chat access links to the page that grants it', async ({ page }) => {

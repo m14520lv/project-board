@@ -15,6 +15,8 @@ import { noteNetwork, noteReached } from './network';
 interface ChatState {
   capability: Capability;
   commitments: ChatCommitment[];
+  /** The service's name from a v2 bridge ("From Slack message"); null reads as "chat". */
+  serviceName: string | null;
   /** The page that grants chat access, from the bridge's needs_connect answer. */
   connectUrl: string | null;
   /** Device-local: when the last read finished, for "Synced 3m ago". */
@@ -24,7 +26,7 @@ interface ChatState {
 }
 
 const NONE: ChatCommitment[] = [];
-const initial: ChatState = { capability: 'off', commitments: NONE, connectUrl: null, readAt: null, reading: false, failures: 0 };
+const initial: ChatState = { capability: 'off', commitments: NONE, serviceName: null, connectUrl: null, readAt: null, reading: false, failures: 0 };
 
 export const useChat = create<ChatState>(() => initial);
 const set = useChat.setState;
@@ -32,9 +34,19 @@ const set = useChat.setState;
 /** No reads before this time, after a failure. */
 let retryAt = 0;
 let unwatch: (() => void) | null = null;
+/** A bridge from before v2 answers `?v=2` with bad_request; it's asked for v1 from then on, until the next reset. */
+let version: number = CHAT_API_VERSION;
 
 export async function getChatCommitments(now: Date): Promise<ChatRead> {
-  const raw = await bridge.call(`/chat/commitments?since=${encodeURIComponent(chatSince(now))}&v=${CHAT_API_VERSION}`);
+  const path = (v: number) => `/chat/commitments?since=${encodeURIComponent(chatSince(now))}&v=${v}`;
+  let raw: unknown;
+  try {
+    raw = await bridge.call(path(version));
+  } catch (err) {
+    if (!(err instanceof BridgeError && err.kind === 'bad_request' && version > 1)) throw err;
+    version = 1;
+    raw = await bridge.call(path(version));
+  }
   const read = readChat(raw, now);
   if (!read) throw new BridgeError('error');
   return read;
@@ -48,9 +60,9 @@ export async function refreshChat(force = false): Promise<void> {
   if (!force && Date.now() < retryAt) return;
   set({ reading: true });
   try {
-    const { commitments } = await getChatCommitments(new Date());
+    const { commitments, serviceName } = await getChatCommitments(new Date());
     retryAt = 0;
-    set({ capability: 'ready', commitments, connectUrl: null, readAt: Date.now(), reading: false, failures: 0 });
+    set({ capability: 'ready', commitments, serviceName, connectUrl: null, readAt: Date.now(), reading: false, failures: 0 });
     noteReached();
   } catch (err) {
     noteNetwork(err);
@@ -84,5 +96,6 @@ export function onChatHealth(capability: Capability): void {
 
 export function resetChat(): void {
   retryAt = 0;
+  version = CHAT_API_VERSION;
   set(initial);
 }

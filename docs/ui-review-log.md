@@ -4,6 +4,24 @@ Screenshot review loop (SPEC §14.4), run after every milestone with at least 2 
 
 ---
 
+## Chat to-dos that say what they are (2026-12-11, D-164)
+
+New states, against the fake bridge with made-up messages: a thread to-do on a card with "From Slack thread in #launch-team · Due tomorrow", "Looks done — Send the pricing deck" with "You said so in Slack" and Mark done, and the rail's to-do with **Add to Calculator** first, in light and dark at 1440 and 390 px (Chromium). Then the demo board (`?demo=1`) at the same sizes for the session-end check.
+
+### Pass 1
+| # | Checklist item | Finding | Fix |
+|---|---|---|---|
+| 1 | Intentional details | When the detail wrapped, the second line started with "· Due tomorrow": the separator sat outside the link's no-wrap span, so the line broke before it. | The link and its "·" share one no-wrap span (`.source`), so a wrap starts the next line with "Due tomorrow". |
+| 2 | Hierarchy | A card with both a new chat to-do and a "Looks done" showed only the new one (one suggestion per card), so the stale open item stayed hidden behind it. | Within chat suggestions, "Looks done" goes first: it says what's already true about the board. |
+| 3 | Intentional details | "Looks done" used the dashed placeholder checkbox of a row about to be added, though it points at a row already there. | A faint `--text-4` check instead of the dashed box. |
+
+### Pass 2
+Re-shot after the three fixes, and again after rebasing onto D-160's link pills, in light and dark at both widths. The detail wraps after "·", "Looks done" leads its card with a quiet check, the rail's guess button reads as the first choice, and nothing in the suggestions competes with DO TODAY, DO TMRW, or ADDRESS. The source link and the check sit well with D-160's flush-right Add. One more finding: at 390 the wrapped detail split "Due" from "tomorrow". The whole "Due tomorrow" / "due Fri" now keeps no-break spaces, as the time already did (unit-tested; local browsers stopped launching before a third re-shoot, so CI's e2e covers the render). axe: zero serious violations in the chat specs.
+
+---
+
+---
+
 ## The company network note (2026-12-11, D-163)
 
 New states, Chromium, light and dark at 1440 and 390 px: Settings' tracker section with a bridge that needs the network; Settings → Assist with the network out of reach (AI, Work calendar, and Chat to-dos all on); the tour's install stop before any bridge answers; and the tour's tracker stop with a paired bridge. WebKit wouldn't launch on this machine for the second pass (it aborted at startup); its E2E run is in CI.

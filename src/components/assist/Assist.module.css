@@ -26,6 +26,13 @@
   mask: repeating-conic-gradient(#000 0 15deg, transparent 0 30deg);
 }
 
+/* "Looks done" points at a row that's already there, so it shows a check, not the dashed new row. */
+.doneMark {
+  flex: none;
+  margin-top: 1px;
+  color: var(--text-4);
+}
+
 .suggestionBody {
   display: flex;
   flex: 1;
@@ -214,8 +221,9 @@
   align-self: flex-start;
 }
 
-/* The chat link flows inside the detail text, so a wrapped detail never lands on top of it. */
-.suggestionDetail .link {
+/* The chat link flows inside the detail text, so a wrapped detail never lands on top of it. Its separator stays with
+   it, so a wrapped line never starts with "·". */
+.source {
   white-space: nowrap;
 }
 

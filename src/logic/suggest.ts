@@ -1,7 +1,8 @@
 import { addDays, startOfWeek } from 'date-fns';
 import { dayLoad, DAY_END_HOUR, formatMinutes, formatWhen, ITEM_MINUTES, matchedMeetings, matchProject, meetings } from './calendar';
-import { channelLabel, chatExpires, chatItemText, chatKey, type ChatCommitment } from './chat';
-import { insertItems, newItem } from './editor';
+import { chatDoneKey, chatDoneLabel, chatExpires, chatItemText, chatKey, chatSourceLabel, withoutLinks, type ChatCommitment } from './chat';
+import { confidentCard, doneMatch, guessCard, rankCards } from './chatMatch';
+import { insertItems, newItem, setDone } from './editor';
 import { toISODate } from './format';
 import { liveProjects } from './ops';
 import { shortDay, tomorrowName, type PlanContext } from './plan';
@@ -33,9 +34,15 @@ export type SuggestionAction =
       /** Any date, not just today or tomorrow (D-142). */
       due: string | null;
       permalink: string;
-      snippet: string | null;
-      channel: string | null;
-    };
+      /** The link's words: "From Slack thread in #launch-team". */
+      source: string;
+      /** The link's tooltip: what the thread is about, else the quote. */
+      context: string | null;
+      /** In the rail, the card "Add to {card}" offers first (D-164). */
+      guessId: string | null;
+    }
+  /** §18.9 a to-do already on a card that a later message says is done. Checking it off is still the user's click. */
+  | { type: 'chatDone'; projectId: string; itemId: string; itemText: string; permalink: string | null; source: string };
 
 export interface Suggestion {
   /** Stable while the situation lasts, so a dismissal sticks. */
@@ -55,6 +62,8 @@ export interface SuggestOptions {
   ai: boolean;
   /** §18.9 the last chat read on this device. */
   chat?: readonly ChatCommitment[];
+  /** The chat service's name, as the bridge gives it. */
+  chatService?: string | null;
 }
 
 /** Meetings this close are too late to prep for; follow-ups are offered for this long after one ends. */
@@ -215,6 +224,8 @@ function match(board: BoardData, ctx: PlanContext): Suggestion[] {
 
 export interface ChatTarget {
   project: Project | null;
+  /** With no card for sure, the likeliest one, offered first in the rail. */
+  guess: Project | null;
   /** The item's date: the meeting's day, else the commitment's own date. Never before today. */
   due: string | null;
   meeting: { title: string; start: string | null } | null;
@@ -222,16 +233,18 @@ export interface ChatTarget {
 
 /**
  * Where a chat commitment goes (§18.9): the card its meeting matches (the synced calendar's title wins over the
- * bridge's copy), else the card its own words match, else none. Matching is the meeting matching (D-120).
+ * bridge's copy), else the card its own words and topics match (D-120's matching), else a clear winner of the word
+ * ranking (D-164), else none, with the ranking's top card as the rail's guess.
  */
 export function chatTarget(board: BoardData, c: ChatCommitment, ctx: PlanContext): ChatTarget {
   const projects = liveProjects(board);
   const event = c.eventId ? board.calendar?.events.find((e) => e.id === c.eventId) : undefined;
   const title = event?.title.trim() || c.eventTitle;
   const meeting = title ? { title, start: event?.start ?? c.eventStart ?? null } : null;
-  const project = (meeting && matchProject(projects, meeting)) || matchProject(projects, { title: c.text });
+  const ranked = rankCards(projects, c);
+  const project = (meeting && matchProject(projects, meeting)) || matchProject(projects, { title: [c.text, ...(c.topics ?? [])].join(' ') }) || confidentCard(ranked);
   const date = meeting?.start ? toISODate(new Date(meeting.start)) : (c.due ?? null);
-  return { project, due: date !== null && date < ctx.today ? ctx.today : date, meeting };
+  return { project, guess: project ? null : guessCard(ranked), due: date !== null && date < ctx.today ? ctx.today : date, meeting };
 }
 
 /** "Today", "Tomorrow" (or "Mon"), "Fri", "Dec 18". */
@@ -249,27 +262,51 @@ function chatDetail(meeting: ChatTarget['meeting'], due: string | null, ctx: Pla
   const day = due ? dayWord(due, ctx) : null;
   const word = day === 'Today' || day === 'Tomorrow' ? day.toLowerCase() : day;
   if (meeting?.start) return `before ${meeting.title}, ${together(formatWhen(meeting.start, ctx.now))}`;
-  if (meeting) return word ? `before ${meeting.title}, due ${together(word)}` : `before ${meeting.title}`;
-  return word ? `Due ${together(word)}` : '';
+  if (meeting) return word ? `before ${meeting.title}, ${together(`due ${word}`)}` : `before ${meeting.title}`;
+  return word ? together(`Due ${word}`) : '';
 }
 
 /** True once the message's link is in a live item anywhere, so an added commitment never comes back. */
 const added = (board: BoardData, permalink: string) =>
   liveProjects(board).some((p) => p.items.some((i) => !i.deletedAt && i.text.includes(permalink)));
 
-function chat(board: BoardData, ctx: PlanContext, list: readonly ChatCommitment[]): Suggestion[] {
+/** "Looks done — Send the pricing deck" on the item's card, for a resolved to-do that's still open on the board. */
+function chatDone(board: BoardData, c: ChatCommitment, service: string | null): Suggestion | null {
+  const hit = doneMatch(board, c);
+  if (!hit) return null;
+  const words = withoutLinks(hit.item.text);
+  const itemText = words.length > 80 ? `${words.slice(0, 79).replace(/\s+\S*$/, '')}…` : words || c.text;
+  return {
+    key: chatDoneKey(c.id),
+    kind: 'chat',
+    projectId: hit.project.id,
+    text: `Looks done — ${itemText}`,
+    detail: '',
+    action: { type: 'chatDone', projectId: hit.project.id, itemId: hit.item.id, itemText, permalink: c.resolvedPermalink ?? null, source: chatDoneLabel(service) },
+    expires: chatExpires(c),
+  };
+}
+
+function chat(board: BoardData, ctx: PlanContext, list: readonly ChatCommitment[], service: string | null): Suggestion[] {
   const out: Suggestion[] = [];
   for (const c of list) {
+    // A resolved one is never offered to add; if it's on a card already, it only asks to check it off.
+    if (c.status === 'resolved') {
+      const done = chatDone(board, c, service);
+      if (done) out.push(done);
+      continue;
+    }
     if (added(board, c.permalink)) continue;
-    const { project, due, meeting } = chatTarget(board, c, ctx);
+    const { project, guess, due, meeting } = chatTarget(board, c, ctx);
     const projectId = project?.id ?? null;
+    const quote = c.sourceSnippet ? `“${c.sourceSnippet}”` : null;
     out.push({
       key: chatKey(c.id),
       kind: 'chat',
       projectId,
-      text: `From chat: ${c.text}`,
+      text: c.text,
       detail: chatDetail(meeting, due, ctx),
-      action: { type: 'chat', projectId, text: c.text, due, permalink: c.permalink, snippet: c.sourceSnippet || null, channel: channelLabel(c.channelName) },
+      action: { type: 'chat', projectId, text: c.text, due, permalink: c.permalink, source: chatSourceLabel(service, c), context: c.context || quote, guessId: guess?.id ?? null },
       expires: chatExpires(c),
     });
   }
@@ -296,6 +333,13 @@ export function addChatItem(
   return dismissSuggestion(dated, s, new Date(now));
 }
 
+/** Mark done on a "Looks done" suggestion: checks the item off and records the answer, in one step for Undo. */
+export function markChatDone(board: BoardData, s: Pick<Suggestion, 'key' | 'expires'>, a: Extract<SuggestionAction, { type: 'chatDone' }>, now: string): BoardData {
+  const checked = setDone(board, a.projectId, [a.itemId], true, now);
+  if (checked === board) return board;
+  return dismissSuggestion(checked, s, new Date(now));
+}
+
 /** Every live suggestion, minus muted kinds and dismissed keys. Card ones come first, in board order. */
 export function suggestions(board: BoardData, ctx: PlanContext, opts: SuggestOptions): Suggestion[] {
   const s = board.settings.suggestions;
@@ -304,7 +348,7 @@ export function suggestions(board: BoardData, ctx: PlanContext, opts: SuggestOpt
   const calendar = board.settings.calendar && board.calendar !== null;
   const all = [
     ...(calendar ? [...prep(board, ctx), ...followup(board, ctx, opts)] : []),
-    ...(board.settings.chat ? chat(board, ctx, opts.chat ?? []) : []),
+    ...(board.settings.chat ? chat(board, ctx, opts.chat ?? [], opts.chatService ?? null) : []),
     ...status(board, ctx, opts),
     ...(calendar ? [...overload(board, ctx), ...match(board, ctx)] : []),
     ...digest(board, ctx),
@@ -321,8 +365,10 @@ export const MAX_CARD_SUGGESTIONS = 2;
  * A fresh follow-up beats a chat to-do, which beats prep, which beats a status draft; within a kind, the sooner one (its
  * meeting ends first).
  */
+/** A to-do already done in chat says something about the board as it is, so it goes before new ones. */
+const doneFirst = (x: Suggestion) => (x.action?.type === 'chatDone' ? 0 : 1);
 const rank = (a: Suggestion, b: Suggestion) =>
-  CARD_ORDER.indexOf(a.kind) - CARD_ORDER.indexOf(b.kind) || ms(a.expires) - ms(b.expires) || (a.key < b.key ? -1 : 1);
+  CARD_ORDER.indexOf(a.kind) - CARD_ORDER.indexOf(b.kind) || doneFirst(a) - doneFirst(b) || ms(a.expires) - ms(b.expires) || (a.key < b.key ? -1 : 1);
 
 /** Each card's best suggestion, kept for only the MAX_CARD_SUGGESTIONS most pressing cards. */
 export function cardSuggestions(list: readonly Suggestion[]): Map<string, Suggestion> {
