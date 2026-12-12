@@ -341,7 +341,7 @@ When a pill appears, it scales from .8 to 1 with a small spring bounce (`bounce:
 - **Header**:
   - "Today" in `--font-rail-title` (20 px, weight 600, −0.02em).
   - The date "Wed, Dec 2" in 12 px `--text-3`.
-  - A count, e.g. "4 left", in `--text-3`.
+  - A count, e.g. "4 left", in `--text-3`, after a "·" that screen readers skip: "Wed, Dec 2 · 4 left" (D-162).
 - **Sections**, top to bottom:
   1. **Address**: shown only if there are any. The label is red, 11 px uppercase.
   2. **Today**: numbered items first, sorted by priority, then a hairline, then the unnumbered items.
@@ -675,14 +675,14 @@ The bridge (§17) can also run AI prompts and read my work calendar (D-118). Eve
 ### 18.2 Meetings on cards and the rail
 - Meetings match projects by title words and keywords (D-120). **Meeting keywords…** in the card's ⋯ menu edits them and lists what matches now.
 - A card shows its next matched meeting through the next workday as one meta line under the status: calendar icon, "Pricing review · Today 11:00 AM". It steps aside when the card's prep suggestion names the same meeting.
-- Under the rail's date: "Up next: Standup in 30 min" (or "now, until 10:15 AM"), then the day's load, "2 h meetings · 6 h 30 min free · Plan my day". When the open items need more than the free time, it reads **Full day** in the warning color with "· 1 h free for 7 items".
+- Under the rail's date: "Up next: Standup in 30 min" (or "now, until 10:15 AM"), then the day's load, "2 h meetings · 6 h 30 min free", with **Plan my day** on its own line under it (D-162). When the open items need more than the free time, it reads **Full day** in the warning color with "· 1 h free for 7 items".
 
 ### 18.3 Plan my day
 - A sheet that lays today's open Do today and Address items into the free time between meetings, Address first, then numbered, then unnumbered. Meetings sit in the timeline as gray rows. What doesn't fit is listed under "Doesn't fit today".
 - ↑/↓ move items. **Refine with AI** reorders and re-estimates (15, 30, 45, 60, 90, or 120 minutes). **Number in this order** sets priorities 1..n in one undo step.
 
 ### 18.4 Suggestions
-- **Where:** at most one row at the end of a card's list, on at most two cards at once, plus "Suggestions · N" collapsed at the end of the rail (D-123). The row has the suggestion's words, a quiet action (Add, Capture, Draft, Move, Open, or Choose) flush at the right, × to dismiss, and ⋯ with **Mute suggestions for 1 hour**, **Mute for today**, **Don't suggest this kind**, and **Suggestion settings…** (D-124). Where there's hover, × and ⋯ take no room: they fade in just left of the action, over the end of the words on a solid fade, like a row's hover actions; touch shows them inline (D-160).
+- **Where:** at most one row at the end of a card's list, on at most two cards at once, plus "Suggestions · N" collapsed at the end of the rail (D-123). A round dashed ring stands where a checkbox would be (D-162). The row has the suggestion's words, a quiet action (Add, Capture, Draft, Move, Open, or Choose) flush at the right, × to dismiss, and ⋯ with **Mute suggestions for 1 hour**, **Mute for today**, **Don't suggest this kind**, and **Suggestion settings…** (D-124). Where there's hover, × and ⋯ take no room: they fade in just left of the action, over the end of the words on a solid fade, like a row's hover actions; touch shows them inline (D-160).
 - **Kinds:**
   - *Prep:* a matched meeting with 2+ people, 15+ minutes away, adds "Prep for {title}" (D-125).
   - *Follow-up:* in the 3 hours after a matched meeting with 2+ people. With AI it opens meeting notes for that meeting; without, it adds "Follow-ups from {title}".
@@ -743,6 +743,20 @@ Opt-in to-dos from my own chat messages (D-141, D-142). The bridge reads the cha
 - A dismiss endpoint isn't part of v1: dismissals live in the synced board.
 
 **Tests:** unit (100%) cover parsing and validation, the version gate, de-duplication, the window and confidence, card and date resolution, the suggestion text, ranking, dismissal, kinds off, the added-link check, and Add. E2E (`e2e/chat.spec.ts`, the fake endpoint in `e2e/chatBridge.ts`) cover off by default with no reads, turning it on, a bridge without chat, Add into the matched card with Do today and Undo, a due date, dismiss across a reload, the Open message link, turning the kind off, the rail's Add to…, needs_connect, and axe.
+
+### 18.10 Explainers (D-161)
+Each Assist switch (AI, Work calendar, Chat to-dos, Suggestions) has a small gray ⓘ beside its label, outside the `<label>`, so the switch's name doesn't change. It's a 20 px round button (`--text-3`, hover fill; 40 px hit area on touch) named "About {switch}".
+
+- **Opens** on a real mouse move onto it after `--dur-tooltip-delay` (as D-153), or on a click, tap, Enter, or Space; keyboard focus alone doesn't open it. A press pins it; a second press, Esc, a press elsewhere, or focus leaving closes it. A hovered card lets the pointer through, so it never covers the next row's ⓘ, and closes `--dur-explainer-grace` after the pointer leaves the ⓘ. Esc closes only the card, never Settings or the tour behind it. The state machine and placement are pure (`src/logic/explain.ts`).
+- **The card** floats on glass (z above the tour's coach mark), 288 px wide, centered on the ⓘ, below it unless only above has room, always inside the viewport, and it follows the ⓘ while open. It opens and closes like a popover. It holds the switch's name, a scene, one or two sentences on how the feature works, and **Reads** / **Never** lines, all gray except the title.
+- **Scenes** are small copies of real board pieces on an ivory patch, looping once every `--dur-explainer-loop` (9 s), moving only `transform` and `opacity`. They're mounted only while the card is open and pause while the page is hidden. With reduced motion there's no loop: each piece rests on the scene's still frame, and the words are unchanged.
+  - *AI:* a pasted note, ✨, two proposed to-dos with checks (one dated Fri), **Add 2 items** pressed, then "Added · Undo".
+  - *Work calendar:* a card, then "Up next: Pricing review in 30 min", the card's meeting line, and "2 h meetings · 6 h 30 min free".
+  - *Chat to-dos:* my message "I'll send the deck before the review" drops into the card as "From chat: Send the deck, before Pricing review, Today 11:00 AM" with **Add**, which becomes a Do today row with the message's link pill (D-160). The still frame stops before Add.
+  - *Suggestions:* a card with a done and an open row, then "Prep for Pricing review" with **Add**, which becomes a row. The still frame stops before Add.
+- **Assistive tech:** the card is a picture (`aria-hidden`); the ⓘ's description (`aria-describedby`) carries the same sentences and the Reads and Never lines. All text is plain text.
+- **In the tour** (§19.2) the AI, calendar, suggestions, and chat stops show the same switches with their ⓘ, inside the coach mark's focus trap.
+- **Tests:** unit (100%) for the state machine and placement; E2E (`e2e/explainers.spec.ts`) for hover on each, pass-through and pinning, keyboard (Tab stays quiet, Enter and Space, Esc, Tab away), tap at 390 px inside the viewport, reduced motion's still frame for each, the tour, and axe (each still frame scanned in full; with the loop running, the scene itself is left out, since its text is caught mid-fade).
 
 ## 19. First-run setup and forks
 

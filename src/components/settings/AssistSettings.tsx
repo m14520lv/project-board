@@ -12,6 +12,7 @@ import { useTracker } from '../../tracker/engine';
 import trackerStyles from '../tracker/Tracker.module.css';
 import assist from '../assist/Assist.module.css';
 import styles from '../SettingsPanel.module.css';
+import { ExplainedToggle } from './Explainer';
 
 /**
  * This section shows in Settings and in setup, so it never says "in Settings"; the pairing lives in the tracker section,
@@ -55,15 +56,17 @@ export function AiToggle() {
   const availability = useAiAvailability();
   if (!settings) return null;
   return (
-    <label className={trackerStyles.toggle}>
-      <input type="checkbox" checked={settings.ai} onChange={(e) => setFlag('ai', e.target.checked)} />
-      <span>
-        AI capture, drafts, and plans
-        <span className={trackerStyles.toggleHint}>
-          {settings.ai && availability !== 'ready' ? sectionText(settings.tracker.name)[availability] : 'Nothing is added until you approve it.'}
+    <ExplainedToggle topic="ai">
+      <label className={trackerStyles.toggle}>
+        <input type="checkbox" checked={settings.ai} onChange={(e) => setFlag('ai', e.target.checked)} />
+        <span>
+          AI capture, drafts, and plans
+          <span className={trackerStyles.toggleHint}>
+            {settings.ai && availability !== 'ready' ? sectionText(settings.tracker.name)[availability] : 'Nothing is added until you approve it.'}
+          </span>
         </span>
-      </span>
-    </label>
+      </label>
+    </ExplainedToggle>
   );
 }
 
@@ -86,13 +89,15 @@ export function CalendarToggle() {
           : 'Reads your work calendar through the bridge on your Mac.';
   return (
     <>
-      <label className={trackerStyles.toggle}>
-        <input type="checkbox" checked={settings.calendar} onChange={(e) => setFlag('calendar', e.target.checked)} />
-        <span>
-          Work calendar
-          <span className={trackerStyles.toggleHint}>{calendarStatus}</span>
-        </span>
-      </label>
+      <ExplainedToggle topic="calendar">
+        <label className={trackerStyles.toggle}>
+          <input type="checkbox" checked={settings.calendar} onChange={(e) => setFlag('calendar', e.target.checked)} />
+          <span>
+            Work calendar
+            <span className={trackerStyles.toggleHint}>{calendarStatus}</span>
+          </span>
+        </label>
+      </ExplainedToggle>
       {settings.calendar && (calendar === 'needs_connect' || calendar === 'ready') && (
         <div className={`${styles.buttons} ${assist.indent}`}>
           {calendar === 'needs_connect' && connectUrl && (
@@ -161,18 +166,20 @@ export function ChatToggle({ checked, onChange }: ChatToggleProps = {}) {
 
   return (
     <>
-      <label className={`${trackerStyles.toggle} ${chatDisabled ? assist.unavailable : ''}`}>
-        <input
-          type="checkbox"
-          checked={on}
-          disabled={chatDisabled}
-          onChange={(e) => (onChange ? onChange(e.target.checked) : setFlag('chat', e.target.checked))}
-        />
-        <span>
-          Chat to-dos
-          <span className={trackerStyles.toggleHint}>{chatStatus}</span>
-        </span>
-      </label>
+      <ExplainedToggle topic="chat">
+        <label className={`${trackerStyles.toggle} ${chatDisabled ? assist.unavailable : ''}`}>
+          <input
+            type="checkbox"
+            checked={on}
+            disabled={chatDisabled}
+            onChange={(e) => (onChange ? onChange(e.target.checked) : setFlag('chat', e.target.checked))}
+          />
+          <span>
+            Chat to-dos
+            <span className={trackerStyles.toggleHint}>{chatStatus}</span>
+          </span>
+        </label>
+      </ExplainedToggle>
       {settings.chat && chat === 'needs_connect' && chatConnectUrl && (
         <div className={`${styles.buttons} ${assist.indent}`}>
           <a className={styles.button} href={chatConnectUrl} target="_blank" rel="noreferrer noopener">
@@ -195,15 +202,17 @@ export function SuggestionsToggle({ kinds = true }: { kinds?: boolean } = {}) {
   const write = (fn: Parameters<ReturnType<typeof useBoard.getState>['commit']>[0]) => useBoard.getState().commit(fn);
   return (
     <>
-      <label className={trackerStyles.toggle}>
-        <input type="checkbox" checked={sug.enabled} onChange={(e) => write((b, t) => setSuggestionsEnabled(b, e.target.checked, new Date(t)))} />
-        <span>
-          Suggestions
-          <span className={trackerStyles.toggleHint}>
-            {sug.enabled && muted && sug.mutedUntil ? `Muted until ${clock(sug.mutedUntil)}.` : 'One quiet row on a card at most. Nothing pops up.'}
+      <ExplainedToggle topic="suggestions">
+        <label className={trackerStyles.toggle}>
+          <input type="checkbox" checked={sug.enabled} onChange={(e) => write((b, t) => setSuggestionsEnabled(b, e.target.checked, new Date(t)))} />
+          <span>
+            Suggestions
+            <span className={trackerStyles.toggleHint}>
+              {sug.enabled && muted && sug.mutedUntil ? `Muted until ${clock(sug.mutedUntil)}.` : 'One quiet row on a card at most. Nothing pops up.'}
+            </span>
           </span>
-        </span>
-      </label>
+        </label>
+      </ExplainedToggle>
       {sug.enabled && muted && (
         <div className={`${styles.buttons} ${assist.indent}`}>
           <button type="button" className={styles.button} onClick={() => write((b, t) => setMuted(b, null, new Date(t)))}>

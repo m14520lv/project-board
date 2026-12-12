@@ -4,6 +4,38 @@ Screenshot review loop (SPEC §14.4), run after every milestone with at least 2 
 
 ---
 
+## Assist explainers and three board details (2026-12-11, D-161, D-162)
+
+New states: each Assist explainer (AI, Work calendar, Chat to-dos, Suggestions) at two moments of its loop and as its reduced-motion still frame, in Settings, plus the Suggestions explainer inside the tour's coach mark, in light and dark at 1440 (hover) and 390 (tap) px (Chromium). Then the demo board for the end-of-session review, plus WebKit close-ups of the rail header.
+
+### Pass 1
+| # | Checklist item | Finding | Fix |
+|---|---|---|---|
+| 1 | No text breaks mid-word | "to-dos" broke at its hyphen in the card's narrow column, and the chat suggestion's "Today 11:00 AM" split across lines. | A non-breaking hyphen in the card's text, and non-breaking spaces in times, as the real suggestion uses. |
+| 2 | Intentional details | The AI scene's proposed items were plain gray squares (in dark mode they read as empty boxes), and the done row's ring had no tick. | Both carry a tick, like the real controls. |
+| 3 | No layout jump, intentional details | After Add in the chat scene, the new row sat centered in the taller suggestion's space, and it showed only "Send the deck" where the real Add writes the message link too. | The swap cell aligns to the top, and the row shows the link as a gray pill, as the board does since D-160. |
+| 4 | Popovers stay inside the viewport | At 390 the card flips above the ⓘ, inside the screen, in Settings and in the tour; at 1440 it sits below and clamps at the right edge. | None. |
+
+### Pass 2
+| # | Checklist item | Finding | Fix |
+|---|---|---|---|
+| 1 | Nothing repeats | In the tour, each card's first sentence nearly repeated the stop's own sentence right next to it. | The cards now say how each feature works (matching by title words and keywords, proposals with a project and date, promises in messages you sent, what kinds of suggestion there are). The tour keeps saying what each one is. |
+| 2 | Hover states don't trap the pointer | The open card covered the next row's ⓘ, so moving down the list got stuck on the card. | While only hovered or focused, the card lets the pointer through; once pinned by a click or tap, it takes presses. |
+| 3 | No orphans | "×" ended one line of the Suggestions card's sentence, with "dismisses one." on the next. | A non-breaking space after "×". |
+| 4 | Gray hierarchy, DO TODAY stays loudest | The only ink in the cards is the title and the scene's item text. The chat scene's Do today pill is the real pill at 10 px, the one colored thing, as on the board. The glass card reads as a floating layer over Settings and over the tour's solid coach mark, in both modes. | None. |
+
+### End of session: the demo board
+The 3 weakest details found, all fixed (D-162):
+| # | Finding | Fix |
+|---|---|---|
+| 1 | The rail's load line ended on a bare "·" before "Plan my day" wrapped. Keeping "· Plan my day" together only moved the dot to the start of the next line. | Plan my day sits on its own line under the load, with no separator. |
+| 2 | The rail header read "Wed, Dec 2  7 left": two numbers 8 px apart. | "Wed, Dec 2 · 7 left", with the dot silent to screen readers. Checked in WebKit too. |
+| 3 | A suggestion's placeholder was a dashed square among round checkboxes. | A round dashed ring (even conic dashes, the checkbox's stroke width, `--text-4`), still clearly not a real item. |
+
+Re-shot the board in light and dark at 1440 and 390 after the fixes: the pills and the Address bars are still the loudest things, and nothing else moved. The visual baselines were refreshed after rebasing onto D-158 to D-160.
+
+---
+
 ## Link pills, card overflow, and the suggestion row (2026-12-11, D-160)
 
 New states: rows with every link kind (Slack, GitHub, Google, Figma, Jira, Confluence, Notion, Zoom, Meet, Loom, Drive, a plain domain), a long Slack thread URL, an unbroken 90-character word, the same row while editing, the pill's tooltip, and the demo board, in light and dark at 1440 and 390 (Chromium and WebKit). Every element in the card's rows was measured inside the card's edges in each of those.

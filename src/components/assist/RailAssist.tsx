@@ -57,12 +57,11 @@ export const RailDay = memo(function RailDay({ openToday }: { openToday: number 
             `${formatMinutes(load.freeMinutes)} free`
           )}
           {openToday > 0 && (
-            <>
-              {' · '}
+            <span className={styles.dayAction}>
               <button type="button" className={styles.link} onClick={plan}>
                 Plan my day
               </button>
-            </>
+            </span>
           )}
         </span>
       </p>

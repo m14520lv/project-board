@@ -51,9 +51,14 @@
 
 .meta {
   display: flex;
-  gap: var(--space-2);
   color: var(--text-3);
   font: var(--font-meta);
+}
+
+/* "Wed, Dec 2 · 7 left": a separator, so the date's number and the count never read as one. Silent to screen readers. */
+.meta > * + *::before {
+  content: '·' / '';
+  padding: 0 var(--space-1);
 }
 
 .empty {

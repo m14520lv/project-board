@@ -20,10 +20,10 @@
   width: 16px;
   height: 16px;
   margin-top: 1px;
-  border-radius: 5px;
-  box-shadow: inset 0 0 0 1px var(--text-4);
-  -webkit-mask: linear-gradient(90deg, #000 50%, transparent 0) 0 0 / 4px 100%;
-  mask: linear-gradient(90deg, #000 50%, transparent 0) 0 0 / 4px 100%;
+  border-radius: var(--r-round);
+  box-shadow: inset 0 0 0 1.5px var(--text-4);
+  -webkit-mask: repeating-conic-gradient(#000 0 15deg, transparent 0 30deg);
+  mask: repeating-conic-gradient(#000 0 15deg, transparent 0 30deg);
 }
 
 .suggestionBody {
@@ -197,6 +197,11 @@
 
 .dayLine[data-wrap] .dayText {
   white-space: normal;
+}
+
+/* Plan my day takes its own line under the load, so no line ends or starts on a bare separator. */
+.dayAction {
+  display: block;
 }
 
 .dayText .link,

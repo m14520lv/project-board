@@ -133,8 +133,11 @@ export async function settle(page: Page, steps = 30): Promise<void> {
   await page.waitForTimeout(steps * 16);
 }
 
-/** Zero serious or critical axe violations (§14.3). */
-export async function expectNoSeriousA11yViolations(page: Page): Promise<void> {
+/**
+ * Zero serious or critical axe violations (§14.3). `exclude` leaves out decorative, aria-hidden pictures whose text is
+ * caught mid-fade by a looping animation; their still frames are scanned in full under reduced motion (D-161).
+ */
+export async function expectNoSeriousA11yViolations(page: Page, { exclude = [] }: { exclude?: string[] } = {}): Promise<void> {
   // Scan settled toasts: mid-fade, a toast is deliberately low-contrast, which axe reads as a violation. A toast that
   // starts fading out during the scan (its timer ran out) makes that scan unreliable, so it's taken again.
   const toasts = () =>
@@ -174,7 +177,7 @@ export async function expectNoSeriousA11yViolations(page: Page): Promise<void> {
     await expect.poll(entering).toBe(0);
     const before = await settled();
     const opacities = await still();
-    const results = await new AxeBuilder({ page }).analyze();
+    const results = await exclude.reduce((axe, selector) => axe.exclude(selector), new AxeBuilder({ page })).analyze();
     serious = results.violations
       .filter((v) => v.impact === 'serious' || v.impact === 'critical')
       .map((v) => `${v.id}: ${v.help} (${v.nodes.map((n) => n.target.join(' ')).join(', ')})`);

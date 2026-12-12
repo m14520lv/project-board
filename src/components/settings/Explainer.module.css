@@ -1,0 +1,641 @@
+/*
+ * D-161 the ⓘ beside each Assist switch, and its floating card: glass (a floating layer), gray, with a small scene made
+ * of real board pieces. Scenes move only transform and opacity; every element's resting style is the still frame.
+ */
+
+.row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-1);
+}
+
+.row > label {
+  flex: 1;
+  min-width: 0;
+}
+
+.info {
+  position: relative;
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  margin-top: calc(var(--space-3) - 1px);
+  border-radius: var(--r-round);
+  color: var(--text-3);
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out),
+    transform var(--dur-press) var(--ease-out);
+}
+
+.info:hover,
+.info[data-open] {
+  background-color: var(--hover);
+  color: var(--text-2);
+}
+
+.info:active {
+  transform: scale(var(--scale-press));
+}
+
+.info:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 0;
+}
+
+/* §10 a 40 px hit area on touch, without moving anything. */
+@media (pointer: coarse) {
+  .info::after {
+    content: '';
+    position: absolute;
+    inset: calc((var(--touch-min) - 20px) / -2);
+  }
+}
+
+.card {
+  position: fixed;
+  z-index: 80;
+  width: min(288px, calc(100vw - 2 * var(--space-2)));
+  padding: var(--space-1);
+  border-radius: var(--r-popover);
+  background: var(--glass);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--shadow-popover), var(--glass-highlight);
+  color: var(--text-2);
+  font: var(--font-meta);
+  cursor: default;
+}
+
+.title {
+  margin: 0;
+  padding: var(--space-2) var(--space-2) var(--space-2);
+  color: var(--text);
+  font: var(--font-control);
+  font-weight: var(--fw-semibold);
+}
+
+.summary {
+  margin: 0;
+  padding: var(--space-2) var(--space-2) 0;
+  color: var(--text-2);
+}
+
+.facts {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: var(--space-1) var(--space-2) var(--space-2);
+  color: var(--text-3);
+}
+
+.facts > div {
+  display: flex;
+  gap: 6px;
+}
+
+.facts dt {
+  flex: none;
+  width: 44px;
+  color: var(--text-2);
+  font-weight: var(--fw-medium);
+}
+
+.facts dd {
+  margin: 0;
+}
+
+/* The scene: a patch of the board (ivory), inner radius = the card's minus its padding. */
+.stage {
+  overflow: hidden;
+  border-radius: var(--r-button);
+  background: var(--bg);
+  box-shadow: inset 0 0 0 1px var(--ring);
+}
+
+.scene {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+}
+
+.mini {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overflow: hidden;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--r-button);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+}
+
+.bar {
+  position: absolute;
+  inset: 0 0 auto;
+  height: var(--bar-h);
+  background: var(--pastel-sky);
+  opacity: var(--pastel-opacity);
+}
+
+.cardTitle {
+  color: var(--text);
+  font: var(--font-control);
+  font-weight: var(--fw-semibold);
+  letter-spacing: var(--tracking-title);
+}
+
+.status {
+  color: var(--text-2);
+}
+
+.line {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  min-height: 18px;
+  color: var(--text);
+}
+
+.text {
+  flex: 1;
+  min-width: 0;
+  padding-top: 1px;
+}
+
+.doneText {
+  color: var(--text-3);
+  text-decoration: line-through var(--text-4);
+}
+
+.ring,
+.ghost,
+.box {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  margin-top: 2px;
+}
+
+.ring,
+.box {
+  display: grid;
+  place-items: center;
+  color: var(--on-solid);
+}
+
+.ring {
+  border: 1.5px solid var(--check-ring);
+  border-radius: var(--r-round);
+}
+
+.ring[data-done] {
+  border-color: var(--check);
+  background: var(--check);
+}
+
+/* §18.4 a dashed ring where a checkbox would be. */
+.ghost {
+  border-radius: var(--r-round);
+  box-shadow: inset 0 0 0 1.5px var(--text-4);
+  -webkit-mask: repeating-conic-gradient(#000 0 20deg, transparent 0 40deg);
+  mask: repeating-conic-gradient(#000 0 20deg, transparent 0 40deg);
+}
+
+/* §18.5 a proposed item, checked to be added. */
+.box {
+  border-radius: 3px;
+  background: var(--text-2);
+}
+
+.suggest {
+  color: var(--text-3);
+}
+
+/* D-160 a link in an item shows as a gray pill. */
+.linkChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0 4px;
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-weight: var(--fw-medium);
+  white-space: nowrap;
+  vertical-align: 1px;
+}
+
+.linkChip > svg {
+  color: var(--text-3);
+}
+
+.detail {
+  display: block;
+  color: var(--text-3);
+}
+
+.chip {
+  flex: none;
+  padding: 0 4px;
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.pill {
+  flex: none;
+  margin-top: 1px;
+  padding: 0 4px;
+  border-radius: var(--r-pill);
+  background: var(--pill-today-bg);
+  color: var(--pill-today-text);
+  font: var(--font-badge);
+  letter-spacing: var(--tracking-pill);
+  text-transform: uppercase;
+}
+
+.quiet {
+  flex: none;
+  padding: 0 6px;
+  border-radius: var(--r-button);
+  background: var(--hover);
+  color: var(--text-2);
+  font-weight: var(--fw-medium);
+}
+
+.button {
+  justify-self: end;
+  padding: 2px var(--space-2);
+  border-radius: var(--r-button);
+  background: var(--text);
+  color: var(--on-solid);
+  font-weight: var(--fw-medium);
+}
+
+.meta {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--text-3);
+}
+
+.meta > svg,
+.dayNext > svg {
+  flex: none;
+}
+
+/* Two states in one cell, so the swap never moves anything around it. */
+.swap {
+  display: grid;
+  align-items: start;
+}
+
+.swap > * {
+  grid-area: 1 / 1;
+}
+
+.aiAdded {
+  justify-self: end;
+}
+
+.added,
+.aiAdded,
+.fly {
+  opacity: 0;
+}
+
+.note {
+  padding: 6px var(--space-2);
+  border-radius: var(--r-button);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--ring);
+  color: var(--text-2);
+}
+
+.spark {
+  align-self: center;
+  color: var(--text-3);
+}
+
+.day {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0 var(--space-1);
+}
+
+.dayNext {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--text-2);
+  font-weight: var(--fw-medium);
+}
+
+.bubbleRow {
+  position: relative;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.bubble {
+  max-width: 80%;
+  padding: 4px var(--space-2);
+  border-radius: var(--r-popover) var(--r-popover) var(--r-pill) var(--r-popover);
+  background: var(--surface-2);
+  box-shadow: inset 0 0 0 1px var(--ring);
+  color: var(--text-2);
+}
+
+.fly {
+  position: absolute;
+  top: 0;
+  right: 0;
+  transform-origin: 50% 100%;
+}
+
+/* The loops. One period for every scene; each piece has its own beats, and all fade out together before it repeats. */
+.aiNote,
+.aiSpark,
+.aiRow1,
+.aiRow2,
+.aiAdd,
+.aiAdded,
+.calNext,
+.calMeeting,
+.calLoad,
+.chatBubble,
+.chatFly,
+.chatSuggest,
+.chatAdd,
+.chatItem,
+.sugSuggest,
+.sugAdd,
+.sugItem {
+  animation-duration: var(--dur-explainer-loop);
+  animation-timing-function: var(--ease-out);
+  animation-iteration-count: infinite;
+}
+
+.aiNote,
+.chatBubble {
+  animation-name: in-first;
+}
+.aiSpark {
+  animation-name: spark;
+}
+.aiRow1 {
+  animation-name: in-24;
+}
+.aiRow2 {
+  animation-name: in-32;
+}
+.aiAdd {
+  animation-name: press-then-out;
+}
+.aiAdded {
+  animation-name: in-after-press;
+}
+.calNext {
+  animation-name: in-8;
+}
+.calMeeting {
+  animation-name: in-24;
+}
+.calLoad {
+  animation-name: in-40;
+}
+.chatFly {
+  animation-name: fly;
+}
+.chatSuggest {
+  animation-name: suggest-then-out;
+}
+.chatAdd,
+.sugAdd {
+  animation-name: press;
+}
+.chatItem,
+.sugItem {
+  animation-name: in-after-press;
+}
+.sugSuggest {
+  animation-name: suggest-then-out;
+}
+
+@keyframes in-first {
+  0% {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  6%,
+  90% {
+    opacity: 1;
+    transform: none;
+  }
+  96%,
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes in-8 {
+  0%,
+  8% {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  16%,
+  90% {
+    opacity: 1;
+    transform: none;
+  }
+  96%,
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes in-24 {
+  0%,
+  24% {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  32%,
+  90% {
+    opacity: 1;
+    transform: none;
+  }
+  96%,
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes in-32 {
+  0%,
+  32% {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  40%,
+  90% {
+    opacity: 1;
+    transform: none;
+  }
+  96%,
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes in-40 {
+  0%,
+  40% {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  48%,
+  90% {
+    opacity: 1;
+    transform: none;
+  }
+  96%,
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes spark {
+  0%,
+  10% {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  16% {
+    opacity: 1;
+    transform: scale(1.15);
+  }
+  22%,
+  90% {
+    opacity: 1;
+    transform: none;
+  }
+  96%,
+  100% {
+    opacity: 0;
+  }
+}
+
+/* A button that appears, gets pressed at 60%, and gives way to what it did. */
+@keyframes press-then-out {
+  0%,
+  44% {
+    opacity: 0;
+  }
+  50%,
+  58% {
+    opacity: 1;
+    transform: none;
+  }
+  61% {
+    opacity: 1;
+    transform: scale(0.92);
+  }
+  64% {
+    opacity: 1;
+    transform: none;
+  }
+  70%,
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes press {
+  0%,
+  58% {
+    transform: none;
+  }
+  61% {
+    transform: scale(0.9);
+  }
+  64%,
+  100% {
+    transform: none;
+  }
+}
+
+@keyframes in-after-press {
+  0%,
+  66% {
+    opacity: 0;
+    transform: translateY(2px);
+  }
+  72%,
+  90% {
+    opacity: 1;
+    transform: none;
+  }
+  96%,
+  100% {
+    opacity: 0;
+  }
+}
+
+/* A copy of the message drops toward the card and fades as the suggestion arrives. */
+@keyframes fly {
+  0%,
+  18% {
+    opacity: 0;
+    transform: none;
+  }
+  20% {
+    opacity: 0.9;
+    transform: none;
+  }
+  32% {
+    opacity: 0;
+    transform: translateY(56px) scale(0.6);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(56px) scale(0.6);
+  }
+}
+
+@keyframes suggest-then-out {
+  0%,
+  28% {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  36%,
+  64% {
+    opacity: 1;
+    transform: none;
+  }
+  70%,
+  100% {
+    opacity: 0;
+  }
+}
+
+.card[data-paused] * {
+  animation-play-state: paused;
+}
+
+/* §12 reduced motion: no loop at all, just the still frame and the words. */
+@media (prefers-reduced-motion: reduce) {
+  .card * {
+    animation: none !important;
+  }
+}
