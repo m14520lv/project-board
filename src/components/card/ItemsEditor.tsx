@@ -38,6 +38,7 @@ import {
 } from '../../logic/editor';
 import type { Change } from '../../logic/history';
 import { sortItems } from '../../logic/items';
+import { linkText } from '../../logic/links';
 import { dueChip, effectivePlan, isPrioritized, overdueLabel, pillLabel } from '../../logic/plan';
 import { applyTokenEffects, planFor, setDue, setPriority } from '../../logic/schedule';
 import type { BoardData, Item, ItemKind, Project, Settings } from '../../logic/schema';
@@ -53,6 +54,7 @@ import { completeItems } from '../../store/complete';
 import { useUi } from '../../store/ui';
 import type { RowAction } from '../PriorityMenu';
 import { DatePicker, Deferred, PriorityMenu, RowMenu } from '../../lazy';
+import { LinkText } from '../links/LinkText';
 import type { ShownPlan } from '../plan/Plan';
 import { ItemRow, type PlanView, type RowApi, type RowElements } from './ItemRow';
 import { SlashMenu, slashOptions, type SlashOption } from './SlashMenu';
@@ -912,7 +914,7 @@ export function ItemsEditor({ project, settings, now }: Props) {
                       type="button"
                       role="checkbox"
                       aria-checked="true"
-                      aria-label={item.text || 'Empty item'}
+                      aria-label={linkText(item.text) || 'Empty item'}
                       className={styles.check}
                       onClick={() => toggleDone([item.id], false)}
                     >
@@ -921,7 +923,9 @@ export function ItemsEditor({ project, settings, now }: Props) {
                       </svg>
                     </button>
                   </span>
-                  <span className={styles.archivedText}>{item.text}</span>
+                  <span className={styles.archivedText}>
+                    <LinkText text={item.text} />
+                  </span>
                 </li>
               ))}
             </ul>

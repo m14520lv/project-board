@@ -4,8 +4,10 @@ import { dismiss, mute, runSuggestion, turnOffKind, useCardSuggestion, useNextMe
 import { usePlanContext } from '../../hooks/usePlan';
 import { formatWhen } from '../../logic/calendar';
 import { safePermalink } from '../../logic/chat';
+import { linkText } from '../../logic/links';
 import type { Suggestion, SuggestionAction } from '../../logic/suggest';
 import { openSettings } from '../../store/actions';
+import { LinkText } from '../links/LinkText';
 import { Popover } from '../Popover';
 import { Tooltip } from '../Tooltip';
 import menu from '../card/CardMenu.module.css';
@@ -62,10 +64,12 @@ export const CardSuggestion = memo(function CardSuggestion({ projectId }: { proj
 function SuggestionRow({ s }: { s: Suggestion }) {
   const ctx = usePlanContext();
   return (
-    <div className={styles.suggestion} data-suggestion={s.kind} role="group" aria-label={`Suggestion: ${s.text}`}>
+    <div className={styles.suggestion} data-suggestion={s.kind} role="group" aria-label={`Suggestion: ${linkText(s.text)}`}>
       <span className={styles.ghost} aria-hidden="true" />
       <span className={styles.suggestionBody}>
-        <span className={styles.suggestionText}>{s.text}</span>
+        <span className={styles.suggestionText}>
+          <LinkText text={s.text} />
+        </span>
         {(s.detail || s.action.type === 'chat') && (
           <span className={`${styles.suggestionDetail} tabular`}>
             {s.detail}
@@ -75,15 +79,17 @@ function SuggestionRow({ s }: { s: Suggestion }) {
         )}
       </span>
       <span className={styles.suggestionActions}>
+        <span className={styles.suggestionMore}>
+          <Tooltip content="Dismiss">
+            <button type="button" className={styles.icon} aria-label="Dismiss suggestion" onClick={() => dismiss(s)}>
+              <X size={14} strokeWidth={1.75} aria-hidden="true" />
+            </button>
+          </Tooltip>
+          <SuggestionMenu s={s} />
+        </span>
         <button type="button" className={styles.quiet} onClick={() => runSuggestion(s, ctx)}>
           {ACTION_LABEL[s.action.type]}
         </button>
-        <Tooltip content="Dismiss">
-          <button type="button" className={styles.icon} aria-label="Dismiss suggestion" onClick={() => dismiss(s)}>
-            <X size={14} strokeWidth={1.75} aria-hidden="true" />
-          </button>
-        </Tooltip>
-        <SuggestionMenu s={s} />
       </span>
     </div>
   );

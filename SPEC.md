@@ -246,6 +246,13 @@ Each row has, from left to right: a drag handle (visible on hover, in the left g
 - `!1`–`!9` → Do Today with that priority.
 - `@<date>` → the date, parsed by chrono-node with forward dates only, e.g. `@fri`, `@dec 12`, `@next week`, `@in 3 days`, `@eow`.
 
+**Links** (D-160)
+- An `http(s)` URL in item text shows, while the row isn't being edited, as a compact gray pill: the destination's mark (12 px, `--text-3`) and a short label (`--font-meta`, weight 500, `--text-2` on `--surface-2`, `--r-pill`). Labels come from the public domain and path (`src/logic/links.ts`): "Slack thread" / "Slack message" / "Slack channel" / "Slack", "GitHub PR #123" / "GitHub issue #45" / "GitHub", "Doc", "Sheet", "Slides", "Form", "Drive", "Meet", "Figma", "Jira ABC-123" / "Jira", "Confluence", "Zoom meeting", "Notion", "Loom video"; anything else shows a link icon and the bare domain. Marks are bundled single-color SVGs; nothing is fetched, so a URL never reaches a third party.
+- The pill opens the link in a new tab (`rel="noopener noreferrer"`); only `http:` and `https:` ever become an `href`. Its tooltip is the full URL, and its accessible name is the label plus "link" ("Slack thread link"). Trailing punctuation and an unbalanced closing bracket stay text.
+- A " · " right before a pill isn't shown (the pill already separates). Clicking the words edits the raw text, full URLs included, with the caret where the click landed; leaving the row shows the pills again. The checkbox's name and other plain-text places (rail drag announcements, Plan my day) use the labels instead of the URL.
+- The same pills show in the card's Archived rows and suggestion text; in the Today rail they're shown but not clickable, since the row itself jumps to the card.
+- User text never overflows its card: long unbroken words and URLs wrap anywhere.
+
 **Checking items**
 - The checkbox is an 18 px circle with a 1.5 px `--check-ring` border (3:1 on the card, D-75). On hover the border becomes `--text-3`.
 - When checked:
@@ -675,7 +682,7 @@ The bridge (§17) can also run AI prompts and read my work calendar (D-118). Eve
 - ↑/↓ move items. **Refine with AI** reorders and re-estimates (15, 30, 45, 60, 90, or 120 minutes). **Number in this order** sets priorities 1..n in one undo step.
 
 ### 18.4 Suggestions
-- **Where:** at most one row at the end of a card's list, on at most two cards at once, plus "Suggestions · N" collapsed at the end of the rail (D-123). The row has the suggestion's words, a quiet action (Add, Capture, Draft, Move, Open, or Choose), × to dismiss, and ⋯ with **Mute suggestions for 1 hour**, **Mute for today**, **Don't suggest this kind**, and **Suggestion settings…** (D-124).
+- **Where:** at most one row at the end of a card's list, on at most two cards at once, plus "Suggestions · N" collapsed at the end of the rail (D-123). The row has the suggestion's words, a quiet action (Add, Capture, Draft, Move, Open, or Choose) flush at the right, × to dismiss, and ⋯ with **Mute suggestions for 1 hour**, **Mute for today**, **Don't suggest this kind**, and **Suggestion settings…** (D-124). Where there's hover, × and ⋯ take no room: they fade in just left of the action, over the end of the words on a solid fade, like a row's hover actions; touch shows them inline (D-160).
 - **Kinds:**
   - *Prep:* a matched meeting with 2+ people, 15+ minutes away, adds "Prep for {title}" (D-125).
   - *Follow-up:* in the 3 hours after a matched meeting with 2+ people. With AI it opens meeting notes for that meeting; without, it adds "Follow-ups from {title}".
@@ -712,7 +719,7 @@ Opt-in to-dos from my own chat messages (D-141, D-142). The bridge reads the cha
 - **Where commitments live:** in memory on the device that read them. They're never saved or synced; only my answers are (dismissals, kinds off).
 - **The suggestion:** "From chat: {text}" with "before {meeting}, Today 11:00 AM", "before {meeting}, due Fri", "Due tomorrow", "Due Jan 15", or nothing (the time never splits across lines); then **Open message** (a gray link to the https permalink in a new tab, `rel="noopener noreferrer"`, its tooltip "In #channel · “snippet”" when known), **Add**, ×, and ⋯. Everything is plain text.
 - **Which card:** the card the meeting matches (the synced calendar event by `eventId`, else `eventTitle`), else the card the to-do's own words match, using the §18.2 matching. With no match it waits in the rail's Suggestions, where **Add to…** lists the cards.
-- **Add** inserts one checkbox row, "{text} · {permalink}", dated the meeting's day, else `due`, never before today, so it shows as Do today or Do tmrw under the single date (§6), or as a date chip further out. The row and the dismissal are one undo step, so Undo brings the suggestion back. Nothing is ever added without the click.
+- **Add** inserts one checkbox row, "{text} · {permalink}" (shown as the words and a link pill, §5.4), dated the meeting's day, else `due`, never before today, so it shows as Do today or Do tmrw under the single date (§6), or as a date chip further out. The row and the dismissal are one undo step, so Undo brings the suggestion back. Nothing is ever added without the click.
 - **Never twice:** × and Add record `chat:{id}` in the synced dismissals until `sentAt` + 15 days. The app asks for 14 days and drops anything older, so a dismissed id can't come back; a live item that already holds the permalink also hides it.
 
 **Contract v1** (the bridge implements it; the app validates every field and drops what doesn't parse):

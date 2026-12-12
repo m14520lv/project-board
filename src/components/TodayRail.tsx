@@ -20,6 +20,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { MOBILE_QUERY, useMediaQuery } from '../hooks/useMediaQuery';
 import { usePlanContext } from '../hooks/usePlan';
 import { formatLeftCount, formatRailDate } from '../logic/format';
+import { linkText } from '../logic/links';
 import { tomorrowName, type PlanContext } from '../logic/plan';
 import { MARK, railDrop, railModel, railOrder, zoneAt, type RailModel, type RailRow, type Zone } from '../logic/rail';
 import type { BoardData } from '../logic/schema';
@@ -29,6 +30,7 @@ import { completeItems } from '../store/complete';
 import { useUi } from '../store/ui';
 import { dur, springLayout } from '../styles/motion';
 import itemStyles from './card/Items.module.css';
+import { LinkText } from './links/LinkText';
 import { planStyles, PriorityBadge } from './plan/Plan';
 import { RailDay, RailSuggestions } from './assist/RailAssist';
 import styles from './TodayRail.module.css';
@@ -98,7 +100,7 @@ export const TodayRail = memo(function TodayRail({ id, hidden, touch }: TodayRai
     }),
   );
 
-  const textOf = (id: UniqueIdentifier) => rows.get(String(id))?.item.text || 'Untitled item';
+  const textOf = (id: UniqueIdentifier) => linkText(rows.get(String(id))?.item.text ?? '') || 'Untitled item';
   const zoneName: Record<Zone, string> = { address: 'Address', numbered: 'Today, numbered', unnumbered: 'Today, without a number', tomorrow: tomorrowLabel };
   /** Where the dragged row would land if dropped now, with the number it would get. */
   const where = (activeId: UniqueIdentifier, overId: UniqueIdentifier) => {
@@ -230,7 +232,7 @@ export const TodayRail = memo(function TodayRail({ id, hidden, touch }: TodayRai
                     <li key={row.item.id} className={styles.doneRow}>
                       <Check row={row} />
                       <button type="button" className={styles.doneText} onClick={() => jump(row)}>
-                        {row.item.text || 'Untitled item'}
+                        {row.item.text ? <LinkText text={row.item.text} inert /> : 'Untitled item'}
                       </button>
                     </li>
                   ))}
@@ -291,7 +293,7 @@ function Check({ row }: { row: RailRow }) {
       type="button"
       role="checkbox"
       aria-checked={item.done}
-      aria-label={item.text || 'Untitled item'}
+      aria-label={linkText(item.text) || 'Untitled item'}
       className={itemStyles.check}
       onPointerDown={(e) => e.stopPropagation()}
       onClick={(e) => {
@@ -327,7 +329,7 @@ const RailItem = memo(function RailItem({ row, layoutDep, reduced, onJump }: Ite
   };
   const dot = project.color ? ({ '--dot': `var(--pastel-${project.color})` } as CSSProperties) : undefined;
   const name = project.title || 'Untitled';
-  const label = [plan === 'address' ? 'Address' : null, rank ? `priority ${rank}` : null, item.text || 'Untitled item', name].filter(Boolean).join(', ');
+  const label = [plan === 'address' ? 'Address' : null, rank ? `priority ${rank}` : null, linkText(item.text) || 'Untitled item', name].filter(Boolean).join(', ');
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.target !== e.currentTarget) return;
@@ -363,7 +365,7 @@ const RailItem = memo(function RailItem({ row, layoutDep, reduced, onJump }: Ite
         </span>
         <Check row={row} />
         <span className={styles.body}>
-          <span className={styles.text}>{item.text || 'Untitled item'}</span>
+          <span className={styles.text}>{item.text ? <LinkText text={item.text} inert /> : 'Untitled item'}</span>
           <span className={styles.tag} style={dot} data-color={project.color ? '' : undefined}>
             <span className={styles.dot} aria-hidden="true" />
             <span className={styles.project}>{name}</span>

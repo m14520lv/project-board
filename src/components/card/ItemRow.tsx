@@ -12,10 +12,12 @@ import {
   type ReactNode,
   type SyntheticEvent,
 } from 'react';
+import { linkText, splitLinks } from '../../logic/links';
 import type { DueTone, PlanContext } from '../../logic/plan';
 import type { Item, ItemKind } from '../../logic/schema';
 import { findTokens } from '../../logic/tokens';
 import { dur, easeOut, springLayout, springPop } from '../../styles/motion';
+import { caretFromPoint, LinkText } from '../links/LinkText';
 import { PlanPill, planStyles, PriorityBadge, type ShownPlan } from '../plan/Plan';
 import { Tooltip } from '../Tooltip';
 import styles from './Items.module.css';
@@ -98,6 +100,10 @@ function mirrorText(text: string, ctx: PlanContext, kept: ReadonlySet<string> | 
 export const ItemRow = memo(function ItemRow(props: RowProps) {
   const { item, api, selected, plan, overdue, dueTone, dueLabel, rank, prioritized, ctx, kept, layoutKey } = props;
   const mirror = useMemo(() => mirrorText(item.text, ctx, kept, item.done), [item.text, ctx, kept, item.done]);
+  const parts = useMemo(() => {
+    const p = splitLinks(item.text);
+    return p.some((x) => x.type === 'link') ? p : null;
+  }, [item.text]);
   const open = !item.done;
 
   return (
@@ -167,7 +173,7 @@ export const ItemRow = memo(function ItemRow(props: RowProps) {
               type="button"
               role="checkbox"
               aria-checked={item.done}
-              aria-label={item.text || 'Empty item'}
+              aria-label={linkText(item.text) || 'Empty item'}
               className={styles.check}
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => api.onToggle(item)}
@@ -199,7 +205,7 @@ export const ItemRow = memo(function ItemRow(props: RowProps) {
           </span>
         </span>
       )}
-      <div className={styles.field}>
+      <div className={styles.field} data-links={parts ? '' : undefined}>
         <div
           ref={(m) => {
             const textarea = m?.nextElementSibling;
@@ -226,6 +232,23 @@ export const ItemRow = memo(function ItemRow(props: RowProps) {
           onFocus={() => api.onFocus(item)}
           onClick={(e) => api.onTextClick(e, item)}
         />
+        {/* D-160: at rest, links show as pills; a click on the words edits the raw text at the same spot. */}
+        {parts && (
+          <div
+            className={styles.display}
+            onMouseDown={(e) => {
+              if (e.button !== 0 || e.shiftKey || (e.target as Element).closest('a')) return;
+              const ta = e.currentTarget.parentElement?.querySelector('textarea');
+              if (!ta) return;
+              e.preventDefault();
+              const at = caretFromPoint(e, parts, item.text.length);
+              ta.focus({ preventScroll: true });
+              ta.setSelectionRange(at, at);
+            }}
+          >
+            <LinkText text={item.text} parts={parts} offsets />
+          </div>
+        )}
       </div>
       {open && (
         <span className={styles.trail}>

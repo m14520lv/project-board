@@ -4,6 +4,29 @@ Screenshot review loop (SPEC §14.4), run after every milestone with at least 2 
 
 ---
 
+## Link pills, card overflow, and the suggestion row (2026-12-11, D-160)
+
+New states: rows with every link kind (Slack, GitHub, Google, Figma, Jira, Confluence, Notion, Zoom, Meet, Loom, Drive, a plain domain), a long Slack thread URL, an unbroken 90-character word, the same row while editing, the pill's tooltip, and the demo board, in light and dark at 1440 and 390 (Chromium and WebKit). Every element in the card's rows was measured inside the card's edges in each of those.
+
+### Pass 1
+| # | Checklist item | Finding | Fix |
+|---|---|---|---|
+| 1 | No text overflows | A long URL in an item ran past the card's right edge (the user's report). | The text grid's column is `minmax(0, 1fr)` and user text breaks anywhere (D-160). Measured inside the card at rest and while editing, both engines, both widths. |
+| 2 | Alignment | The suggestion's Add sat 52 px in from the card's edge, where hidden × and ⋯ still took room; "Prep for Pricing review · Today 11:00 AM" wrapped because of it. | × and ⋯ fade in over the end of the words; Add is flush right and the line fits. |
+| 3 | Intentional details | Pills: the Confluence mark (two loose strokes) read as nothing at 12 px, the Drive mark was fussy, and the 6 px right padding left a visible gap before a period after a pill. | Redrew both marks as closed shapes; padding 4 / 5 px. |
+
+### Pass 2
+| # | Checklist item | Finding | Fix |
+|---|---|---|---|
+| 1 | Alignment (390, touch) | The suggestion's 40 px Add, ×, and ⋯ hung about 8 px below the first line of the words. | On phones the action group is offset by half the extra height, so it centers on the first line. |
+| 2 | Hit areas (§10) | The mobile spec caught that positioning the text field covered the checkbox's 40 px hit area on every row. | Only rows with links position the field, and on phones the marker column sits above it; a new test covers a link row. |
+| 3 | DO TODAY / ADDRESS stay loudest | Pills are gray (`--surface-2`, `--text-2` words, `--text-3` mark), lighter than the plan pills in both modes; a row with pills is no taller than a plain one. | None. |
+
+### Pass 3
+Re-shot the demo board in both modes and widths and the link rows after the fixes. No further issues.
+
+---
+
 ## The full status in the history popover (2026-12-11, D-159)
 
 New states: the board with no More on truncated statuses, and the history popover with its Current entry, in light and dark at 1440 and 390 px (Chromium; the WebKit baselines checked too).

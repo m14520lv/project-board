@@ -90,22 +90,55 @@
   }
 }
 
-/* Text: a textarea over a hidden mirror with identical metrics. The mirror sizes the row and measures the caret (D-27). */
+/* Text: a textarea over a hidden mirror with identical metrics. The mirror sizes the row and measures the caret (D-27).
+   The column is minmax(0, 1fr) and words break anywhere: an auto column takes the mirror's min-content, so one long
+   URL used to widen the row past the card (D-160). */
 .field {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   flex: 1;
   min-width: 0;
 }
 
 .mirror,
-.input {
+.input,
+.display {
   grid-area: 1 / 1;
   margin: 0;
   padding: 0;
   border: 0;
   font: var(--font-body);
   white-space: pre-wrap;
-  overflow-wrap: break-word;
+  overflow-wrap: anywhere;
+}
+
+/* D-160 a row with links, at rest: the pill view sizes the row and the textarea waits underneath, still focusable.
+   Focusing the textarea swaps back to the raw text with full URLs. */
+.field[data-links] {
+  position: relative;
+}
+
+.display {
+  position: relative;
+  z-index: 1;
+  color: var(--text);
+  cursor: text;
+}
+
+.field[data-links]:not(:has(> .input:focus)) > .mirror,
+.field[data-links]:not(:has(> .input:focus)) > .input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+}
+
+.field[data-links]:has(> .input:focus) > .display {
+  display: none;
+}
+
+.row[data-done] .display {
+  color: var(--text-3);
+  text-decoration: line-through var(--text-4);
 }
 
 .mirror {
@@ -513,7 +546,7 @@
   min-width: 0;
   color: var(--text-3);
   font: var(--font-body);
-  overflow-wrap: break-word;
+  overflow-wrap: anywhere;
   text-decoration: line-through;
   text-decoration-color: var(--text-4);
 }
@@ -568,6 +601,11 @@
     position: relative;
     width: 32px;
     height: 32px;
+  }
+
+  /* The checkbox's hit area reaches over the start of the text, above a row's pill view too. */
+  .markerSlot {
+    z-index: 2;
   }
 
   .check::after,

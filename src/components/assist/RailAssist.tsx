@@ -4,11 +4,13 @@ import { useShallow } from 'zustand/react/shallow';
 import { addChat, dismiss, runSuggestion, useRailSuggestions } from '../../assist/useAssist';
 import { usePlanContext } from '../../hooks/usePlan';
 import { dayLoad, formatMinutes, formatUpNext, upNext } from '../../logic/calendar';
+import { linkText } from '../../logic/links';
 import { liveProjects } from '../../logic/ops';
 import type { CalendarEvent, Project } from '../../logic/schema';
 import type { Suggestion } from '../../logic/suggest';
 import { useBoard } from '../../store/board';
 import { useUi } from '../../store/ui';
+import { LinkText } from '../links/LinkText';
 import { Popover } from '../Popover';
 import rail from '../TodayRail.module.css';
 import menu from '../card/CardMenu.module.css';
@@ -84,7 +86,9 @@ export const RailSuggestions = memo(function RailSuggestions() {
         <ul className={styles.railList} aria-label="Suggestions">
           {list.map((s) => (
             <li key={s.key} className={styles.railItem}>
-              <span>{s.text}</span>
+              <span className={styles.railText}>
+                <LinkText text={s.text} />
+              </span>
               {s.detail && <span className={`${styles.railDetail} tabular`}>{s.detail}</span>}
               <MessageLink action={s.action} />
               <span className={styles.railActions}>
@@ -95,7 +99,7 @@ export const RailSuggestions = memo(function RailSuggestions() {
                     {ACTION_LABEL[s.action.type]}
                   </button>
                 )}
-                <button type="button" className={styles.icon} aria-label={`Dismiss: ${s.text}`} onClick={() => dismiss(s)}>
+                <button type="button" className={styles.icon} aria-label={`Dismiss: ${linkText(s.text)}`} onClick={() => dismiss(s)}>
                   <X size={14} strokeWidth={1.75} aria-hidden="true" />
                 </button>
                 <SuggestionMenu s={s} />

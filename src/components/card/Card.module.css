@@ -96,7 +96,7 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   line-clamp: 2;
-  overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .untitled {
@@ -113,7 +113,7 @@
   background: var(--surface-2);
   box-shadow: 0 0 0 var(--space-1) var(--surface-2);
   resize: none;
-  overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .titleInput:focus-visible {

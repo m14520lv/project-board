@@ -4,6 +4,7 @@ import { aiErrorText, askAi, useAiAvailability } from '../../assist/engine';
 import { usePlanContext } from '../../hooks/usePlan';
 import { clockRange, meetings, meetingsOn } from '../../logic/calendar';
 import { applyDayPlan, dayPlanRequest, defaultEntries, parseDayPlan, planDay, type PlanEntry } from '../../logic/dayplan';
+import { linkText } from '../../logic/links';
 import { useBoard } from '../../store/board';
 import { useToasts } from '../../store/toasts';
 import { Sheet } from './Sheet';
@@ -119,12 +120,12 @@ export function PlanDaySheet({ onClose }: { onClose: () => void }) {
                 <li key={r.entry.ref.itemId} className={styles.slot}>
                   <span className={`${styles.time} tabular`}>{range(r.start, r.end)}</span>
                   <span className={styles.slotText}>
-                    {r.entry.text || 'Untitled item'}
+                    {linkText(r.entry.text) || 'Untitled item'}
                     <span className={styles.slotProject}>
                       {r.entry.project} · {r.entry.minutes} min
                     </span>
                   </span>
-                  <Moves index={r.index} count={entries.length} text={r.entry.text} onMove={move} />
+                  <Moves index={r.index} count={entries.length} text={linkText(r.entry.text)} onMove={move} />
                 </li>
               ),
             )}
@@ -137,10 +138,10 @@ export function PlanDaySheet({ onClose }: { onClose: () => void }) {
                   <li key={e.ref.itemId} className={styles.slot}>
                     <span className={`${styles.time} tabular`}>{e.minutes} min</span>
                     <span className={styles.slotText}>
-                      {e.text || 'Untitled item'}
+                      {linkText(e.text) || 'Untitled item'}
                       <span className={styles.slotProject}>{e.project}</span>
                     </span>
-                    <Moves index={entries.indexOf(e)} count={entries.length} text={e.text} onMove={move} />
+                    <Moves index={entries.indexOf(e)} count={entries.length} text={linkText(e.text)} onMove={move} />
                   </li>
                 ))}
               </ol>

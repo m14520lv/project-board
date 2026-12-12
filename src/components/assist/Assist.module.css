@@ -44,12 +44,20 @@
   font: var(--font-meta);
 }
 
+/* The action sits flush right. × and ⋯ take no room: where there's hover they fade in just left of it, over the end of
+   the text on a solid fade, like a row's hover actions (§5.4); touch shows them inline. */
 .suggestionActions {
+  position: relative;
   display: flex;
   flex: none;
   align-items: center;
   gap: 2px;
   margin: -3px 0;
+}
+
+.suggestionMore {
+  display: flex;
+  gap: 2px;
 }
 
 .quiet {
@@ -98,13 +106,26 @@
 
 /* Dismiss and ⋯ wait for hover or focus where there is hover; touch always shows them. */
 @media (hover: hover) {
-  .suggestion .icon:not([data-open]) {
+  .suggestionMore {
+    position: absolute;
+    top: 0;
+    right: 100%;
+    padding: 0 2px 0 var(--space-4);
+    background: linear-gradient(to right, transparent, var(--surface) var(--space-4));
     opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--dur-fast) var(--ease-out);
   }
 
-  .suggestion:hover .icon,
-  .suggestion:focus-within .icon {
+  .suggestion:hover .suggestionMore {
+    transition-delay: var(--dur-reveal-delay);
+  }
+
+  .suggestion:hover .suggestionMore,
+  .suggestion:focus-within .suggestionMore,
+  .suggestionMore:has([data-open]) {
     opacity: 1;
+    pointer-events: auto;
   }
 }
 
@@ -236,8 +257,13 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
+  min-width: 0;
   color: var(--text-2);
   font: var(--font-control);
+}
+
+.railText {
+  overflow-wrap: anywhere;
 }
 
 .railDetail {
@@ -885,6 +911,11 @@ button.tag:hover {
   .icon,
   .quiet {
     min-height: var(--touch-min);
+  }
+
+  /* The taller buttons center on the suggestion's first line, not below it. */
+  .suggestionActions {
+    margin: calc(-3px - (var(--touch-min) - 24px) / 2) 0;
   }
 
   .icon {
