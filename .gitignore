@@ -16,3 +16,4 @@ playwright/.cache/
 review/
 
 .DS_Store
+*.tsbuildinfo
