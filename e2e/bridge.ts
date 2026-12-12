@@ -133,6 +133,8 @@ export class FakeBridge {
   postError: { status: number; error: string } | null = null;
   /** When set, every item read answers with this error, like a tracker off its network (503 needs_network) or slow (504 timeout). */
   itemError: { status: number; error: string } | null = null;
+  /** D-163 `/health`'s `network`: which features need the company network, and whether it was reached. Null leaves it out, like an older bridge. */
+  network: { needs: string[]; reachable: boolean | null } | null = null;
   readonly tokens = new Set<string>();
   readonly items = structuredClone(ITEMS);
   readonly updates = structuredClone(UPDATES);
@@ -263,7 +265,10 @@ export class FakeBridge {
 
     const info = { name: 'Work tracker', label: 'WT', loginCommand: 'tracker login', loginHint: 'Sign in to the tracker', networkHint: 'Connect to the office VPN' };
     const capabilities = Object.assign({ ai: this.ai, calendar: this.calendar }, ...this.extensions.map((e) => e.capabilities?.() ?? {}));
-    if (url.pathname === '/health') return this.json(route, 200, { ok: true, version: '1.1.0', ...info, state: this.state, paired: authorized, capabilities }, origin);
+    if (url.pathname === '/health') {
+      const network = this.network ? { network: this.network } : {};
+      return this.json(route, 200, { ok: true, version: '1.1.0', ...info, state: this.state, paired: authorized, capabilities, ...network }, origin);
+    }
     if (url.pathname === '/pair/claim' && req.method() === 'POST') {
       if (this.legacyPairing) return this.json(route, 404, { error: 'not_found' }, origin);
       const { verifier } = JSON.parse(req.postData() ?? '{}') as { verifier: string };

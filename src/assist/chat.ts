@@ -4,6 +4,7 @@ import { backoffMs } from '../logic/tracker';
 import { useBoard } from '../store/board';
 import * as bridge from '../tracker/bridge';
 import { BridgeError, type Capability } from '../tracker/bridge';
+import { noteNetwork, noteReached } from './network';
 
 /**
  * §18.9 chat to-dos. Opt-in: with `settings.chat` off, or a bridge that doesn't offer chat, no request is made. Reads
@@ -50,7 +51,9 @@ export async function refreshChat(force = false): Promise<void> {
     const { commitments } = await getChatCommitments(new Date());
     retryAt = 0;
     set({ capability: 'ready', commitments, connectUrl: null, readAt: Date.now(), reading: false, failures: 0 });
+    noteReached();
   } catch (err) {
+    noteNetwork(err);
     const kind = err instanceof BridgeError ? err.kind : 'error';
     const failures = useChat.getState().failures + 1;
     retryAt = Date.now() + backoffMs(failures);

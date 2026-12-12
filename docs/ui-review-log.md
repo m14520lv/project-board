@@ -4,6 +4,28 @@ Screenshot review loop (SPEC §14.4), run after every milestone with at least 2 
 
 ---
 
+## The company network note (2026-12-11, D-163)
+
+New states, Chromium, light and dark at 1440 and 390 px: Settings' tracker section with a bridge that needs the network; Settings → Assist with the network out of reach (AI, Work calendar, and Chat to-dos all on); the tour's install stop before any bridge answers; and the tour's tracker stop with a paired bridge. WebKit wouldn't launch on this machine for the second pass (it aborted at startup); its E2E run is in CI.
+
+### Pass 1
+| # | Checklist item | Finding | Fix |
+|---|---|---|---|
+| 1 | Gray hierarchy / grouping | The tracker note sat right under the section's intro as a second gray paragraph of the same size, so it read as more intro, and in the tour it opened the controls before the "Bridge:" line it's about. | Moved under the "Bridge:" line, into the slot the off-network hint takes once a call fails; the two never show together. |
+| 2 | Calm, not noisy | Off the network, AI, Work calendar, and Chat to-dos each showed the same two-sentence line ("… It works again once you’re connected."), six lines of identical gray in a row. | One sentence per switch: "Needs your company network: {hint}." |
+| 3 | Never competes | The note and the switch lines are `--text-3` at the control size, like every other hint; nothing is ink or colored. | None needed. |
+
+### Pass 2
+- Tracker section and the tour's tracker stop: the note reads as part of the connection status, below the green "Connected" line, and the buttons follow it.
+- Assist: three two-line hints at 1440 and 390, no orphaned sentence; at 1440 the last word ("VPN.") wraps alone with the fake bridge's hint, which depends on the hint's length. Left as is.
+- Install stop: the "may need" note sits last, after Check again, in gray. No issues.
+
+### End-of-session review (demo board, light and dark, 1440 and 390)
+The three weakest details found, all in areas other sessions were editing at the same time (suggestion rows and the rail), so they're logged rather than changed here:
+1. On "Vendor contract renewal" (1440) the prep suggestion wraps its time ("Today 2:00 PM") under its title, while the same kind of row on "Spring launch" fits on one line; the two read as different components.
+2. The rail's project meta under each item ("Spring launch", "Mobile app 2.4") pairs the gray name with a tiny pastel dot that barely registers at 1440 in light mode.
+3. On "Mobile app 2.4" (1440) the status row's sent check sits right after the ellipsis ("One… ✓"), so it reads as part of the truncated text.
+
 ## Assist explainers and three board details (2026-12-11, D-161, D-162)
 
 New states: each Assist explainer (AI, Work calendar, Chat to-dos, Suggestions) at two moments of its loop and as its reduced-motion still frame, in Settings, plus the Suggestions explainer inside the tour's coach mark, in light and dark at 1440 (hover) and 390 (tap) px (Chromium). Then the demo board for the end-of-session review, plus WebKit close-ups of the rail header.

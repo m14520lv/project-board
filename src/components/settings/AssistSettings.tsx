@@ -1,6 +1,7 @@
 import { ExternalLink, RefreshCw } from 'lucide-react';
 import { useChat } from '../../assist/chat';
 import { AVAILABILITY_TEXT, refreshCalendar, useAiAvailability, useAssist } from '../../assist/engine';
+import { useOffNetworkText } from '../../assist/network';
 import { useNow } from '../../hooks/useNow';
 import { clock } from '../../logic/calendar';
 import { reachReason } from '../../logic/reach';
@@ -54,6 +55,7 @@ export function AssistSettings() {
 export function AiToggle() {
   const settings = useBoard((s) => s.board?.settings);
   const availability = useAiAvailability();
+  const offNetwork = useOffNetworkText('ai');
   if (!settings) return null;
   return (
     <ExplainedToggle topic="ai">
@@ -62,7 +64,11 @@ export function AiToggle() {
         <span>
           AI capture, drafts, and plans
           <span className={trackerStyles.toggleHint}>
-            {settings.ai && availability !== 'ready' ? sectionText(settings.tracker.name)[availability] : 'Nothing is added until you approve it.'}
+            {settings.ai && availability !== 'ready'
+              ? sectionText(settings.tracker.name)[availability]
+              : settings.ai && offNetwork
+                ? offNetwork
+                : 'Nothing is added until you approve it.'}
           </span>
         </span>
       </label>
@@ -77,6 +83,7 @@ export function CalendarToggle() {
   const calendar = useAssist((s) => s.calendar);
   const connectUrl = useAssist((s) => s.connectUrl);
   const reading = useAssist((s) => s.reading);
+  const offNetwork = useOffNetworkText('calendar');
   if (!settings) return null;
   const calendarStatus = !settings.calendar
     ? 'Off. Meetings stay off cards and the rail.'
@@ -84,9 +91,11 @@ export function CalendarToggle() {
       ? 'Needs calendar access, one time.'
       : calendar === 'needs_login'
         ? 'The bridge needs you to sign in again.'
-        : fetchedAt
-          ? formatSynced(fetchedAt, now)
-          : 'Reads your work calendar through the bridge on your Mac.';
+        : offNetwork
+          ? offNetwork
+          : fetchedAt
+            ? formatSynced(fetchedAt, now)
+            : 'Reads your work calendar through the bridge on your Mac.';
   return (
     <>
       <ExplainedToggle topic="calendar">
@@ -131,6 +140,7 @@ export function ChatToggle({ checked, onChange }: ChatToggleProps = {}) {
   const chat = useChat((s) => s.capability);
   const chatConnectUrl = useChat((s) => s.connectUrl);
   const chatReadAt = useChat((s) => s.readAt);
+  const offNetwork = useOffNetworkText('chat');
   if (!settings) return null;
   const on = checked ?? settings.chat;
   const name = settings.tracker.name;
@@ -159,9 +169,11 @@ export function ChatToggle({ checked, onChange }: ChatToggleProps = {}) {
         ? 'Needs chat access, one time.'
         : chat === 'needs_login'
           ? 'The bridge needs you to sign in again.'
-          : chatReadAt
-            ? formatSynced(chatReadAt, now)
-            : 'Reads your sent and marked messages through the bridge on your Mac.'));
+          : offNetwork
+            ? offNetwork
+            : chatReadAt
+              ? formatSynced(chatReadAt, now)
+              : 'Reads your sent and marked messages through the bridge on your Mac.'));
   const chatDisabled = !on && chatBlocked !== null && checked === undefined;
 
   return (

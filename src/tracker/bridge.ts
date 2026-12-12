@@ -1,5 +1,6 @@
 import type { AiRequest } from '../logic/ai';
 import { readBridgeEvents } from '../logic/calendar';
+import { readNetwork, type BridgeNetwork } from '../logic/network';
 import { browserEngine, httpBlocked, unreachable, type BridgeReach, type LocalNetworkPermission } from '../logic/reach';
 import type { CalendarEvent } from '../logic/schema';
 import { readBridgeItem, readBridgeUpdate, readBridgeUpdateList, type BridgeItem, type BridgeUpdate, type BridgeUpdateList } from '../logic/tracker';
@@ -66,6 +67,8 @@ export interface BridgeInfo {
   loginHint: string;
   /** What to do when the tracker can't be reached from this network. Empty from older bridges. */
   networkHint: string;
+  /** Which features need the company network, and whether the bridge last reached it (D-163). */
+  network: BridgeNetwork;
   state: 'ready' | 'needs_login';
   paired: boolean;
   capabilities: { ai: Capability; calendar: Capability; chat: Capability };
@@ -94,12 +97,14 @@ export function readInfo(raw: unknown): BridgeInfo | null {
   if (!raw || typeof raw !== 'object') return null;
   const r = raw as Record<string, unknown>;
   if (r.ok !== true && !('label' in r)) return null;
+  const networkHint = text(r.networkHint, 120, '');
   return {
     name: text(r.name, 40, 'Tracker'),
     label: text(r.label, 8, 'Tracker'),
     loginCommand: text(r.loginCommand, 80, ''),
     loginHint: text(r.loginHint, 80, 'Sign in'),
-    networkHint: text(r.networkHint, 120, ''),
+    networkHint,
+    network: readNetwork(r.network, networkHint),
     state: r.state === 'needs_login' ? 'needs_login' : 'ready',
     paired: r.paired === true,
     capabilities: {

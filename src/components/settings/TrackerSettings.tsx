@@ -1,6 +1,7 @@
 import { ExternalLink, LogOut, Plug, RefreshCw, Unplug } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useNow } from '../../hooks/useNow';
+import { trackerNetworkNote } from '../../logic/network';
 import { reachLabel, type BridgeReach } from '../../logic/reach';
 import { formatSynced } from '../../logic/tracker';
 import { leaveDemo } from '../../store/actions';
@@ -108,7 +109,12 @@ export function TrackerSettings() {
           </p>
         )}
 
-        {t.connection === 'needs_network' && <p className={styles.hint}>The bridge is running. {networkHint(t.info)}, then Sync now.</p>}
+        {t.connection === 'needs_network' ? (
+          <p className={styles.hint}>The bridge is running. {networkHint(t.info)}, then Sync now.</p>
+        ) : (
+          // D-163: up front, in the slot the failure's own hint takes once it happens.
+          t.info?.network.needs.includes('tracker') && <p className={styles.hint}>{trackerNetworkNote(t.info.networkHint)}</p>
+        )}
 
         <div className={styles.buttons}>
           {paired ? (

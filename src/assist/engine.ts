@@ -4,8 +4,9 @@ import { applyEvents } from '../logic/calendar';
 import { useBoard } from '../store/board';
 import * as bridge from '../tracker/bridge';
 import { BridgeError, type BridgeInfo, type Capability } from '../tracker/bridge';
-import { useTracker } from '../tracker/engine';
+import { networkHint, useTracker } from '../tracker/engine';
 import { onChatHealth, resetChat } from './chat';
+import { noteHealth, noteNetwork, noteReached, useNetwork } from './network';
 
 /**
  * §18.1 the assist engine: what the paired bridge can do (AI, calendar), the calendar refresh, and AI calls. With no
@@ -26,12 +27,14 @@ const set = useAssist.setState;
 /** Called with every /health answer. */
 export function onHealth(info: BridgeInfo): void {
   set({ ai: info.capabilities.ai, calendar: info.capabilities.calendar });
+  noteHealth(info.network.reachable);
   if (info.capabilities.calendar !== 'off') void refreshCalendar();
   onChatHealth(info.capabilities.chat);
 }
 
 export function onDisconnect(): void {
   set({ ai: 'off', calendar: 'off', connectUrl: null, reading: false });
+  useNetwork.setState({ off: false });
   resetChat();
 }
 
@@ -43,7 +46,9 @@ export async function refreshCalendar(): Promise<void> {
     const { events, fetchedAt } = await bridge.getCalendar(7);
     useBoard.getState().applyBackground((b) => applyEvents(b, events, fetchedAt));
     set({ calendar: 'ready', connectUrl: null, reading: false });
+    noteReached();
   } catch (err) {
+    noteNetwork(err);
     const kind = err instanceof BridgeError ? err.kind : 'error';
     if (kind === 'needs_connect') set({ calendar: 'needs_connect', connectUrl: (err as BridgeError).connectUrl, reading: false });
     else if (kind === 'needs_login') set({ calendar: 'needs_login', reading: false });
@@ -90,6 +95,8 @@ export function aiErrorText(err: unknown): string {
       return 'The bridge isn’t running on this Mac.';
     case 'needs_login':
       return 'The bridge needs you to sign in again. See Settings.';
+    case 'needs_network':
+      return `Can’t reach the AI from this network. ${networkHint()}, then try again.`;
     case 'rate_limited':
       return 'That’s a lot of requests. Try again in a minute.';
     case 'bad_request':
@@ -106,8 +113,10 @@ export async function askAi(req: AiRequest, signal?: AbortSignal): Promise<unkno
   try {
     const json = await bridge.askAi(req, signal);
     set({ ai: 'ready' });
+    noteReached();
     return json;
   } catch (err) {
+    noteNetwork(err);
     if (err instanceof BridgeError && err.kind === 'needs_login') set({ ai: 'needs_login' });
     throw err;
   }
