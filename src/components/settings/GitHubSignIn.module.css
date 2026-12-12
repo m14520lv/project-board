@@ -1,0 +1,161 @@
+/* §2.6 Sign in with GitHub (D-168): inside the solid white setup card. Gray by default; the code is the one big thing. */
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.root > form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.codeRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--r-button);
+  background-color: var(--surface-2);
+}
+
+.code {
+  color: var(--text);
+  font: var(--font-code);
+  letter-spacing: var(--tracking-code);
+  font-variant-numeric: tabular-nums;
+  user-select: all;
+}
+
+.waiting {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  color: var(--text-3);
+  font: var(--font-meta);
+}
+
+.pulse {
+  width: 7px;
+  height: 7px;
+  flex: none;
+  /* Centered on the first line when the words wrap. */
+  margin-top: calc(0.5lh - 3.5px);
+  border-radius: var(--r-round);
+  background-color: var(--text-3);
+  animation: breathe var(--dur-pulse) var(--ease-ios) infinite;
+}
+
+@keyframes breathe {
+  50% {
+    opacity: 0.3;
+  }
+}
+
+.choices {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  max-height: 216px;
+  overflow-y: auto;
+}
+
+.listLabel {
+  margin-top: var(--space-2);
+  color: var(--text-3);
+  font: var(--font-meta);
+}
+
+.choice {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--r-button);
+  box-shadow: inset 0 0 0 1px var(--ring);
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+
+.choice:hover {
+  background-color: var(--hover);
+}
+
+.choice[data-on] {
+  background-color: var(--surface-2);
+}
+
+.choice input[type='radio'] {
+  flex: none;
+  margin: 3px 0 0;
+  accent-color: var(--text);
+}
+
+.choice input[type='radio']:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+.choiceBody {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.choiceTitle {
+  color: var(--text);
+  font: var(--font-control);
+  font-weight: var(--fw-semibold);
+  overflow-wrap: anywhere;
+}
+
+.choiceText {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--text-3);
+  font: var(--font-meta);
+}
+
+.choiceText[data-tone='warn'] {
+  color: var(--warn-text);
+}
+
+.nameRow {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: var(--space-1);
+}
+
+.owner {
+  color: var(--text-3);
+  font: var(--font-control);
+  white-space: nowrap;
+}
+
+.nameRow input {
+  min-width: 0;
+  flex: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pulse {
+    animation: none;
+    opacity: 0.6;
+  }
+}

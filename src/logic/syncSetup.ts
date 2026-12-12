@@ -115,6 +115,8 @@ export function checkMessage(error: SyncErrorKind): CheckMessage {
         title: 'That repository has a data.json this app can’t read.',
         fix: 'Use an empty repository just for this board, or fix the file on GitHub.',
       };
+    case 'renew':
+      return { title: 'Couldn’t reach the bridge on this Mac.', fix: 'Check that it’s running, then try again.' };
     case 'conflict':
     case 'server':
       return { title: 'GitHub had a problem answering.', fix: 'Try again in a moment.' };

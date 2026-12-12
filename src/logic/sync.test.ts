@@ -69,7 +69,7 @@ describe('sync timing and errors', () => {
   });
 
   it('has a message for every error, and only some stop sync', () => {
-    const kinds: SyncErrorKind[] = ['auth', 'forbidden', 'notFound', 'invalid', 'rateLimit', 'server', 'network', 'conflict'];
+    const kinds: SyncErrorKind[] = ['auth', 'forbidden', 'notFound', 'invalid', 'rateLimit', 'server', 'network', 'conflict', 'renew'];
     for (const k of kinds) expect(errorMessage(k).length).toBeGreaterThan(10);
     expect(kinds.filter(needsUser)).toEqual(['auth', 'forbidden', 'notFound', 'invalid']);
     expect(errorMessage('auth')).toMatch(/expired or been revoked/);
@@ -102,6 +102,8 @@ describe('syncIndicator (§2.2, D-48)', () => {
     expect(syncIndicator({ ...on, choosing: true }, now).state).toBe('error');
     expect(syncIndicator({ ...on, phase: 'syncing' }, now).state).toBe('syncing');
     expect(syncIndicator({ ...on, online: false, pending: 2 }, now)).toEqual({ state: 'pending', label: 'Offline · 2 changes waiting' });
+    expect(syncIndicator({ ...on, error: 'renew' }, now)).toEqual({ state: 'pending', label: 'Sign-in needs the bridge to renew' });
+    expect(syncIndicator({ ...on, error: 'renew', pending: 1 }, now)).toEqual({ state: 'pending', label: '1 change waiting · sign-in needs the bridge' });
     expect(syncIndicator({ ...on, online: false }, now).label).toBe('Offline');
     expect(syncIndicator({ ...on, pending: 1 }, now)).toEqual({ state: 'pending', label: '1 change waiting' });
     expect(syncIndicator({ ...on, error: 'rateLimit' }, now)).toEqual({ state: 'pending', label: 'Sync will retry shortly' });

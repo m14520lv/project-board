@@ -27,12 +27,20 @@ interface Version {
   date: string;
 }
 
+/** Where the GitHub App is installed, for a signed-in token (D-168): the account and the repositories it may use. */
+export interface FakeInstallation {
+  id: number;
+  account: string;
+  selection: 'all' | 'selected';
+  repos: { name: string; private: boolean; pushedAt?: string }[];
+}
+
 type Failure = { status: number; headers?: Record<string, string>; when?: (method: string, path: string) => boolean };
 
 const CORS = {
   'access-control-allow-origin': '*',
   'access-control-allow-headers': 'authorization, content-type, x-github-api-version, accept',
-  'access-control-allow-methods': 'GET, PUT, OPTIONS',
+  'access-control-allow-methods': 'GET, PUT, POST, OPTIONS',
   'access-control-expose-headers': 'retry-after, x-ratelimit-remaining, x-ratelimit-reset',
 };
 
@@ -50,6 +58,14 @@ export class FakeGitHub {
   isPrivate = true;
   /** Unreachable: every request fails at the network level, like a dropped connection. */
   down = false;
+  /** The signed-in account's login (`GET /user`). */
+  login = OWNER;
+  /** Where the app is installed. Empty: installed nowhere yet, so a signed-in token sees no repositories. */
+  installations: FakeInstallation[] = [];
+  /** The app has the Repository creation permission (`POST /user/repos` works once it's installed). */
+  canCreate = true;
+  /** Every repository `POST /user/repos` made, by name. */
+  readonly created: string[] = [];
   private failures: Failure[] = [];
   private beforePut: (() => void) | null = null;
   private n = 0;
@@ -118,6 +134,9 @@ export class FakeGitHub {
     }
     if (auth !== `Bearer ${this.token}`) return reply(401, { message: 'Bad credentials' });
 
+    const account = this.account(method, url, req.postData());
+    if (account) return reply(account.status, account.body);
+
     const base = `/repos/${OWNER}/${REPO}`;
     if (!this.repoExists || !url.pathname.startsWith(base)) return reply(404, { message: 'Not Found' });
     const rest = url.pathname.slice(base.length);
@@ -151,5 +170,50 @@ export class FakeGitHub {
     }
 
     return reply(404, { message: 'Not Found' });
+  }
+
+  /** The account endpoints sign-in uses: who, where the app is installed, its repositories, and creating one. */
+  private account(method: string, url: URL, body: string | null): { status: number; body: unknown } | null {
+    const repo = (owner: string, r: FakeInstallation['repos'][number]) => ({
+      name: r.name,
+      full_name: `${owner}/${r.name}`,
+      owner: { login: owner },
+      private: r.private,
+      pushed_at: r.pushedAt ?? '2026-11-01T00:00:00Z',
+    });
+    if (url.pathname === '/user' && method === 'GET') return { status: 200, body: { login: this.login, id: 1 } };
+    if (url.pathname === '/user/installations' && method === 'GET') {
+      return {
+        status: 200,
+        body: {
+          total_count: this.installations.length,
+          installations: this.installations.map((i) => ({ id: i.id, account: { login: i.account }, repository_selection: i.selection })),
+        },
+      };
+    }
+    const m = /^\/user\/installations\/(\d+)\/repositories$/.exec(url.pathname);
+    if (m && method === 'GET') {
+      const i = this.installations.find((x) => x.id === Number(m[1]));
+      if (!i) return { status: 404, body: { message: 'Not Found' } };
+      return { status: 200, body: { total_count: i.repos.length, repositories: i.repos.map((r) => repo(i.account, r)) } };
+    }
+    if (url.pathname === '/user/repos' && method === 'POST') {
+      const { name, private: priv } = JSON.parse(body ?? '{}') as { name: string; private: boolean };
+      const home = this.installations.find((i) => i.account === this.login);
+      if (!this.canCreate || !home) return { status: 403, body: { message: 'Resource not accessible by integration' } };
+      if (this.installations.some((i) => i.repos.some((r) => r.name.toLowerCase() === name.toLowerCase())) || (name === REPO && this.repoExists)) {
+        return { status: 422, body: { message: 'Repository creation failed.', errors: [{ field: 'name', message: 'name already exists on this account' }] } };
+      }
+      this.created.push(name);
+      const made = { name, private: priv !== false };
+      home.repos.push(made);
+      if (this.login === OWNER && name === REPO) {
+        this.repoExists = true;
+        this.isPrivate = made.private;
+        this.versions = [];
+      }
+      return { status: 201, body: repo(this.login, made) };
+    }
+    return null;
   }
 }

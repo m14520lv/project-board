@@ -1,4 +1,4 @@
-import { AlertTriangle, CloudOff, KeyRound, LogOut, RefreshCw } from 'lucide-react';
+import { AlertTriangle, CloudOff, KeyRound, LogOut, RefreshCw, UserRound } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { defaultDeviceName, errorMessage, needsUser, syncIndicator } from '../../logic/sync';
 import { repoPageUrl, type SyncStep } from '../../logic/syncSetup';
@@ -10,6 +10,8 @@ import { leaveDemo } from '../../store/actions';
 import { useBoard } from '../../store/board';
 import styles from '../SettingsPanel.module.css';
 import flow from './SyncSetup.module.css';
+import { AUTHORIZATIONS_URL } from '../../logic/githubAuth';
+import { beginSignIn, useSignInAvailable } from './GitHubSignIn';
 import { SyncSetupFlow } from './SyncSetupFlow';
 import { RecommendedTag, SyncWhy } from './SyncRecommended';
 import backup from './Backup.module.css';
@@ -31,7 +33,12 @@ export function SyncSettings({ embedded = false, onActive }: { embedded?: boolea
   const id = useId();
   const [device, setDevice] = useState(s.deviceName);
   // null: the status card (or the intro when nothing is saved); a step: the cards, from there.
-  const [flowAt, setFlowAt] = useState<SyncStep | null>(null);
+  const [flowAt, setFlowAt] = useState<SyncStep | 'github' | null>(null);
+  const signIn = useSignInAvailable();
+  const toSignIn = () => {
+    beginSignIn();
+    setFlowAt('github');
+  };
   const [later, setLater] = useState(false);
   const snoozable = useNoticeShown() && !embedded;
   const snoozedUntil = useBackup((b) => b.snoozedUntil);
@@ -73,13 +80,23 @@ export function SyncSettings({ embedded = false, onActive }: { embedded?: boolea
             </a>
           </dd>
         </div>
-        <div>
-          <dt>Token</dt>
-          <dd className="tabular">
-            <KeyRound size={12} strokeWidth={1.75} aria-hidden="true" />
-            {s.tokenHint}
-          </dd>
-        </div>
+        {s.signedInAs ? (
+          <div>
+            <dt>GitHub</dt>
+            <dd>
+              <UserRound size={12} strokeWidth={1.75} aria-hidden="true" />
+              Signed in as {s.signedInAs}
+            </dd>
+          </div>
+        ) : (
+          <div>
+            <dt>Token</dt>
+            <dd className="tabular">
+              <KeyRound size={12} strokeWidth={1.75} aria-hidden="true" />
+              {s.tokenHint}
+            </dd>
+          </div>
+        )}
       </dl>
     </>
   );
@@ -136,26 +153,39 @@ export function SyncSettings({ embedded = false, onActive }: { embedded?: boolea
           {statusLine}
           {blocking && (
             <p className={styles.error} role="alert">
-              {errorMessage(blocking)}
+              {s.signedInAs && blocking === 'auth' ? 'Your GitHub sign-in ended. Sign in again to keep syncing. Your changes are safe on this device.' : errorMessage(blocking)}
             </p>
           )}
           <div className={flow.actions} data-align="start">
-            {blocking && blocking !== 'invalid' && (
+            {blocking && blocking !== 'invalid' && (s.signedInAs && blocking !== 'notFound' ? (
+              <button type="button" className={styles.primary} onClick={toSignIn}>
+                Sign in again
+              </button>
+            ) : (
               <button type="button" className={styles.primary} onClick={() => setFlowAt(blocking === 'notFound' ? 'repo' : 'paste')}>
                 {blocking === 'notFound' ? 'Fix the repository' : 'Paste a new token'}
               </button>
-            )}
+            ))}
             <button type="button" className={styles.button} onClick={syncNow} disabled={s.phase === 'syncing' || !!s.choice}>
               <RefreshCw size={14} strokeWidth={1.75} aria-hidden="true" />
               Sync now
             </button>
-            <button type="button" className={styles.button} onClick={() => setFlowAt('repo')}>
+            <button type="button" className={styles.button} onClick={() => (s.signedInAs && signIn ? toSignIn() : setFlowAt('repo'))}>
               Change
             </button>
             <button type="button" className={styles.cancel} onClick={forgetToken}>
-              Turn off
+              {s.signedInAs ? 'Sign out of GitHub' : 'Turn off'}
             </button>
           </div>
+          {s.signedInAs && (
+            <p className={flow.later}>
+              Signing out forgets the sign-in on this device. To revoke access everywhere, use{' '}
+              <a className={flow.repoLink} href={AUTHORIZATIONS_URL} target="_blank" rel="noopener noreferrer">
+                GitHub’s Applications page
+              </a>
+              .
+            </p>
+          )}
         </div>
       ) : (
         !demo && (
@@ -170,9 +200,20 @@ export function SyncSettings({ embedded = false, onActive }: { embedded?: boolea
               </>
             )}
             <div className={styles.buttons}>
-              <button type="button" className={styles.primary} onClick={() => setFlowAt('repo')}>
-                Set up sync
-              </button>
+              {signIn ? (
+                <>
+                  <button type="button" className={styles.primary} onClick={toSignIn}>
+                    Sign in with GitHub
+                  </button>
+                  <button type="button" className={styles.linkButton} onClick={() => setFlowAt('repo')}>
+                    Use a token instead
+                  </button>
+                </>
+              ) : (
+                <button type="button" className={styles.primary} onClick={() => setFlowAt('repo')}>
+                  Set up sync
+                </button>
+              )}
               {snoozable && (
                 <button type="button" className={styles.linkButton} onClick={() => snoozeNotice()} data-snooze="">
                   Remind me in a week

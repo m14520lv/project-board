@@ -12,6 +12,7 @@ import { useToasts } from '../store/toasts';
 import { useUi } from '../store/ui';
 import { dur, easeIos, easeOut } from '../styles/motion';
 import { HistorySettings } from './settings/HistorySettings';
+import { DockAppNudge } from './settings/DockAppNudge';
 import { SyncSettings } from './settings/SyncSettings';
 import { TrackerSettings } from './settings/TrackerSettings';
 import { AssistSettings } from './settings/AssistSettings';
@@ -141,6 +142,7 @@ function Panel() {
         </div>
 
         <SyncSettings />
+        <DockAppNudge variant="settings" />
         <TrackerSettings />
         <AssistSettings />
         <HistorySettings />

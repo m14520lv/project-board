@@ -11,6 +11,7 @@ import { useUi } from '../../store/ui';
 import { dur, easeOut, springLayout } from '../../styles/motion';
 import { probeBridge, useTracker } from '../../tracker/engine';
 import { AiToggle, CalendarToggle, ChatToggle, SuggestionsToggle } from '../settings/AssistSettings';
+import { DockAppNudge } from '../settings/DockAppNudge';
 import { SyncSettings } from '../settings/SyncSettings';
 import { RecommendedTag, SyncWhy } from '../settings/SyncRecommended';
 import { requestPersistence } from '../../backup/engine';
@@ -408,5 +409,6 @@ const STOPS: Record<TourStop, (p: StopProps) => StopContent> = {
         Everything from this tour is in Settings, right here. Start your first project with New project, or press <span className={styles.nowrap}><kbd className={styles.kbd}>N</kbd>.</span>
       </p>
     ),
+    controls: <DockAppNudge variant="tour" />,
   }),
 };

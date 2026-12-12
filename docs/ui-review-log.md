@@ -4,6 +4,24 @@ Screenshot review loop (SPEC §14.4), run after every milestone with at least 2 
 
 ---
 
+## Sign in with GitHub, and the Mac app (2026-12-12, D-168, D-169)
+
+### Pass 1
+States: Sync's intro card with sign-in available; the device-code card while waiting; the repo picker; the install step; the signed-in status; Settings → Use it as a Mac app (Safari on a Mac, sync off); and the tour's Done stop with the nudge. WebKit with a Mac user agent, light and dark at 1440 and 390.
+
+| # | Checklist item | Finding | Fix |
+|---|---|---|---|
+| 1 | Intentional details | With sync off, the nudge said "Turn on sync first" twice: once in the storage note and again in the warning under it. | The note now says what happens with sync on; the warning alone says what happens without it ("Without sync, the Mac app opens with an empty board. Turn it on first."), with its icon. |
+| 2 | Hierarchy | On the tour's Done stop the nudge carried both browsers' steps, so at 390 px it was taller than the stop's own text and pushed Done far down. | The tour shows only this browser's steps; Settings keeps the other browser's line. |
+| 3 | Alignment | The waiting dot was centered on the whole two-line "Waiting for GitHub…" text, so at 390 px it floated between the lines. A separate "works for 15 minutes" line sat under it. | The dot centers on the first line (`0.5lh`), and the two gray lines became one sentence. |
+
+Checked and kept: the code is the largest text on the card but sits on a `--surface-2` well, not a pastel, and stays below the DO TODAY / ADDRESS pills in color weight. The primary button is the only ink fill. Dark mode has no pure black or white.
+
+### Pass 2
+Re-shot the same states. The nudge reads once, the tour stop fits at 390 px with Back and Done in view, and the dot lines up with "Waiting". The signed-in card's revoke note is a line shorter. No further issues.
+
+---
+
 ## Keeping the board safe without sync (2026-12-12, D-167)
 
 ### Pass 1

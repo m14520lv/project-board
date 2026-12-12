@@ -161,6 +161,8 @@ export class FakeBridge {
   /** More capabilities and authorized endpoints, from helpers like `e2e/chatBridge.ts`. The first answer wins. */
   readonly extensions: {
     capabilities?: () => Record<string, string>;
+    /** More top-level `/health` fields, like the GitHub App's public Client ID (D-168). */
+    health?: () => Record<string, unknown>;
     handle?: (method: string, url: URL, body: string | null) => { status: number; body: unknown } | null;
   }[] = [];
 
@@ -273,9 +275,10 @@ export class FakeBridge {
 
     const info = { name: 'Work tracker', label: 'WT', loginCommand: 'tracker login', loginHint: 'Sign in to the tracker', networkHint: 'Connect to the office VPN' };
     const capabilities = Object.assign({ ai: this.ai, calendar: this.calendar }, ...this.extensions.map((e) => e.capabilities?.() ?? {}));
+    const extra = Object.assign({}, ...this.extensions.map((e) => e.health?.() ?? {})) as Record<string, unknown>;
     if (url.pathname === '/health') {
       const network = this.network ? { network: this.network } : {};
-      return this.json(route, 200, { ok: true, version: '1.1.0', ...info, state: this.state, paired: authorized, capabilities, ...network }, origin);
+      return this.json(route, 200, { ok: true, version: '1.1.0', ...info, ...extra, state: this.state, paired: authorized, capabilities, ...network }, origin);
     }
     if (url.pathname === '/pair/claim' && req.method() === 'POST') {
       if (this.legacyPairing) return this.json(route, 404, { error: 'not_found' }, origin);

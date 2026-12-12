@@ -88,7 +88,7 @@ describe('GitHub links', () => {
 });
 
 describe('checkMessage', () => {
-  const kinds: SyncErrorKind[] = ['auth', 'forbidden', 'notFound', 'rateLimit', 'conflict', 'server', 'network', 'invalid'];
+  const kinds: SyncErrorKind[] = ['auth', 'forbidden', 'notFound', 'rateLimit', 'conflict', 'server', 'network', 'invalid', 'renew'];
   it.each(kinds)('says what went wrong with %s and how to fix it', (kind) => {
     const m = checkMessage(kind);
     expect(m.title.length).toBeGreaterThan(10);

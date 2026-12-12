@@ -1,4 +1,5 @@
 import { decodeBase64, encodeBase64 } from '../logic/base64';
+import { readCreatedRepo, readInstallations, readLogin, readRepos, type Installation, type PickRepo } from '../logic/githubAuth';
 import { classifyStatus, rateLimitDelay, type SyncErrorKind } from '../logic/sync';
 
 /**
@@ -41,14 +42,18 @@ function headers(token: string, accept = 'application/vnd.github+json'): Headers
   return { Accept: accept, Authorization: `Bearer ${token}`, 'X-GitHub-Api-Version': '2022-11-28' };
 }
 
-async function request(r: Repo, path: string, init: RequestInit & { accept?: string } = {}): Promise<Response> {
+function request(r: Repo, path: string, init: RequestInit & { accept?: string } = {}): Promise<Response> {
+  return send(r.token, `/repos/${encodeURIComponent(r.owner)}/${encodeURIComponent(r.repo)}${path}`, init);
+}
+
+async function send(token: string, path: string, init: RequestInit & { accept?: string } = {}): Promise<Response> {
   const { accept, ...rest } = init;
   let res: Response;
   try {
-    res = await fetch(`${API}/repos/${encodeURIComponent(r.owner)}/${encodeURIComponent(r.repo)}${path}`, {
+    res = await fetch(`${API}${path}`, {
       ...rest,
       cache: 'no-store',
-      headers: { ...headers(r.token, accept), ...(rest.body ? { 'Content-Type': 'application/json' } : {}) },
+      headers: { ...headers(token, accept), ...(rest.body ? { 'Content-Type': 'application/json' } : {}) },
     });
   } catch {
     throw new GitHubError('network', 0);
@@ -135,4 +140,31 @@ export async function listCommits(r: Repo): Promise<Commit[]> {
 
 export function getFileAt(r: Repo, commitSha: string): Promise<RemoteFile> {
   return readContents(r, `?ref=${encodeURIComponent(commitSha)}`);
+}
+
+/*
+ * Sign in with GitHub (D-168): a GitHub App user token reaches only the repositories the app is installed on, so setup
+ * reads who signed in, where the app is installed, and those repositories, and can create the board repo.
+ */
+
+export async function getLogin(token: string): Promise<string> {
+  const login = readLogin(await json<unknown>(send(token, '/user')));
+  if (!login) throw new GitHubError('server', 200);
+  return login;
+}
+
+export async function listInstallations(token: string): Promise<Installation[]> {
+  return readInstallations(await json<unknown>(send(token, '/user/installations?per_page=100')));
+}
+
+export async function listInstallationRepos(token: string, installationId: number): Promise<PickRepo[]> {
+  return readRepos(await json<unknown>(send(token, `/user/installations/${installationId}/repositories?per_page=100`)));
+}
+
+/** A new private repo for the board, empty: the first sync writes data.json. The app is given access to repos it creates. */
+export async function createRepo(token: string, name: string): Promise<PickRepo> {
+  const body = JSON.stringify({ name, private: true, description: 'Project Board data. Private: it holds your board.', has_issues: false, has_projects: false, has_wiki: false, auto_init: false });
+  const repo = readCreatedRepo(await json<unknown>(send(token, '/user/repos', { method: 'POST', body })));
+  if (!repo) throw new GitHubError('server', 201);
+  return repo;
 }

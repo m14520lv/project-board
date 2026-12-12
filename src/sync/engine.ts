@@ -24,6 +24,9 @@ import { exportJSON, replaceBoard } from '../logic/transfer';
 import { useBoard } from '../store/board';
 import { loadSyncMeta, saveSyncMeta, type SyncMeta } from '../store/persist';
 import { useToasts } from '../store/toasts';
+import { refreshExpired, readTokens, shouldRefresh, type GitHubTokens } from '../logic/githubAuth';
+import * as bridge from '../tracker/bridge';
+import { BridgeError } from '../tracker/bridge';
 import { checkRepo, getFile, getFileAt, GitHubError, listCommits, putFile, type Commit, type Repo } from './github';
 
 /**
@@ -36,7 +39,35 @@ const KEY = {
   repo: 'project-board:sync-repo',
   token: 'project-board:sync-token',
   device: 'project-board:device-name',
+  /** Signed in with GitHub (D-168): the refresh token, beside the access token in `token`. */
+  refresh: 'project-board:sync-refresh-token',
+  /** Signed in with GitHub: `{login, expiresAt, refreshExpiresAt}`. Nothing secret. */
+  auth: 'project-board:sync-auth',
 } as const;
+
+interface SignedIn {
+  login: string;
+  expiresAt: number | null;
+  refreshExpiresAt: number | null;
+}
+
+function signedIn(): SignedIn | null {
+  try {
+    const raw = JSON.parse(read(KEY.auth) ?? 'null') as Partial<SignedIn> | null;
+    if (!raw || typeof raw.login !== 'string') return null;
+    const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+    return { login: raw.login, expiresAt: n(raw.expiresAt), refreshExpiresAt: n(raw.refreshExpiresAt) };
+  } catch {
+    return null;
+  }
+}
+
+/** Keeps a GitHub sign-in's tokens exactly where a pasted token lives: this device's localStorage, nowhere else. */
+function saveSignIn(tokens: GitHubTokens, login: string): void {
+  write(KEY.token, tokens.accessToken);
+  write(KEY.refresh, tokens.refreshToken);
+  write(KEY.auth, JSON.stringify({ login, expiresAt: tokens.expiresAt, refreshExpiresAt: tokens.refreshExpiresAt }));
+}
 
 function read(key: string): string | null {
   try {
@@ -68,6 +99,8 @@ export interface SyncState {
   repo: string;
   /** `••••abcd`, never the token itself (§2.3). */
   tokenHint: string | null;
+  /** The GitHub account, when sync was set up with Sign in with GitHub rather than a pasted token (D-168). */
+  signedInAs: string | null;
   deviceName: string;
   phase: 'idle' | 'syncing';
   online: boolean;
@@ -83,6 +116,7 @@ export const useSync = create<SyncState>(() => ({
   owner: '',
   repo: '',
   tokenHint: null,
+  signedInAs: null,
   deviceName: '',
   phase: 'idle',
   online: true,
@@ -151,6 +185,55 @@ function applyLocal(next: BoardData) {
 }
 
 class Halt extends Error {}
+
+/**
+ * A GitHub sign-in's access token lasts 8 hours; the bridge trades the refresh token for new ones (GitHub's OAuth
+ * endpoints can't be called from a page). GitHub retires a refresh token once used, so only one tab may refresh at a
+ * time: inside the lock, a token that already changed means another tab did it. `stale` is the token that failed or
+ * is about to expire. Failures: a refresh token GitHub no longer takes is `auth` (sign in again); a bridge that
+ * doesn't answer is `renew`, which retries quietly.
+ */
+async function renew(stale: string | null): Promise<void> {
+  const go = async () => {
+    const current = read(KEY.token);
+    if (current && current !== stale) return;
+    const refresh = read(KEY.refresh);
+    const who = signedIn();
+    if (!refresh || !who || refreshExpired(who, Date.now())) throw new GitHubError('auth', 401);
+    let raw: unknown;
+    try {
+      raw = await bridge.githubRefresh(refresh);
+    } catch (e) {
+      throw new GitHubError(e instanceof BridgeError && e.kind === 'signed_out' ? 'auth' : 'renew', 0);
+    }
+    const tokens = readTokens(raw, Date.now());
+    if (!tokens) throw new GitHubError('renew', 0);
+    saveSignIn(tokens, who.login);
+  };
+  const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined;
+  await (locks ? locks.request('project-board:github-refresh', go) : go());
+}
+
+/** Before any GitHub call: a signed-in token close to expiry is renewed first. Pasted tokens are left alone. */
+async function freshen(): Promise<void> {
+  const who = signedIn();
+  if (!who) return;
+  if (refreshExpired(who, Date.now())) throw new GitHubError('auth', 401);
+  if (shouldRefresh({ expiresAt: who.expiresAt, refreshToken: read(KEY.refresh) }, Date.now())) await renew(read(KEY.token));
+}
+
+/** Runs a GitHub call with a fresh token; a signed-in token GitHub rejects anyway (revoked early) is renewed once. */
+async function withToken<T>(fn: () => Promise<T>): Promise<T> {
+  await freshen();
+  const before = read(KEY.token);
+  try {
+    return await fn();
+  } catch (e) {
+    if (!(e instanceof GitHubError) || e.kind !== 'auth' || !signedIn()) throw e;
+    await renew(before);
+    return fn();
+  }
+}
 
 const sleep = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms));
 
@@ -253,7 +336,7 @@ async function run(): Promise<void> {
     do {
       again = false;
       try {
-        await cycle();
+        await withToken(cycle);
       } catch (e) {
         if (e instanceof Halt) break;
         const kind: SyncErrorKind = e instanceof GitHubError ? e.kind : 'server';
@@ -317,6 +400,7 @@ export async function startSync(): Promise<void> {
     owner: read(KEY.owner) ?? '',
     repo: read(KEY.repo) ?? '',
     tokenHint: token ? maskToken(token) : null,
+    signedInAs: token ? (signedIn()?.login ?? null) : null,
     deviceName: device,
     online: navigator.onLine,
   });
@@ -373,7 +457,7 @@ export function connect(owner: string, repo: string, token: string | null): void
   }
   choiceRemote = null;
   lastPullAt = 0;
-  useSync.setState({ enabled: true, owner: o, repo: n, tokenHint: maskToken(r.token), error: null, choice: null, lastSyncedAt: meta.lastSyncedAt });
+  useSync.setState({ enabled: true, owner: o, repo: n, tokenHint: maskToken(r.token), signedInAs: signedIn()?.login ?? null, error: null, choice: null, lastSyncedAt: meta.lastSyncedAt });
   persistMeta();
   startLoops();
   void run();
@@ -389,6 +473,11 @@ export async function checkAndConnect(owner: string, repo: string, token: string
   const r = { owner: owner.trim(), repo: repo.trim(), token: t };
   try {
     const { private: isPrivate } = await checkRepo(r);
+    // A pasted token replaces a GitHub sign-in on this device.
+    if (token?.trim()) {
+      write(KEY.refresh, null);
+      write(KEY.auth, null);
+    }
     connect(r.owner, r.repo, token?.trim() ? t : null);
     return { kind: 'ok', private: isPrivate };
   } catch (e) {
@@ -396,12 +485,42 @@ export async function checkAndConnect(owner: string, repo: string, token: string
   }
 }
 
-/** §2.3 Forget token: sync stops; the board stays on this device. */
+/**
+ * Sign in with GitHub → the chosen repo: checks it with the new token, then keeps the tokens and turns sync on. Nothing
+ * is stored if the check fails.
+ */
+export async function connectSignedIn(owner: string, repo: string, tokens: GitHubTokens, login: string): Promise<SyncCheck> {
+  try {
+    const { private: isPrivate } = await checkRepo({ owner, repo, token: tokens.accessToken });
+    saveSignIn(tokens, login);
+    connect(owner, repo, tokens.accessToken);
+    return { kind: 'ok', private: isPrivate };
+  } catch (e) {
+    return { kind: 'error', error: e instanceof GitHubError ? e.kind : 'server' };
+  }
+}
+
+/** Change, while signed in: the current sign-in (renewed if due), so the repo picker needs no new code. Null if it can't. */
+export async function currentSignIn(): Promise<{ tokens: GitHubTokens; login: string } | null> {
+  try {
+    await freshen();
+  } catch {
+    return null;
+  }
+  const who = signedIn();
+  const token = read(KEY.token);
+  if (!who || !token) return null;
+  return { tokens: { accessToken: token, refreshToken: read(KEY.refresh), expiresAt: who.expiresAt, refreshExpiresAt: who.refreshExpiresAt }, login: who.login };
+}
+
+/** §2.3 Forget token (and Sign out of GitHub): sync stops; the board stays on this device. */
 export function forgetToken(): void {
   write(KEY.token, null);
+  write(KEY.refresh, null);
+  write(KEY.auth, null);
   stopLoops();
   choiceRemote = null;
-  useSync.setState({ enabled: false, tokenHint: null, error: null, choice: null, phase: 'idle' });
+  useSync.setState({ enabled: false, tokenHint: null, signedInAs: null, error: null, choice: null, phase: 'idle' });
 }
 
 export function setDeviceName(name: string): void {
@@ -453,11 +572,11 @@ function requireRepo(): Repo {
 }
 
 export function loadHistory(): Promise<Commit[]> {
-  return listCommits(requireRepo());
+  return withToken(() => listCommits(requireRepo()));
 }
 
 export async function loadVersion(sha: string): Promise<BoardData> {
-  const file = await getFileAt(requireRepo(), sha);
+  const file = await withToken(() => getFileAt(requireRepo(), sha));
   let raw: unknown;
   try {
     raw = JSON.parse(file.text);

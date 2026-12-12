@@ -21,6 +21,7 @@
     "e2e:ci": "playwright test --grep-invert @visual",
     "e2e:update": "playwright test --grep @visual --update-snapshots",
     "screens": "node scripts/screens.mjs",
+    "icons": "node scripts/icons.mjs",
     "check:secrets": "sh .githooks/pre-commit --all"
   },
   "dependencies": {

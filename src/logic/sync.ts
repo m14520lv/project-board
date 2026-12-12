@@ -33,7 +33,8 @@ export function rateLimitDelay(h: RateLimitHeaders, nowMs: number): number {
   return RETRY_DEFAULT_MS;
 }
 
-export type SyncErrorKind = 'auth' | 'forbidden' | 'notFound' | 'rateLimit' | 'conflict' | 'server' | 'network' | 'invalid';
+/** `renew`: a GitHub sign-in's token needs the bridge to renew it, and the bridge didn't answer (D-168). */
+export type SyncErrorKind = 'auth' | 'forbidden' | 'notFound' | 'rateLimit' | 'conflict' | 'server' | 'network' | 'invalid' | 'renew';
 
 /** Maps a GitHub response status to what the app does about it. `null` is success. */
 export function classifyStatus(status: number, h: RateLimitHeaders): SyncErrorKind | null {
@@ -57,6 +58,8 @@ export function errorMessage(kind: SyncErrorKind): string {
       return 'Couldn’t find that repository. Check the owner and name, and that the token has access to it.';
     case 'invalid':
       return 'The data.json on GitHub isn’t a board this app can read, so it won’t be overwritten. Restore a good version from History, or fix the file.';
+    case 'renew':
+      return 'Your GitHub sign-in renews through the bridge on this Mac, which isn’t answering. Sync picks up again once it runs. Your changes are safe on this device.';
     case 'rateLimit':
     case 'server':
     case 'network':
@@ -119,6 +122,7 @@ export function syncIndicator(s: SyncSnapshot, now: Date): { state: IndicatorSta
   if (s.choosing) return { state: 'error', label: 'Sync needs a choice · open Settings' };
   if (s.phase === 'syncing') return { state: 'syncing', label: 'Syncing…' };
   if (!s.online) return { state: 'pending', label: s.pending > 0 ? `Offline · ${changes(s.pending)}` : 'Offline' };
+  if (s.error === 'renew') return { state: 'pending', label: s.pending > 0 ? `${changes(s.pending)} · sign-in needs the bridge` : 'Sign-in needs the bridge to renew' };
   if (s.pending > 0 || s.error) return { state: 'pending', label: s.pending > 0 ? changes(s.pending) : 'Sync will retry shortly' };
   if (!s.lastSyncedAt) return { state: 'syncing', label: 'Syncing…' };
   const ago = formatLastEdited(s.lastSyncedAt, now);

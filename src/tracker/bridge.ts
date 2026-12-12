@@ -1,6 +1,7 @@
 import type { AiRequest } from '../logic/ai';
 import { readBridgeEvents } from '../logic/calendar';
 import { readNetwork, type BridgeNetwork } from '../logic/network';
+import { readSignInInfo, type GitHubSignInInfo } from '../logic/githubAuth';
 import { browserEngine, httpBlocked, unreachable, type BridgeReach, type LocalNetworkPermission } from '../logic/reach';
 import type { CalendarEvent } from '../logic/schema';
 import { readBridgeItem, readBridgeUpdate, readBridgeUpdateList, type BridgeItem, type BridgeUpdate, type BridgeUpdateList } from '../logic/tracker';
@@ -43,6 +44,8 @@ export type BridgeErrorKind =
   | 'not_found'
   | 'rate_limited'
   | 'bad_request'
+  | 'github_setup'
+  | 'signed_out'
   | 'error';
 
 export class BridgeError extends Error {
@@ -73,6 +76,8 @@ export interface BridgeInfo {
   state: 'ready' | 'needs_login';
   paired: boolean;
   capabilities: { ai: Capability; calendar: Capability; chat: Capability; backup: Capability };
+  /** Sign in with GitHub for sync (D-168): offered once the bridge's owner has set up its GitHub App. */
+  github: GitHubSignInInfo;
 }
 
 export function getToken(): string | null {
@@ -114,6 +119,7 @@ export function readInfo(raw: unknown): BridgeInfo | null {
       chat: capability((r.capabilities as Record<string, unknown> | undefined)?.chat),
       backup: capability((r.capabilities as Record<string, unknown> | undefined)?.backup),
     },
+    github: readSignInInfo((r.capabilities as Record<string, unknown> | undefined)?.github, r.github),
   };
 }
 
@@ -139,6 +145,8 @@ const KINDS: Record<string, BridgeErrorKind> = {
   rate_limited: 'rate_limited',
   bad_request: 'bad_request',
   too_large: 'bad_request',
+  github_setup: 'github_setup',
+  signed_out: 'signed_out',
 };
 
 export async function call(path: string, init: RequestInit = {}, timeoutMs = READ_TIMEOUT_MS, signal?: AbortSignal): Promise<unknown> {
@@ -279,6 +287,18 @@ export async function askAi(req: AiRequest, signal?: AbortSignal): Promise<unkno
   return body?.json ?? null;
 }
 
+/*
+ * Sign in with GitHub (D-168). GitHub's OAuth endpoints send no CORS headers, so the bridge runs the device flow and
+ * refreshes tokens. The GitHub tokens in these answers go straight to the sync engine's storage; never logged or shown.
+ */
+const postJson = (path: string, body: unknown, timeoutMs = READ_TIMEOUT_MS) =>
+  call(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }, timeoutMs);
+
+export const githubDeviceStart = (): Promise<unknown> => postJson('/github/device', {});
+export const githubDevicePoll = (flow: string): Promise<unknown> => postJson('/github/device/poll', { flow });
+export const githubDeviceCancel = (flow: string): Promise<unknown> => postJson('/github/device/cancel', { flow }, 4000);
+export const githubRefresh = (refreshToken: string): Promise<unknown> => postJson('/github/refresh', { refreshToken });
+
 export async function revoke(): Promise<void> {
   await call('/pair', { method: 'DELETE' }, 4000);
 }
@@ -352,6 +372,15 @@ export const pairUrl = (from: string, challenge: string): string =>
 
 const WINDOW_NAME = 'project-board-bridge';
 
+/** Running as an installed app (Safari's Add to Dock, or Chrome's Install), not in a browser tab. */
+export function isStandaloneWindow(): boolean {
+  return (
+    window.matchMedia('(display-mode: standalone)').matches ||
+    window.matchMedia('(display-mode: window-controls-overlay)').matches ||
+    (navigator as Navigator & { standalone?: boolean }).standalone === true
+  );
+}
+
 /**
  * Opens the Allow window right now, from inside the click. With a ticket and a bridge origin already known it opens the
  * Allow page itself (and returns its challenge); otherwise a blank window that `startPairing` points at the page. Null
@@ -359,6 +388,9 @@ const WINDOW_NAME = 'project-board-bridge';
  */
 export function openAllowWindow(): { popup: Window | null; challenge: string | null } {
   const challenge = ticket && active ? ticket.challenge : null;
+  // An installed web app (Safari's Dock app) hands other sites to the default browser, where a blank window could never
+  // be pointed at the Allow page later: open it only once its address is known, else the in-app link does it (D-169).
+  if (!challenge && isStandaloneWindow()) return { popup: null, challenge: null };
   const url = challenge && active ? pairUrl(active, challenge) : 'about:blank';
   return { popup: window.open(url, WINDOW_NAME, 'popup,width=460,height=600'), challenge };
 }

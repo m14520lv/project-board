@@ -17,6 +17,7 @@ import {
 } from '../../logic/syncSetup';
 import { checkAndConnect, useSync } from '../../sync/engine';
 import { dur, easeOut } from '../../styles/motion';
+import { beginSignIn, GitHubSignIn, useSignInAvailable } from './GitHubSignIn';
 import styles from '../SettingsPanel.module.css';
 import flow from './SyncSetup.module.css';
 import { RecommendedTag, SyncWhy } from './SyncRecommended';
@@ -29,8 +30,8 @@ const slide = {
 };
 
 interface SyncSetupFlowProps {
-  /** Where to start: the intro for a first setup, `repo` for Change, `paste` for a new token. */
-  start?: SyncStep;
+  /** Where to start: the intro for a first setup, `repo` for Change, `paste` for a new token, `github` to sign in. */
+  start?: SyncStep | 'github';
   /** Leaves the flow: "Not now" on the intro, Cancel while changing, Done at the end. */
   onExit: (reason: 'later' | 'cancel' | 'done') => void;
   /** Cancel instead of "Not now" on the intro, for Change. */
@@ -48,7 +49,8 @@ interface SyncSetupFlowProps {
 export function SyncSetupFlow({ start = 'intro', onExit, changing = false, status, onStart }: SyncSetupFlowProps) {
   const saved = useSync();
   const id = useId();
-  const [step, setStep] = useState<SyncStep>(start);
+  const [step, setStep] = useState<SyncStep | 'github'>(start);
+  const signIn = useSignInAvailable();
   const [dir, setDir] = useState<1 | -1>(1);
   const [repoText, setRepoText] = useState(saved.owner && saved.repo ? `${saved.owner}/${saved.repo}` : '');
   const [repoError, setRepoError] = useState(false);
@@ -68,7 +70,7 @@ export function SyncSetupFlow({ start = 'intro', onExit, changing = false, statu
   }, [step]);
 
   const go = (by: 1 | -1) => {
-    const next = moveSyncStep(step, by);
+    const next = step === 'github' ? 'repo' : moveSyncStep(step, by);
     if (!next) return;
     moved.current = true;
     if (step === 'intro') onStart?.();
@@ -103,7 +105,15 @@ export function SyncSetupFlow({ start = 'intro', onExit, changing = false, statu
     go(1);
   };
 
-  const number = syncStepNumber(step);
+  const toSignIn = () => {
+    beginSignIn();
+    moved.current = true;
+    if (step === 'intro') onStart?.();
+    setDir(1);
+    setStep('github');
+  };
+
+  const number = step === 'github' ? 0 : syncStepNumber(step);
   const back =
     step !== 'intro' && step !== 'done' && !(changing && step === start) ? (
       <button type="button" className={styles.cancel} onClick={() => go(-1)}>
@@ -119,11 +129,11 @@ export function SyncSetupFlow({ start = 'intro', onExit, changing = false, statu
     <div className={flow.card} role="group" aria-labelledby={`${id}-title`} data-sync-setup={step}>
       <div className={flow.top}>
         <span className={flow.progress} aria-hidden={step === 'intro' ? undefined : 'true'}>
-          {step === 'intro' ? 'Sync is off' : `Step ${number} of ${SYNC_STEPS.length}`}
+          {step === 'intro' ? 'Sync is off' : step === 'github' ? 'Sign in with GitHub' : `Step ${number} of ${SYNC_STEPS.length}`}
         </span>
         {step === 'intro' && !changing && <RecommendedTag />}
         <span className="sr-only" aria-live="polite">
-          {step === 'intro' ? '' : `Step ${number} of ${SYNC_STEPS.length}`}
+          {step === 'intro' || step === 'github' ? '' : `Step ${number} of ${SYNC_STEPS.length}`}
         </span>
       </div>
       <AnimatePresence mode="wait" initial={false} custom={dir}>
@@ -157,11 +167,37 @@ export function SyncSetupFlow({ start = 'intro', onExit, changing = false, statu
                     Not now
                   </button>
                 )}
-                <button type="button" className={styles.primary} onClick={() => go(1)} data-step-focus>
-                  Set up sync
-                </button>
+                {signIn ? (
+                  <button type="button" className={styles.primary} onClick={toSignIn} data-step-focus>
+                    Sign in with GitHub
+                  </button>
+                ) : (
+                  <button type="button" className={styles.primary} onClick={() => go(1)} data-step-focus>
+                    Set up sync
+                  </button>
+                )}
               </div>
+              {signIn && (
+                <button type="button" className={styles.linkButton} onClick={() => go(1)}>
+                  Use a token instead
+                </button>
+              )}
             </>
+          )}
+
+          {step === 'github' && (
+            <GitHubSignIn
+              onDone={(isPrivate) => {
+                setIsPublic(!isPrivate);
+                setDir(1);
+                setStep('done');
+              }}
+              onCancel={() => (start === 'github' ? onExit('cancel') : (setDir(-1), setStep('intro')))}
+              onUseToken={() => {
+                setDir(1);
+                setStep('repo');
+              }}
+            />
           )}
 
           {step === 'repo' && (
@@ -319,7 +355,11 @@ export function SyncSetupFlow({ start = 'intro', onExit, changing = false, statu
               )}
               <ul className={flow.facts}>
                 <li>Manage it any time in Settings → Sync.</li>
-                <li>On another device, open this board, set up sync with the same repository, and make a new token for that device.</li>
+                <li>
+                  {saved.signedInAs
+                    ? 'On another device, or in the Mac app, open this board and sign in with GitHub there too.'
+                    : 'On another device, open this board, set up sync with the same repository, and make a new token for that device.'}
+                </li>
               </ul>
               <div className={flow.actions}>
                 <button type="button" className={styles.primary} onClick={() => onExit('done')} data-step-focus>

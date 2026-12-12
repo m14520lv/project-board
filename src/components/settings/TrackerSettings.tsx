@@ -9,6 +9,7 @@ import { leaveDemo } from '../../store/actions';
 import { useBoard } from '../../store/board';
 import { cancelPairing, connectBridge, disconnectBridge, networkHint, probeBridge, syncTracker, useTracker, type Connection } from '../../tracker/engine';
 import trackerStyles from '../tracker/Tracker.module.css';
+import { isStandaloneWindow } from '../../tracker/bridge';
 import { BridgeReachHelp } from './BridgeReachHelp';
 import { BridgeRequirement } from './BridgeRequirement';
 import styles from '../SettingsPanel.module.css';
@@ -149,9 +150,11 @@ export function TrackerSettings() {
           </div>
           {t.pairingUrl && (
             <p className={styles.hint}>
-              {t.pairingBlocked
-                ? 'Your browser blocked the Allow window. Open the Allow page, click Allow, and come back. This connects on its own.'
-                : 'Click Allow on the bridge’s page, in a popup or a new tab. This connects on its own; then you can close that page.'}
+              {isStandaloneWindow()
+                ? 'The Allow page opens in your browser. Click Allow there, then come back to this window. This connects on its own.'
+                : t.pairingBlocked
+                  ? 'Your browser blocked the Allow window. Open the Allow page, click Allow, and come back. This connects on its own.'
+                  : 'Click Allow on the bridge’s page, in a popup or a new tab. This connects on its own; then you can close that page.'}
             </p>
           )}
           {note && (
