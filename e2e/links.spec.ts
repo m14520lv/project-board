@@ -9,13 +9,16 @@ const LONG_TOKEN = 'x'.repeat(90);
 const card = (page: Page, title: string) => page.getByRole('main', { name: 'Board' }).getByRole('article', { name: title, exact: true });
 const row = (c: Locator, text: string) => c.locator('[data-item-id]', { has: c.page().locator('textarea', { hasText: text }) });
 
+/** Leaves the row being edited, without a click that would wait on the board's layout settling. */
+const leave = (page: Page) => page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+
 async function addRows(page: Page, c: Locator, lines: string[]) {
   await c.getByRole('button', { name: /Add item/ }).click();
   for (const [i, line] of lines.entries()) {
     if (i > 0) await page.keyboard.press('Enter');
     await page.keyboard.type(line);
   }
-  await page.getByRole('main', { name: 'Board' }).click({ position: { x: 4, y: 4 } });
+  await leave(page);
   await settle(page, 10);
 }
 
@@ -90,7 +93,7 @@ test('a link shows as a pill that opens in a new tab; editing shows the raw text
   await expect(pill).toBeHidden();
   await ta.evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(el.value.length, el.value.length));
   await page.keyboard.type(' now');
-  await page.getByRole('main', { name: 'Board' }).click({ position: { x: 4, y: 4 } });
+  await leave(page);
   await expect(ta).toHaveValue(`Try it out in Studio · ${THREAD} now`);
   await expect(r.getByRole('link', { name: 'Slack thread link' })).toBeVisible();
   await expectNoSeriousA11yViolations(page);
@@ -125,7 +128,7 @@ test.describe('touch at 390 px', () => {
     const c = card(page, 'Spring launch');
     await c.getByRole('button', { name: /Add item/ }).tap();
     await page.keyboard.type(THREAD);
-    await page.getByRole('main', { name: 'Board' }).tap({ position: { x: 4, y: 4 } });
+    await leave(page);
     const check = row(c, THREAD).getByRole('checkbox');
     await expect(row(c, THREAD).getByRole('link', { name: 'Slack thread link' })).toBeVisible();
     const misses = await check.evaluate((el) => {
