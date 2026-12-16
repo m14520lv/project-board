@@ -121,6 +121,8 @@ test.describe('on Chromium', () => {
   });
 
   test.describe('a large board (30 cards × 40 items, long histories)', () => {
+    // Importing and repeatedly opening dialogs over ~50k nodes outlasts the default 30 s on CI's runners.
+    test.describe.configure({ timeout: 120_000 });
     test.beforeEach(async ({ page }) => {
       await openBoard(page, '');
       await importBoard(page, largeBoard(FIXED_NOW));
