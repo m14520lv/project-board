@@ -3,9 +3,9 @@ import * as z from 'zod/mini';
 /**
  * SPEC §3 data model, with StatusEntry.updatedAt/deletedAt and Settings.updatedAt (D-06) and no deviceName (D-07).
  * v2 adds linked tracker items (§17, D-108). v3 adds meeting keywords, the calendar snapshot, and assist settings (§18).
- * v4 folds `plannedFor` into `due`, so an item has one date (D-128).
+ * v4 folds `plannedFor` into `due`, so an item has one date (D-128). v5 adds `Item.repeat`, recurring items (§5.7).
  */
-export const CURRENT_SCHEMA_VERSION = 4;
+export const CURRENT_SCHEMA_VERSION = 5;
 
 const ISODate = z.iso.date();
 const ISOTime = z.iso.datetime({ offset: true });
@@ -58,6 +58,19 @@ export const TrackerLinkSchema = z.object({
   cached: TrackerCacheSchema,
 });
 
+const Weekday = z.int().check(z.minimum(0), z.maximum(6));
+
+/**
+ * How a check item repeats (§5.7): every workday (the board's own, holidays skipped), weekly on chosen weekdays
+ * (0 = Sunday), every 2 weeks from its date, or monthly on a day of the month (the last day in shorter months).
+ */
+export const RepeatSchema = z.union([
+  z.object({ every: z.literal('workday') }),
+  z.object({ every: z.literal('week'), days: z.array(Weekday).check(z.minLength(1), z.maxLength(7)) }),
+  z.object({ every: z.literal('2weeks') }),
+  z.object({ every: z.literal('month'), day: z.int().check(z.minimum(1), z.maximum(31)) }),
+]);
+
 export const ItemSchema = z.object({
   id: NonEmpty,
   kind: z.enum(['check', 'bullet', 'text']),
@@ -73,6 +86,8 @@ export const ItemSchema = z.object({
   /** Retired in v4: always false (D-128). */
   autoPlanDismissed: z.boolean(),
   priority: z.nullable(PositiveInt),
+  /** Check items only, always with a date. Checking it off adds the next occurrence as its own item (§5.7). */
+  repeat: z._default(z.nullable(RepeatSchema), null),
   createdAt: ISOTime,
   updatedAt: ISOTime,
   deletedAt: z.optional(ISOTime),
@@ -181,6 +196,7 @@ export type PastelKey = z.infer<typeof PastelKeySchema>;
 export type StatusEntry = z.infer<typeof StatusEntrySchema>;
 export type Item = z.infer<typeof ItemSchema>;
 export type ItemKind = Item['kind'];
+export type Repeat = z.infer<typeof RepeatSchema>;
 export type Project = z.infer<typeof ProjectSchema>;
 export type Settings = z.infer<typeof SettingsSchema>;
 export type TrackerLink = z.infer<typeof TrackerLinkSchema>;
@@ -244,7 +260,20 @@ export const migrateV3: Migration = (data) => ({
     : data.projects,
 });
 
-const MIGRATIONS: Record<number, Migration> = { 1: migrateV1, 2: migrateV2, 3: migrateV3 };
+/**
+ * v4 → v5: no item repeats yet. The bump itself matters: an app before v5 would drop `repeat` when it saved, so it
+ * refuses a v5 board instead (D-179).
+ */
+export const migrateV4: Migration = (data) => ({
+  ...data,
+  projects: Array.isArray(data.projects)
+    ? data.projects.map((p: unknown) =>
+        isRecord(p) && Array.isArray(p.items) ? { ...p, items: p.items.map((i: unknown) => (isRecord(i) ? { repeat: null, ...i } : i)) } : p,
+      )
+    : data.projects,
+});
+
+const MIGRATIONS: Record<number, Migration> = { 1: migrateV1, 2: migrateV2, 3: migrateV3, 4: migrateV4 };
 
 /** Runs migrations from `from` up to `to`, one version at a time. */
 export function migrate(

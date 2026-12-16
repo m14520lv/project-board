@@ -188,6 +188,44 @@
   transform: scale(var(--scale-press));
 }
 
+/* §10.1 quick add: only under 900 px. A solid disc with an ink +, the one header control that isn't gray, and still
+   smaller and quieter than any plan pill's color. */
+.quickAdd,
+.narrowOnly {
+  display: none;
+}
+
+.quickAddDisc {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--r-full);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+  color: var(--text);
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    transform var(--dur-press) var(--ease-out);
+}
+
+.quickAdd:hover .quickAddDisc {
+  background: var(--surface-2);
+}
+
+.quickAdd:active .quickAddDisc {
+  transform: scale(var(--scale-press));
+}
+
+.quickAdd:focus-visible {
+  outline: none;
+}
+
+.quickAdd:focus-visible .quickAddDisc {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
 @media (max-width: 899px) {
   .header {
     grid-template-columns: 1fr auto auto;
@@ -227,8 +265,21 @@
     padding: 0;
   }
 
-  .newProjectLabel {
+  .newProjectLabel,
+  .wideOnly {
     display: none;
+  }
+
+  .narrowOnly {
+    display: block;
+  }
+
+  .quickAdd {
+    display: inline-grid;
+    place-items: center;
+    width: var(--touch-min);
+    height: var(--touch-min);
+    margin-right: calc(-1 * var(--space-1));
   }
 
   .demoWord {

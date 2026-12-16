@@ -19,6 +19,7 @@ export function item(id: string, text: string, over: Partial<Item> = {}): Item {
     plannedFor: null,
     autoPlanDismissed: false,
     priority: null,
+    repeat: null,
     createdAt: STAMP,
     updatedAt: STAMP,
     ...over,

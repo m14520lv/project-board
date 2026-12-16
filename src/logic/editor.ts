@@ -1,5 +1,6 @@
 import { sortItems } from './items';
 import { orderBetween } from './order';
+import { followRepeats } from './repeat';
 import type { BoardData, Item, ItemKind, Project } from './schema';
 
 /** Pure item-editor operations (§5.4). Untouched items keep their reference, so history.ts diffs only what changed. */
@@ -20,6 +21,7 @@ export function newItem(id: string, kind: ItemKind, text: string, indent: Indent
     plannedFor: null,
     autoPlanDismissed: false,
     priority: null,
+    repeat: null,
     createdAt: now,
     updatedAt: now,
   };
@@ -121,7 +123,7 @@ export function findItem(board: BoardData, projectId: string, id: string): Item 
 export function withKind(it: Item, kind: ItemKind): Item {
   if (it.kind === kind) return it;
   if (kind === 'check') return { ...it, kind };
-  return { ...it, kind, done: false, doneAt: null, due: null, plannedFor: null, priority: null };
+  return { ...it, kind, done: false, doneAt: null, due: null, plannedFor: null, priority: null, repeat: null };
 }
 
 export function setKind(board: BoardData, projectId: string, ids: readonly string[], kind: ItemKind, now: string): BoardData {
@@ -179,13 +181,15 @@ export function moveItems(board: BoardData, projectId: string, ids: readonly str
 
 /**
  * Checking (§5.4) stamps doneAt and clears the plan and priority; unchecking clears doneAt. `order` never changes, so an
- * uncheck returns the row to its old spot (D-24). Only check rows take part.
+ * uncheck returns the row to its old spot (D-24). Only check rows take part. A repeating row adds its next occurrence,
+ * and unchecking takes an untouched one back (§5.7).
  */
 export function setDone(board: BoardData, projectId: string, ids: readonly string[], done: boolean, now: string): BoardData {
-  return mapSome(board, projectId, ids, now, true, (it) => {
+  const next = mapSome(board, projectId, ids, now, true, (it) => {
     if (it.kind !== 'check' || it.done === done) return it;
     return done ? { ...it, done, doneAt: now, plannedFor: null, priority: null } : { ...it, done, doneAt: null };
   });
+  return next === board ? board : followRepeats(board, next, projectId, ids, now);
 }
 
 /** Pasted text as lines. One trailing line break, as most copies end with, doesn't make an extra row. */

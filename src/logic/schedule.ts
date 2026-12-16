@@ -1,7 +1,8 @@
 import { editText, findItem, mapSome, withKind } from './editor';
 import { liveProjects } from './ops';
 import { effectivePlan, isPrioritized, type PlanContext } from './plan';
-import type { BoardData, Item } from './schema';
+import { firstOccurrence, sameRule } from './repeat';
+import type { BoardData, Item, Repeat } from './schema';
 
 /** Plans, due dates, and priorities (§5.5, §6, §7). Untouched items keep their reference, as everywhere in logic/. */
 
@@ -18,10 +19,12 @@ function settle(it: Item, ctx: PlanContext): Item {
 /**
  * The one write path for an item's date (D-128). Dating a bullet or a text row turns it into a check (§3); a date that
  * leaves Today or Address drops the priority. `plannedFor` and `autoPlanDismissed` stay null and false since schema v4.
+ * A repeat needs a date, so clearing the date stops it (§5.7).
  */
 function dated(it: Item, due: string | null, ctx: PlanContext): Item {
   if (it.kind === 'check' && it.due === due) return it;
-  return settle({ ...withKind(it, 'check'), due, plannedFor: null, autoPlanDismissed: false }, ctx);
+  const repeat = due === null ? null : it.repeat;
+  return settle({ ...withKind(it, 'check'), due, plannedFor: null, autoPlanDismissed: false, repeat }, ctx);
 }
 
 const openRows = (board: BoardData, projectId: string, ids: readonly string[]) =>
@@ -53,6 +56,17 @@ export function setDue(
   now: string,
 ): BoardData {
   return mapSome(board, projectId, openRows(board, projectId, ids).map((r) => r.id), now, true, (it) => dated(it, due, ctx));
+}
+
+/**
+ * "Repeat…" in the date picker (§5.7). A rule needs a date: the row moves to the rule's first date on or after its own
+ * (or today, if it had none). "Never" keeps the date and stops the repeat.
+ */
+export function setRepeat(board: BoardData, projectId: string, id: string, rule: Repeat | null, ctx: PlanContext, now: string): BoardData {
+  const row = openRows(board, projectId, [id])[0];
+  if (!row || sameRule(row.repeat, rule)) return board;
+  const due = rule === null ? row.due : firstOccurrence(rule, row.due ?? ctx.today, ctx.cal);
+  return mapSome(board, projectId, [id], now, true, (it) => ({ ...dated(it, due, ctx), repeat: rule }));
 }
 
 /**

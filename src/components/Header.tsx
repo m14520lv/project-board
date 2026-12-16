@@ -1,8 +1,8 @@
-import { LogOut, Plus, Search, Settings, Sparkles } from 'lucide-react';
+import { FolderPlus, LogOut, Plus, Search, Settings, Sparkles } from 'lucide-react';
 import { memo } from 'react';
 import { useScrolled } from '../hooks/useScrolled';
 import { isMac, modKey } from '../lib/platform';
-import { leaveDemo, openCapture } from '../store/actions';
+import { leaveDemo, openCapture, openQuickAdd } from '../store/actions';
 import { useBoard } from '../store/board';
 import { BackupBadge, BackupNotice, useBackupNotice } from './BackupNotice';
 import { LiveSyncDot } from './SyncDot';
@@ -70,7 +70,8 @@ function HeaderView({ onNewProject, onOpenSearch, onOpenSettings }: HeaderProps)
             aria-keyshortcuts="N"
             aria-label="New project"
           >
-            <Plus size={16} strokeWidth={1.75} aria-hidden="true" />
+            <Plus size={16} strokeWidth={1.75} aria-hidden="true" className={styles.wideOnly} />
+            <FolderPlus size={16} strokeWidth={1.75} aria-hidden="true" className={styles.narrowOnly} />
             <span className={styles.newProjectLabel}>New project</span>
           </button>
         </Tooltip>
@@ -87,6 +88,14 @@ function HeaderView({ onNewProject, onOpenSearch, onOpenSettings }: HeaderProps)
           <button type="button" className={styles.iconButton} onClick={() => onOpenSettings?.()} aria-label="Settings" data-settings-trigger="">
             <Settings size={16} strokeWidth={1.75} aria-hidden="true" />
             <BackupBadge shown={notice !== null} />
+          </button>
+        </Tooltip>
+        {/* §10.1: on phones and narrow windows, the quick way to add an item, where Reminders keeps its +. */}
+        <Tooltip content="New item">
+          <button type="button" className={styles.quickAdd} onClick={openQuickAdd} aria-label="New item" data-quick-add-trigger="">
+            <span className={styles.quickAddDisc} aria-hidden="true">
+              <Plus size={18} strokeWidth={2} />
+            </span>
           </button>
         </Tooltip>
       </div>

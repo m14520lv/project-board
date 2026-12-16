@@ -32,6 +32,9 @@ interface UiState {
   tourIntro: boolean;
   /** A request for a card's items to open a new row with the caret in it; `seq` makes each request new. */
   addItem: { projectId: string; seq: number } | null;
+  /** §10.1 quick add: the one-field sheet. */
+  quickAddOpen: boolean;
+  setQuickAddOpen: (open: boolean) => void;
   setView: (view: MobileView) => void;
   setSettingsOpen: (open: boolean, section?: SettingsSection) => void;
   setPaletteOpen: (open: boolean) => void;
@@ -57,6 +60,8 @@ export const useUi = create<UiState>((set) => ({
   setupOpen: false,
   tourIntro: true,
   addItem: null,
+  quickAddOpen: false,
+  setQuickAddOpen: (quickAddOpen) => set({ quickAddOpen }),
   setView: (view) => set({ view }),
   setSettingsOpen: (settingsOpen, settingsSection = null) => set({ settingsOpen, settingsSection }),
   setPaletteOpen: (paletteOpen) => set({ paletteOpen }),

@@ -4,6 +4,41 @@ Screenshot review loop (SPEC §14.4), run after every milestone with at least 2 
 
 ---
 
+## Repeating items, copy as text, and quick add on a phone (2026-12-16, D-179, D-180, D-181)
+
+### Pass 1
+States (new in `scripts/screens.mjs`): the date picker's repeat view, a repeating row, the card menu, and the quick-add sheet. Light and dark, 1440 and 390, Chromium.
+
+| # | Checklist item | Finding | Fix |
+|---|---|---|---|
+| 1 | Clear words / icons | The row mark used Lucide's `Repeat`, which at 12 px reads as ⇄ ("swap"), not ↻. | `RotateCw` (↻) on the row and in the picker's Repeat… option. |
+| 2 | Hierarchy | "Include done items" in the card menu showed nothing in the icon column while off, so it read as a plain command, not a setting. | An empty box when off and a checked box when on (`Square` / `SquareCheck`, 14 px, like the other menu icons). |
+| 3 | Touch targets / rhythm | At 390 the sheet's No date / Today / Tomorrow sat as a short group with empty space beside it. | The group spans the sheet on phones, three equal segments. Its inner radius uses a token (`--r-button` less the track's 2 px), not a hard-coded 6 px. |
+
+### Pass 2
+Re-shot every state.
+
+| # | Checklist item | Finding | Fix |
+|---|---|---|---|
+| 1 | Clipping | Stretching the segments squeezed "No date" onto two lines. | Segments don't wrap, and the group takes its own line on phones. |
+| 2 | Nothing competes with the plan pills | The ↻ in `--text-3` after "Dec 11" is quieter than the chip, and the phone header's + disc is white, with no color, and smaller than a pill. | None needed. |
+| 3 | Floating layers | The sheet and the repeat view are glass and float. Cards stay solid. | None needed. |
+
+Checked and kept: the picker's repeat view fits the 260 px popover with no scroll; the radio hints ("on Fri", "on the 11th") are gray; the Done button is gray, not ink, since the popover isn't a form you submit by default; the + and the sheet's controls are 40 px on phones; nothing new animates layout, and under reduced motion the sheet only fades.
+
+### End of session: the demo board
+Fresh shots of `?demo=1` in light and dark at 1440 and 390, after rebasing on D-171 to D-175. The demo board is unchanged apart from the phone header's + and folder icon, so the weakest details were in the new pieces:
+
+| # | Weak detail | Fix |
+|---|---|---|
+| 1 | The weekday toggles said "M T W T F S S", so Tuesday and Thursday (and Saturday and Sunday) looked the same. | Two letters, "Mo Tu We Th Fr Sa Su", as the calendar's own header does. Screen readers still hear full names. |
+| 2 | On phones the sheet's light glass let the header's + show through right beside ×, like a second control, and the DO TMRW pill showed under the sheet's bottom edge. | Reading glass (`--glass-reading`, D-173): you type into this sheet over a busy board. |
+| 3 | The card picker kept the Inbox tray icon after you chose a card. | A chosen card shows its 6 px project dot, as in the rail (a ring when it has no color). The tray is for Inbox only. |
+
+The review script's plain board shot could fire before the demo had rendered (an empty board in dark at 1440), so `screens.mjs` now waits for the first card.
+
+---
+
 ## Chat to-dos and Sync now (2026-12-16, D-178)
 
 ### Pass 1

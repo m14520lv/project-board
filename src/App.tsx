@@ -11,8 +11,10 @@ import { useNow } from './hooks/useNow';
 import { PlanCtx } from './hooks/usePlan';
 import { useGlobalShortcuts } from './hooks/useShortcuts';
 import { AssistSheets, CommandPalette, Deferred, loadDateParser, preloadDeferred, SettingsPanel, Tour } from './lazy';
+import { QuickAdd } from './components/QuickAdd';
 import { liveProjects } from './logic/ops';
-import { newProject, openSettings } from './store/actions';
+import { takeAddParam } from './logic/quickAdd';
+import { newProject, openQuickAdd, openSettings } from './store/actions';
 import { planContext } from './logic/plan';
 import { startBoard, useBoard } from './store/board';
 import { startSync } from './sync/engine';
@@ -53,6 +55,15 @@ export function App() {
 
   useEffect(() => {
     if (mode !== 'loading') preloadDeferred();
+  }, [mode]);
+
+  // §10.1: the home-screen shortcut "New item" opens with `?add=1`; the address goes back to plain.
+  useEffect(() => {
+    if (mode === 'loading') return;
+    const plain = takeAddParam(window.location.href);
+    if (plain === null) return;
+    window.history.replaceState(window.history.state, '', plain);
+    openQuickAdd();
   }, [mode]);
 
   // D-47: the engine reads the token itself; with no token saved it makes no requests at all.
@@ -106,6 +117,7 @@ export function App() {
         <Deferred when={setupOpen}>
           <Tour />
         </Deferred>
+        {mode !== 'loading' && <QuickAdd />}
         <Toaster />
       </div>
     </PlanCtx.Provider>

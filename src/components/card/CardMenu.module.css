@@ -126,6 +126,13 @@
   background: var(--hover);
 }
 
+/* "Include done items": a box in the icon column, empty or checked, so the toggle reads in both states. */
+.tick {
+  display: inline-flex;
+  flex: none;
+  width: 14px;
+}
+
 .item:focus-visible {
   outline-offset: -2px;
 }

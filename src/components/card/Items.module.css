@@ -380,6 +380,17 @@
   outline-offset: var(--focus-offset);
 }
 
+/* §5.7 repeat mark: the chip's height and gray, a 12 px ↻ tucked against the pill or chip before it. */
+.repeat {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  height: 18px;
+  margin-top: 1px;
+  margin-left: calc(-1 * var(--space-1));
+  color: var(--text-3);
+}
+
 /* The row's right end: only the hover actions' anchor, so it takes no room (D-129). */
 .trail {
   position: relative;

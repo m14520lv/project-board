@@ -1,8 +1,13 @@
+import { copyOrDownload } from '../lib/copyText';
 import { leaveDemoHref } from '../logic/demo';
+import { boardExport, exportFileName, projectExport, todayExport, type ExportFormat } from '../logic/exportText';
 import { toISODate } from '../logic/format';
-import { createProject, setTheme } from '../logic/ops';
+import { createProject, findProject, setTheme } from '../logic/ops';
+import { planContext } from '../logic/plan';
 import { exportJSON } from '../logic/transfer';
 import { useBoard } from './board';
+import { getCopyDone } from './prefs';
+import { useToasts } from './toasts';
 import { isSyncEnabled, syncNow as runSync } from '../sync/engine';
 import { useUi, type SettingsSection } from './ui';
 
@@ -42,6 +47,25 @@ export function exportBoard(): void {
   window.setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
+export type CopyScope = { kind: 'board' } | { kind: 'today' } | { kind: 'project'; id: string };
+
+/** "Copy as Markdown" / "Copy as text" (§9.3): a card, the board, or Today, with done items when that's switched on. */
+export function copyExport(scope: CopyScope, format: ExportFormat): void {
+  const board = useBoard.getState().board;
+  if (!board) return;
+  const ctx = planContext(new Date(), board.settings);
+  const opts = { format, done: getCopyDone() };
+  const text =
+    scope.kind === 'board' ? boardExport(board, ctx, opts) : scope.kind === 'today' ? todayExport(board, ctx, opts) : projectExport(board, scope.id, ctx, opts);
+  if (!text) return;
+  const name = scope.kind === 'project' ? (findProject(board, scope.id)?.title ?? '') : scope.kind === 'today' ? 'Today' : 'Board';
+  const file = exportFileName(name, format, ctx.today);
+  const kind = format === 'markdown' ? 'Markdown' : 'text';
+  void copyOrDownload(text, file, format === 'markdown' ? 'text/markdown' : 'text/plain').then((how) =>
+    useToasts.getState().show(how === 'copied' ? `Copied as ${kind}` : `Couldn’t use the clipboard, so it downloaded as ${file}`),
+  );
+}
+
 /**
  * Back to this browser's own board: the same page without `?demo=1`. A reload, because the board loads once per page
  * (D-42); `replace` keeps Back from returning to the demo. A first-time visitor lands on the setup tour (§19.1).
@@ -63,6 +87,13 @@ export function openCapture(): void {
   const ui = useUi.getState();
   ui.setPaletteOpen(false);
   ui.openSheet({ kind: 'capture', mode: 'items' });
+}
+
+/** §10.1 quick add: one field, a card or the Inbox, and Today or Tomorrow. */
+export function openQuickAdd(): void {
+  const ui = useUi.getState();
+  ui.setPaletteOpen(false);
+  ui.setQuickAddOpen(true);
 }
 
 export function openSettings(section: SettingsSection = null): void {

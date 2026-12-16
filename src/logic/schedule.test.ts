@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { d, makeBoard, makeItem, makeProject, MON_FRI } from '../test/factories';
 import { effectivePlan, planContext } from './plan';
-import { applyTokenEffects, clearPlan, numberedRefs, planFor, ranks, setDue, setPriority } from './schedule';
-import type { BoardData, Item } from './schema';
+import { applyTokenEffects, clearPlan, numberedRefs, planFor, ranks, setDue, setPriority, setRepeat } from './schedule';
+import type { BoardData, Item, Repeat } from './schema';
 
 // Wed Dec 2 2026; the next workday is Thu Dec 3.
 const ctx = planContext(d(2026, 12, 2), MON_FRI);
@@ -94,6 +94,31 @@ describe('setDue', () => {
     const b = board([makeItem({ id: 'a', due: TODAY, priority: 1 })]);
     expect(get(setDue(b, 'p1', ['a'], '2026-12-20', ctx, T1), 'a').priority).toBeNull();
     expect(get(setDue(b, 'p1', ['a'], '2026-12-01', ctx, T1), 'a').priority).toBe(1);
+  });
+
+  it('a new date keeps the repeat; clearing the date stops it (§5.7)', () => {
+    const b = board([makeItem({ id: 'a', due: TODAY, repeat: { every: 'workday' } })]);
+    expect(get(setDue(b, 'p1', ['a'], NEXT, ctx, T1), 'a').repeat).toEqual({ every: 'workday' });
+    expect(get(setDue(b, 'p1', ['a'], null, ctx, T1), 'a').repeat).toBeNull();
+  });
+});
+
+describe('setRepeat (§5.7)', () => {
+  const weekly: Repeat = { every: 'week', days: [1] };
+
+  it('moves the row to the rule’s first date on or after its own, or today', () => {
+    const b = board([makeItem({ id: 'a', due: '2026-12-08' }), makeItem({ id: 'u', kind: 'bullet' }), makeItem({ id: 'w', due: TODAY })]);
+    expect(get(setRepeat(b, 'p1', 'a', { every: 'week', days: [1] }, ctx, T1), 'a')).toMatchObject({ due: '2026-12-14', repeat: weekly });
+    expect(get(setRepeat(b, 'p1', 'u', { every: 'workday' }, ctx, T1), 'u')).toMatchObject({ kind: 'check', due: TODAY, repeat: { every: 'workday' } });
+    expect(get(setRepeat(b, 'p1', 'w', { every: 'month', day: 2 }, ctx, T1), 'w')).toMatchObject({ due: TODAY, updatedAt: T1 });
+  });
+
+  it('Never keeps the date; the same rule, done rows, and missing rows change nothing', () => {
+    const b = board([makeItem({ id: 'a', due: TODAY, repeat: weekly }), makeItem({ id: 'd', done: true })]);
+    expect(get(setRepeat(b, 'p1', 'a', null, ctx, T1), 'a')).toMatchObject({ due: TODAY, repeat: null });
+    expect(setRepeat(b, 'p1', 'a', { every: 'week', days: [1] }, ctx, T1)).toBe(b);
+    expect(setRepeat(b, 'p1', 'd', weekly, ctx, T1)).toBe(b);
+    expect(setRepeat(b, 'p1', 'nope', weekly, ctx, T1)).toBe(b);
   });
 });
 

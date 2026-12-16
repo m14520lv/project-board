@@ -1,0 +1,235 @@
+/* §10.1 quick add: a glass sheet at the top, so the iPhone keyboard never covers it. Reading glass (D-173): you type
+   into it over a busy board. */
+.backdrop {
+  position: fixed;
+  z-index: 65;
+  inset: 0;
+}
+
+.sheet {
+  position: fixed;
+  z-index: 66;
+  top: min(10vh, 88px);
+  left: 0;
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  width: min(440px, calc(100vw - 2 * var(--space-2)));
+  margin: 0 auto;
+  padding: var(--space-3) var(--space-4) var(--space-4);
+  border-radius: var(--r-card);
+  background: var(--glass-reading);
+  -webkit-backdrop-filter: var(--glass-blur-reading);
+  backdrop-filter: var(--glass-blur-reading);
+  box-shadow: var(--shadow-popover), var(--glass-highlight);
+  color: var(--text);
+  transform-origin: 50% 0;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.title {
+  flex: 1;
+  font: var(--font-heading);
+  letter-spacing: var(--tracking-heading);
+  color: var(--text-2);
+}
+
+.close {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin-right: calc(-1 * var(--space-2));
+  border-radius: var(--r-button);
+  color: var(--text-3);
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+
+.close:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.field {
+  display: block;
+}
+
+.input {
+  width: 100%;
+  height: 40px;
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--r-button);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--ring);
+  color: var(--text);
+  font: var(--font-body);
+  outline: none;
+}
+
+.input::placeholder {
+  color: var(--text-3);
+}
+
+.input:focus-visible {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent);
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* The card picker: a native select (the iPhone's own wheel), quiet and ringed like the field. */
+.where {
+  position: relative;
+  display: flex;
+  flex: 1 1 140px;
+  align-items: center;
+  min-width: 0;
+}
+
+.whereIcon {
+  position: absolute;
+  left: var(--space-2);
+  color: var(--text-3);
+  pointer-events: none;
+}
+
+/* A chosen card shows its 6 px project dot, as in the rail (§8); a ring when it has no color. */
+.whereDot {
+  position: absolute;
+  left: calc(var(--space-2) + 4px);
+  width: 6px;
+  height: 6px;
+  border-radius: var(--r-round);
+  box-shadow: inset 0 0 0 1px var(--text-4);
+  pointer-events: none;
+}
+
+.whereDot[data-color] {
+  background-color: color-mix(in srgb, var(--dot) calc(var(--pastel-opacity) * 100%), transparent);
+  box-shadow: inset 0 0 0 1px var(--dot-edge);
+}
+
+.select {
+  width: 100%;
+  height: 32px;
+  padding: 0 var(--space-2) 0 calc(var(--space-2) + 14px + var(--space-2));
+  border: 0;
+  border-radius: var(--r-button);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--ring);
+  color: var(--text-2);
+  font: var(--font-control);
+  text-overflow: ellipsis;
+}
+
+.segmented {
+  display: inline-flex;
+  flex: none;
+  padding: 2px;
+  border-radius: var(--r-button);
+  background: var(--hover);
+}
+
+.segment {
+  height: 28px;
+  padding: 0 var(--space-3);
+  border-radius: calc(var(--r-button) - 2px);
+  color: var(--text-2);
+  font: var(--font-control);
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+
+.segment[aria-pressed='true'] {
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+  color: var(--text);
+  font-weight: var(--fw-medium);
+}
+
+.foot {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.add {
+  height: 32px;
+  padding: 0 var(--space-4);
+  border-radius: var(--r-button);
+  background-color: var(--text);
+  color: var(--surface);
+  font: var(--font-control);
+  font-weight: var(--fw-semibold);
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    opacity var(--dur-fast) var(--ease-out),
+    transform var(--dur-press) var(--ease-out);
+}
+
+.add:hover {
+  background-color: color-mix(in srgb, var(--text), var(--surface) 15%);
+}
+
+.add:active {
+  transform: scale(var(--scale-press));
+}
+
+.add:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.close:focus-visible,
+.segment:focus-visible,
+.select:focus-visible,
+.add:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+@media (max-width: 899px) {
+  .sheet {
+    top: calc(env(safe-area-inset-top) + var(--space-2));
+  }
+
+  /* 16 px keeps iOS from zooming into the field. */
+  .input {
+    height: var(--touch-min);
+    font-size: 16px;
+  }
+
+  .close,
+  .segment,
+  .select,
+  .add {
+    min-height: var(--touch-min);
+  }
+
+  .close {
+    width: var(--touch-min);
+  }
+
+  .segmented {
+    display: flex;
+    flex: 1 1 100%;
+  }
+
+  .segment {
+    flex: 1;
+    white-space: nowrap;
+  }
+}

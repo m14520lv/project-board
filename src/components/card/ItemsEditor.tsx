@@ -40,8 +40,8 @@ import type { Change } from '../../logic/history';
 import { sortItems } from '../../logic/items';
 import { linkText } from '../../logic/links';
 import { dueChip, effectivePlan, isPrioritized, overdueLabel, pillLabel } from '../../logic/plan';
-import { applyTokenEffects, planFor, setDue, setPriority } from '../../logic/schedule';
-import type { BoardData, Item, ItemKind, Project, Settings } from '../../logic/schema';
+import { applyTokenEffects, planFor, setDue, setPriority, setRepeat } from '../../logic/schedule';
+import type { BoardData, Item, ItemKind, Project, Repeat, Settings } from '../../logic/schema';
 import { combineEffects, findTokens, isOpenEnded, stripTokens, type Token } from '../../logic/tokens';
 import { boardRanks, usePlanContext } from '../../hooks/usePlan';
 import { caretPoint, offsetAtX, onFirstLine, onLastLine } from '../../lib/caret';
@@ -848,6 +848,12 @@ export function ItemsEditor({ project, settings, now }: Props) {
     run((b, t) => setDue(b, project.id, [itemId], due, ctx, t));
     closeOverlay();
   };
+  const pickRepeat = (rule: Repeat | null) => {
+    if (!overlay) return;
+    const { itemId } = overlay;
+    run((b, t) => setRepeat(b, project.id, itemId, rule, ctx, t));
+    closeOverlay();
+  };
   const pickPriority = (n: number | null) => {
     if (overlay) prioritize(overlay.itemId, n);
     closeOverlay();
@@ -950,6 +956,8 @@ export function ItemsEditor({ project, settings, now }: Props) {
           ctx={ctx}
           onPick={pickDue}
           onClose={closeOverlay}
+          repeat={overlayItem?.repeat ?? null}
+          onRepeat={pickRepeat}
         />
       </Deferred>
       <Deferred when={overlay?.type === 'priority'}>

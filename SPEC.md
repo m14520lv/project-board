@@ -147,8 +147,15 @@ interface Item {
   plannedFor: ISODate | null;                 // retired in schema v4: always null (D-128)
   autoPlanDismissed: boolean;                 // retired in schema v4: always false (D-128)
   priority: number | null;                    // 1..n, only while effectively "Today"
+  repeat: Repeat | null;                      // check only, schema v5: how it comes back once done (§5.7)
   createdAt: ISOTime; updatedAt: ISOTime; deletedAt?: ISOTime;
 }
+
+type Repeat =                                 // weekdays 0 = Sunday … 6 = Saturday
+  | { every: 'workday' }
+  | { every: 'week'; days: number[] }         // one or more weekdays
+  | { every: '2weeks' }                       // every 14 days from the item's date
+  | { every: 'month'; day: number };          // 1..31; a short month uses its last day
 
 interface Settings {
   workdays: number[];          // default [1,2,3,4,5] (Mon–Fri)
@@ -164,7 +171,7 @@ interface Settings {
 type PastelKey = 'clay'|'peach'|'butter'|'sage'|'mint'|'sky'|'lavender'|'rose'|'stone';
 ```
 
-Only `check` items can have `due` or `priority`. If one of those is applied to a bullet or text item, convert it to `check` automatically, with a smooth morph from the marker to the circle.
+Only `check` items can have `due`, `priority`, or `repeat`. If one of those is applied to a bullet or text item, convert it to `check` automatically, with a smooth morph from the marker to the circle.
 
 ---
 
@@ -311,9 +318,19 @@ Each row has, from left to right: a drag handle (visible on hover, in the left g
   - Quick options: Today, Tomorrow (next workday), Next Monday, In a week, Clear.
   - A natural-language input ("Type a date…") with a live preview.
   - A compact month calendar where weekends and holidays are dimmed.
+  - **Repeat…** below the quick options, with the current rule as its hint ("Every workday", or "Never"). It opens the repeat view in the same popover (§5.7).
 
 ### 5.6 Collapsed card
 A collapsed card shows only the title row, the status row, and a summary line ("5 open · 2 today · 1 due soon", 12 px `--text-3`). Height animates with Motion `layout` (260 ms).
+
+### 5.7 Repeating items (D-179)
+- A check item can repeat: **every workday** (the board's workdays, skipping holidays, §4), **every week** on one or more weekdays, **every 2 weeks** (from its date), or **every month** on a day (the 31st falls on a short month's last day).
+- **Setting it.** The date picker's **Repeat…** opens a view with Back, a radio list (Never, Every workday, Every week, Every 2 weeks, Every month, each with its "on …" hint), weekday toggles for Every week (Monday first; full day names for screen readers; the last one can't be turned off), a live line ("Repeats every week on Mon, Thu"), and **Done**. Choosing a rule moves the date to the rule's first day on or after it (or today, when there was no date). **Never** keeps the date. Clearing the date stops the repeat. Turning the item into a bullet or text drops it.
+- **On the row.** An open repeating item shows a small ↻ after its pill or chip: `--text-3`, no fill, 12 px, with a tooltip and an accessible name ("Repeats every workday"). It never outranks the plan pills. A done occurrence shows none.
+- **Checking it off.** The checked occurrence stays done, so Done today, the archive, and history stay true. A new open occurrence appears right after it, with the same text, indent, and rule, dated the first rule day after both its date and the day it got done (finishing a late one doesn't spawn another late one). Its id is `{series}~{date}`, so two devices that check the same occurrence offline make the same next one.
+- **Unchecking it.** If the next occurrence is untouched, it's removed. If it was already edited or done, it stays and the reopened row stops repeating, so there's only ever one live series.
+- **Sync (§2.2).** Newest-wins per item, plus one rule: when one copy of an occurrence is done and the other is open, and the series already has a newer open occurrence, the done copy wins (keeping any newer text), so an edit on another device can't reopen a finished occurrence.
+- Copies (§9.3) say "repeats every …" after the date.
 
 ---
 
@@ -390,7 +407,7 @@ When a pill appears, it scales from .8 to 1 with a small spring bounce (`bounce:
 - **Header** (56 px, sticky, turns glass after you scroll 8 px):
   - Left: the "Projects" wordmark in `--font-wordmark` (20 px, weight 600, −0.02em).
   - Center: the search pill "Search ⌘K".
-  - Right: "+ New project" (**N**), the sync dot, and a settings gear.
+  - Right: "+ New project" (**N**), the sync dot, and a settings gear. Under 900 px, a quick-add **+** comes last (§10.1).
 - **New project**: a card animates in at the start of the board (scale .96→1 plus fade) with the title focused. Pressing Esc on an empty title removes it.
 - **Reordering cards**: a grip "⋮⋮" appears at the top center of the card header on hover; drag it to reorder.
   - The other cards reflow with Motion `layout`.
@@ -399,7 +416,7 @@ When a pill appears, it scales from .8 to 1 with a small spring bounce (`bounce:
 - **⌘K palette**:
   - A centered glass panel, 560 px wide.
   - It fuzzy-searches project titles, statuses, and items, with results grouped by project. Enter jumps to the result and highlights it.
-  - Commands: New project, Toggle theme, Sync now, Show archived, Export JSON, Settings.
+  - Commands: New project, Toggle theme, Sync now, Show archived, Export JSON, New item… (§10.1), Settings. Copy board / Today as Markdown / text (§9.3) show once you type, so the empty list stays short.
 - **Undo** (⌘Z) works for every destructive action, including deletions and archiving.
 
 ### 9.1 Notice budget (D-175)
@@ -420,6 +437,12 @@ When a pill appears, it scales from .8 to 1 with a small spring bounce (`bounce:
   - **More settings**, a disclosure button (`aria-expanded`, a chevron that turns, no layout animation): History and Setup (Run setup again). It's open from the start when Settings was opened for History. On the demo it shows only when there is something in it.
 - A group label is small, tracked, uppercase, and gray (the rail's section-label idiom), with `role="group"` named by it. It is not a heading, so the sections keep their `h3`s and every `data-settings-section` target, and the tour's spotlights find them as before.
 
+### 9.3 Copy as Markdown or text (D-180)
+- **Where.** A card's ⋯ menu: **Copy as Markdown**, **Copy as text**, and **Include done items** (a checkbox item, remembered on this device, off by default). ⌘K: **Copy board as Markdown / text** and **Copy Today as Markdown / text**.
+- **What.** A card: its title, its current status with the date, its open items in board order with their plan ("Today, #1", "Address, 2 days overdue", "Tomorrow", "due Fri", "repeats every workday"), indents, bullets and notes, and, when asked, its done items (not ones already archived). The board: a dated heading, then every live card in board order. Today: the rail's Address, Today (numbered first), and Tomorrow sections with each item's card, and, when asked, Done today.
+- **Markdown** uses `#`/`##` headings, `- [ ]` / `- [x]` tasks, and `- ` bullets, and escapes a note line that would otherwise turn into a heading or list. **Text** is for chat: `○` open, `✓` done, `•` bullets, no markup.
+- **How.** The Clipboard API inside the click, then a toast ("Copied as Markdown"). When the browser refuses (no permission, an http page), the same text downloads as `project-board-{name}-{date}.md` (or `.txt`) and the toast says so. The formatter is pure (`src/logic/exportText.ts`).
+
 ---
 
 ## 10. Responsive
@@ -429,6 +452,12 @@ When a pill appears, it scales from .8 to 1 with a small spring bounce (`bounce:
 | ≥ 1280 | Masonry board plus a 300 px rail |
 | 900–1279 | Masonry board plus a 260 px rail |
 | < 900 | One-column cards. A bottom segmented control switches **Board / Today** (glass). Hover actions become a **tap on the row**, which shows the action bar. Long-press opens the context menu. Touch targets are ≥ 40 px. |
+
+### 10.1 Quick add on a phone (D-181)
+- **The +.** Under 900 px the header ends with a **+** ("New item"): a 32 px white disc with the card shadow and an ink plus, in a 40 px target. It's the one filled control in the phone header, quieter than the plan pills. New project becomes a folder-plus icon there. On wider screens there's no +; ⌘K's **New item…** opens the same sheet.
+- **The sheet.** A reading-glass sheet (D-173) anchored to the top (under the safe area), so the iPhone keyboard never covers it. It's titled "New item" and has: one field ("What needs doing?", 16 px so iOS doesn't zoom, focused within the tap so the keyboard opens), a native card picker (**Inbox** first, then cards by last edit; a chosen card shows its project dot), **No date / Today / Tomorrow** (the next workday's name when that isn't tomorrow), and **Add**. Enter adds. Esc, ×, or a tap outside closes it, and focus goes back. Inline tokens work as in rows (`@fri`, `!1`). It opens on the card it last saved into.
+- **Saving.** One undo step, then a toast "Added to {card}" with Undo. It saves like any edit and syncs through GitHub when sync is on; no bridge is needed. **Inbox** is an ordinary card named "Inbox", made on first use with the fixed id `inbox`, so two phones that make it offline end up with one card.
+- **Home screen.** The manifest's `shortcuts` has **New item** (`./?add=1`), and the same link works from an iPhone home-screen bookmark. `?add=1` opens the sheet once the board loads and is then removed from the address. iOS doesn't support the Web Share Target API, so there's no share-sheet entry.
 
 ---
 
@@ -573,6 +602,9 @@ When a pill appears, it scales from .8 to 1 with a small spring bounce (`bounce:
 11. ⌘K search, then jump. Collapse and expand. Archive and restore a project. Drag-reorder cards (pointer and keyboard).
 12. Sync with the GitHub API mocked via `page.route`: first-run init, push, pull, 409 conflict merge, offline queue then reconnect, and error state. Assert the token never appears in the DOM, console, or network bodies other than the `Authorization` header.
 13. Dark mode and a mobile viewport (390×844): tab switching, and tapping a row shows the actions.
+14. Repeat (§5.7): set a weekly rule with two days from the picker, see ↻ and its name, check it off and see the next date, uncheck and see one open row again; Never keeps the date.
+15. Copy (§9.3), with the clipboard stubbed: a card as Markdown, then as text with done items; ⌘K board and Today; a refused clipboard downloads the file.
+16. Quick add (§10.1) at 390×844 with an iPhone user agent: the header + into a new Inbox for today with Undo; a chosen card for tomorrow, remembered next time; the `?add=1` shortcut in standalone mode on a real board, surviving a reload.
 
 ### 14.3 Visual regression and quality gates
 - `toHaveScreenshot` on the seeded demo board (`?demo=1`, fixed clock) in light and dark × 1440 px and 390 px, plus states: hover row, history popover, date picker, ⌘K, rail drag in progress, Address row, and a collapsed card.

@@ -1,6 +1,9 @@
-import { Archive, CalendarDays, Check, ChevronsDownUp, ChevronsUpDown, MoreHorizontal, Trash2 } from 'lucide-react';
+import { Archive, CalendarDays, Check, ChevronsDownUp, ChevronsUpDown, Copy, MoreHorizontal, Square, SquareCheck, Trash2, Type } from 'lucide-react';
 import { memo, useRef, useState, type CSSProperties } from 'react';
 import { sameFields } from '../../lib/memo';
+import type { ExportFormat } from '../../logic/exportText';
+import { copyExport } from '../../store/actions';
+import { getCopyDone, setCopyDone } from '../../store/prefs';
 import { archiveProject, deleteProject, setCollapsed, setProjectColor } from '../../logic/ops';
 import { PASTEL_KEYS, type PastelKey, type Project } from '../../logic/schema';
 import { useBoard } from '../../store/board';
@@ -19,6 +22,7 @@ function CardMenuView({ project }: { project: Project }) {
   const trigger = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  const [withDone, setWithDone] = useState(getCopyDone);
   const name = project.title || 'Untitled';
 
   const close = () => {
@@ -38,6 +42,16 @@ function CardMenuView({ project }: { project: Project }) {
   const keywords = () => {
     close();
     useUi.getState().openSheet({ kind: 'match', eventTitle: null, projectId: project.id });
+  };
+
+  const copy = (format: ExportFormat) => {
+    close();
+    copyExport({ kind: 'project', id: project.id }, format);
+  };
+
+  const toggleDone = () => {
+    setCopyDone(!withDone);
+    setWithDone(!withDone);
   };
 
   const archive = () => {
@@ -117,6 +131,22 @@ function CardMenuView({ project }: { project: Project }) {
           <CalendarDays size={14} strokeWidth={1.75} aria-hidden="true" />
           Meeting keywords…
         </button>
+        <div className={styles.separator} role="separator" />
+        <button type="button" role="menuitem" className={styles.item} onClick={() => copy('markdown')}>
+          <Copy size={14} strokeWidth={1.75} aria-hidden="true" />
+          Copy as Markdown
+        </button>
+        <button type="button" role="menuitem" className={styles.item} onClick={() => copy('text')}>
+          <Type size={14} strokeWidth={1.75} aria-hidden="true" />
+          Copy as text
+        </button>
+        <button type="button" role="menuitemcheckbox" aria-checked={withDone} className={styles.item} onClick={toggleDone}>
+          <span className={styles.tick} aria-hidden="true">
+            {withDone ? <SquareCheck size={14} strokeWidth={1.75} /> : <Square size={14} strokeWidth={1.75} />}
+          </span>
+          Include done items
+        </button>
+        <div className={styles.separator} role="separator" />
         <button type="button" role="menuitem" className={styles.item} onClick={archive}>
           <Archive size={14} strokeWidth={1.75} aria-hidden="true" />
           Archive project

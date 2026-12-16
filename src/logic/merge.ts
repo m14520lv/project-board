@@ -1,3 +1,4 @@
+import { settleRepeats } from './repeat';
 import { flattenStatus, normalizeStatus } from './status';
 import type { BoardData, Item, Project, StatusEntry } from './schema';
 import { replaceBoard } from './transfer';
@@ -35,7 +36,7 @@ const later = (a: string, b: string) => (a.localeCompare(b) >= 0 ? a : b);
 
 function mergeProject(a: Project, b: Project): Project {
   const fields = pick(a, b);
-  const items = mergeById<Item>(a.items, b.items);
+  const items = settleRepeats(a.items, b.items, mergeById<Item>(a.items, b.items));
   const status = normalizeStatus(mergeById<StatusEntry>(flattenStatus(a.status), flattenStatus(b.status)));
   const link = a.trackerUpdatedAt.localeCompare(b.trackerUpdatedAt) >= 0 ? a : b;
   return {

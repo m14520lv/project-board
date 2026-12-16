@@ -105,6 +105,43 @@ const states = {
     await page.waitForTimeout(400);
     return true;
   },
+  'repeat-picker': async (page) => {
+    await page.locator('li[data-item-id]').filter({ hasText: 'Draft the launch-day checklist' }).locator('textarea').focus();
+    await page.keyboard.press('Alt+KeyD');
+    await page.locator('[data-repeat-open]').click();
+    await page.getByText('Every week', { exact: true }).click();
+    await page.waitForTimeout(400);
+    return true;
+  },
+  'repeat-row': async (page) => {
+    await page.locator('li[data-item-id]').filter({ hasText: 'Draft the launch-day checklist' }).locator('textarea').focus();
+    await page.keyboard.press('Alt+KeyD');
+    await page.locator('[data-repeat-open]').click();
+    await page.getByText('Every workday', { exact: true }).click();
+    await page.getByRole('button', { name: 'Done', exact: true }).click();
+    await page.waitForTimeout(400);
+    return true;
+  },
+  'quick-add': async (page, vp) => {
+    if (vp.width < 900) {
+      await page.getByRole('banner').getByRole('button', { name: 'New item' }).tap();
+    } else {
+      await page.keyboard.press('ControlOrMeta+k');
+      await page.getByRole('combobox').fill('new item');
+      await page.keyboard.press('Enter');
+    }
+    await page.getByRole('textbox', { name: 'What needs doing?' }).fill('Call the venue about parking');
+    await page.waitForTimeout(400);
+    return true;
+  },
+  'quick-add-card': async (page, vp) => {
+    if (vp.width >= 900) return false;
+    await page.getByRole('banner').getByRole('button', { name: 'New item' }).tap();
+    await page.getByRole('combobox', { name: 'Card' }).selectOption({ label: 'Vendor contract renewal' });
+    await page.getByRole('button', { name: 'Today', exact: true }).tap();
+    await page.waitForTimeout(400);
+    return true;
+  },
   'priority-menu': async (page) => {
     await page.locator('li[data-item-id]').filter({ hasText: 'Finalize pricing page copy' }).getByRole('button', { name: 'Priority 1' }).click();
     await page.waitForTimeout(400);
@@ -279,6 +316,7 @@ for (const scheme of ['light', 'dark']) {
       await page.clock.install({ time: NOW });
       await page.goto(new URL('?demo=1', base).href);
       await page.evaluate(() => document.fonts.ready);
+      await page.getByRole('main', { name: 'Board' }).locator('article').first().waitFor();
       if (await run(page, vp)) {
         const file = fileURLToPath(new URL(`${state}-${scheme}-${vp.name}.png`, outDir));
         // Phones get the viewport, as seen: a full-page capture paints the fixed tab bar mid-page.

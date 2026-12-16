@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { makeBoard, makeItem, makeProject, makeStatus, T0 } from '../test/factories';
-import { CURRENT_SCHEMA_VERSION, defaultSettings, emptyBoard, migrate, migrateV1, migrateV2, migrateV3, parseBoard } from './schema';
+import { CURRENT_SCHEMA_VERSION, defaultSettings, emptyBoard, migrate, migrateV1, migrateV2, migrateV3, migrateV4, parseBoard } from './schema';
 
 describe('parseBoard', () => {
   it('treats nullish and {} as not initialized (D-41)', () => {
@@ -178,7 +178,7 @@ describe('v3 → v4 (D-128)', () => {
     const r = parseBoard(JSON.parse(JSON.stringify(v3(items))));
     expect(r.kind).toBe('ok');
     if (r.kind !== 'ok') return;
-    expect(r.data.schemaVersion).toBe(4);
+    expect(r.data.schemaVersion).toBe(CURRENT_SCHEMA_VERSION);
     expect(r.data.projects[0]!.items.map((i) => [i.id, i.due, i.plannedFor, i.autoPlanDismissed])).toEqual([
       ['p', '2026-12-03', null, false],
       ['o', '2026-12-03', null, false],
@@ -190,6 +190,41 @@ describe('v3 → v4 (D-128)', () => {
   it('tolerates odd shapes', () => {
     expect(migrateV3({ projects: 'nope' })).toEqual({ projects: 'nope' });
     expect(migrateV3({ projects: [3, { items: 'x' }, { items: [7] }] })).toEqual({ projects: [3, { items: 'x' }, { items: [7] }] });
+  });
+});
+
+describe('v4 → v5: recurring items (§5.7)', () => {
+  const { repeat: _r, ...plain } = makeItem({ id: 'a' });
+  const v4 = (items: object[]) => ({ ...makeBoard(), schemaVersion: 4, projects: [{ ...makeProject(), items }] });
+
+  it('starts every item without a repeat', () => {
+    const r = parseBoard(JSON.parse(JSON.stringify(v4([plain]))));
+    expect(r.kind).toBe('ok');
+    if (r.kind !== 'ok') return;
+    expect(r.data.schemaVersion).toBe(5);
+    expect(r.data.projects[0]!.items[0]!.repeat).toBeNull();
+  });
+
+  it('reads each rule and rejects malformed ones', () => {
+    const rules = [{ every: 'workday' }, { every: 'week', days: [1, 4] }, { every: '2weeks' }, { every: 'month', day: 31 }];
+    const board = { ...makeBoard([makeProject({ items: [] })]), projects: [{ ...makeProject(), items: rules.map((repeat, n) => ({ ...plain, id: `r${n}`, repeat })) }] };
+    const ok = parseBoard(JSON.parse(JSON.stringify(board)));
+    expect(ok.kind === 'ok' && ok.data.projects[0]!.items.map((i) => i.repeat)).toEqual(rules);
+    for (const bad of [{ every: 'week', days: [] }, { every: 'week', days: [7] }, { every: 'month', day: 0 }, { every: 'yearly' }]) {
+      const b = { ...board, projects: [{ ...makeProject(), items: [{ ...plain, repeat: bad }] }] };
+      expect(parseBoard(JSON.parse(JSON.stringify(b))).kind).toBe('error');
+    }
+  });
+
+  it('an app before v5 would refuse this board rather than drop the rules', () => {
+    expect(parseBoard({ ...makeBoard(), schemaVersion: 5 }, 4)).toMatchObject({ kind: 'error', message: expect.stringContaining('v5') });
+  });
+
+  it('tolerates odd shapes', () => {
+    expect(migrateV4({ projects: 'nope' })).toEqual({ projects: 'nope' });
+    expect(migrateV4({ projects: [3, { items: 'x' }, { items: [7, { repeat: { every: 'workday' } }] }] })).toEqual({
+      projects: [3, { items: 'x' }, { items: [7, { repeat: { every: 'workday' } }] }],
+    });
   });
 });
 

@@ -1,4 +1,4 @@
-import { CalendarDays, Hash } from 'lucide-react';
+import { CalendarDays, Hash, RotateCw } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   memo,
@@ -14,6 +14,7 @@ import {
 } from 'react';
 import { linkText, splitLinks } from '../../logic/links';
 import type { DueTone, PlanContext } from '../../logic/plan';
+import { describeRepeat } from '../../logic/repeat';
 import type { Item, ItemKind } from '../../logic/schema';
 import { findTokens } from '../../logic/tokens';
 import { dur, easeOut, springLayout, springPop } from '../../styles/motion';
@@ -93,6 +94,17 @@ function mirrorText(text: string, ctx: PlanContext, kept: ReadonlySet<string> | 
   return out;
 }
 
+/** §5.7: a quiet ↻ after the pill or date chip. The words are its name and tooltip; the icon alone is never the signal. */
+function RepeatMark({ label }: { label: string }) {
+  return (
+    <Tooltip content={label}>
+      <span className={styles.repeat} role="img" aria-label={label} data-repeat="">
+        <RotateCw size={12} strokeWidth={1.75} aria-hidden="true" />
+      </span>
+    </Tooltip>
+  );
+}
+
 /**
  * One row of the items document (§5.4): priority badge, the plan pill or date chip, marker, the text as a textarea over
  * its mirror (D-27), and the hover actions.
@@ -166,6 +178,7 @@ export const ItemRow = memo(function ItemRow(props: RowProps) {
           )
         )}
       </AnimatePresence>
+      {open && item.repeat && <RepeatMark label={`Repeats ${describeRepeat(item.repeat, item.due)}`} />}
       {item.kind !== 'text' && (
         <span className={styles.markerSlot} onPointerEnter={markerEnter} onPointerMove={markerMove} onPointerLeave={markerLeave}>
           {item.kind === 'check' ? (

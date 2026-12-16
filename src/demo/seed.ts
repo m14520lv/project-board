@@ -53,6 +53,7 @@ export function demoBoard(now: Date): BoardData {
       plannedFor: null,
       autoPlanDismissed: false,
       priority: null,
+      repeat: null,
       createdAt: daysAgo(14),
       updatedAt: daysAgo(14),
       ...over,

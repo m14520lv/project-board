@@ -22,6 +22,7 @@ export function makeItem(over: Partial<Item> = {}): Item {
     plannedFor: null,
     autoPlanDismissed: false,
     priority: null,
+    repeat: null,
     createdAt: T0,
     updatedAt: T0,
     ...over,

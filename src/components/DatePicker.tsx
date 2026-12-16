@@ -1,8 +1,10 @@
 import { addDays, addMonths, format, startOfMonth, startOfWeek } from 'date-fns';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, RotateCw } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { toISODate } from '../logic/format';
 import type { PlanContext } from '../logic/plan';
+import { describeRepeat, REPEAT_KINDS, repeatOn, ruleFor, WEEK_ORDER, type RepeatKind } from '../logic/repeat';
+import type { Repeat } from '../logic/schema';
 import { nextMonday, parseDate } from '../logic/tokens';
 import { isWorkday, toLocalDay } from '../logic/workdays';
 import { Popover } from './Popover';
@@ -16,6 +18,9 @@ interface Props {
   ctx: PlanContext;
   onPick: (due: string | null) => void;
   onClose: () => void;
+  /** §5.7 "Repeat…": shown when the row can repeat. */
+  repeat?: Repeat | null;
+  onRepeat?: (rule: Repeat | null) => void;
 }
 
 const WEEKDAYS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
@@ -26,15 +31,92 @@ const shift = (iso: string, days: number) => toISODate(addDays(toLocalDay(iso), 
 const shiftMonth = (iso: string, months: number) => toISODate(addMonths(toLocalDay(iso), months));
 
 /** The due-date picker (§5.5): quick options, a natural-language field, and a keyboard-driven month calendar. */
-export function DatePicker({ anchor, open, value, ctx, onPick, onClose }: Props) {
+export function DatePicker({ anchor, open, value, ctx, onPick, onClose, repeat = null, onRepeat }: Props) {
+  const [view, setView] = useState<'date' | 'repeat'>('date');
+  useEffect(() => {
+    if (!open) setView('date');
+  }, [open]);
   return (
-    <Popover anchor={anchor} open={open} onClose={onClose} label="Due date" className={styles.popover}>
-      <PickerBody value={value} ctx={ctx} onPick={onPick} />
+    <Popover anchor={anchor} open={open} onClose={onClose} label={view === 'repeat' ? 'Repeat' : 'Due date'} className={styles.popover}>
+      {view === 'repeat' && onRepeat ? (
+        <RepeatBody value={value} ctx={ctx} repeat={repeat} onRepeat={onRepeat} onBack={() => setView('date')} />
+      ) : (
+        <PickerBody value={value} ctx={ctx} onPick={onPick} repeat={repeat} onOpenRepeat={onRepeat ? () => setView('repeat') : undefined} />
+      )}
     </Popover>
   );
 }
 
-function PickerBody({ value, ctx, onPick }: Pick<Props, 'value' | 'ctx' | 'onPick'>) {
+const REPEAT_LABEL: Record<RepeatKind, string> = { workday: 'Every workday', week: 'Every week', '2weeks': 'Every 2 weeks', month: 'Every month' };
+const DAY_FULL = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
+/** §5.7: Never, every workday, weekly on chosen days, every 2 weeks, or monthly; Done applies it. */
+function RepeatBody({ value, ctx, repeat, onRepeat, onBack }: { value: string | null; ctx: PlanContext; repeat: Repeat | null; onRepeat: (rule: Repeat | null) => void; onBack: () => void }) {
+  const start = value ?? ctx.today;
+  const [kind, setKind] = useState<RepeatKind | null>(repeat?.every ?? null);
+  const [days, setDays] = useState<number[]>(repeat?.every === 'week' ? repeat.days : [toLocalDay(start).getDay()]);
+  const rule = (k: RepeatKind): Repeat => (k === 'week' ? { every: 'week', days } : ruleFor(k, start));
+  const done = () => onRepeat(kind === null ? null : rule(kind));
+  const toggleDay = (d: number) => setDays((now) => (now.includes(d) ? (now.length > 1 ? now.filter((x) => x !== d) : now) : [...now, d]));
+
+  return (
+    <div
+      className={styles.body}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' && e.target instanceof HTMLInputElement) {
+          e.preventDefault();
+          done();
+        }
+      }}
+    >
+      <div className={styles.repeatHead}>
+        <button type="button" className={styles.nav} aria-label="Back to dates" onClick={onBack}>
+          <ChevronLeft size={14} strokeWidth={2} aria-hidden="true" />
+        </button>
+        <span className={styles.month} id="repeat-title">
+          Repeat
+        </span>
+      </div>
+      <div className={styles.quick} role="radiogroup" aria-labelledby="repeat-title">
+        {([null, ...REPEAT_KINDS] as const).map((k) => (
+          <label key={k ?? 'never'} className={`${styles.option} ${styles.repeatOption}`}>
+            <input
+              type="radio"
+              name="repeat"
+              className="sr-only"
+              checked={kind === k}
+              onChange={() => setKind(k)}
+              {...(kind === k ? { 'data-autofocus': '' } : {})}
+            />
+            <span>{k === null ? 'Never' : REPEAT_LABEL[k]}</span>
+            <span className={styles.hint}>{k === null ? '' : repeatOn(rule(k), start)}</span>
+            <span className={styles.checked}>{kind === k && <Check size={14} strokeWidth={2} aria-hidden="true" />}</span>
+          </label>
+        ))}
+      </div>
+      {kind === 'week' && (
+        <div className={styles.days} role="group" aria-label="On these days">
+          {WEEK_ORDER.map((d) => (
+            <button key={d} type="button" className={styles.dayToggle} aria-pressed={days.includes(d)} onClick={() => toggleDay(d)}>
+              <span aria-hidden="true">{WEEKDAYS[d]}</span>
+              <span className="sr-only">{DAY_FULL[d]}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      <p className={styles.preview} aria-live="polite">
+        {kind === null ? 'Doesn’t repeat' : `Repeats ${describeRepeat(rule(kind), start)}`}
+      </p>
+      <div className={styles.repeatFoot}>
+        <button type="button" className={styles.done} onClick={done}>
+          Done
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function PickerBody({ value, ctx, onPick, repeat, onOpenRepeat }: Pick<Props, 'value' | 'ctx' | 'onPick'> & { repeat: Repeat | null; onOpenRepeat: (() => void) | undefined }) {
   const [text, setText] = useState('');
   const [active, setActive] = useState(value ?? ctx.today);
   // "Couldn't read that date" waits for a pause, so it doesn't flash while a valid date is still being typed.
@@ -124,6 +206,15 @@ function PickerBody({ value, ctx, onPick }: Pick<Props, 'value' | 'ctx' | 'onPic
             <span className={styles.hint}>{short(q.iso)}</span>
           </button>
         ))}
+        {onOpenRepeat && (
+          <button type="button" className={styles.option} onClick={onOpenRepeat} aria-haspopup="dialog" data-repeat-open="">
+            <span className={styles.repeatLabel}>
+              <RotateCw size={13} strokeWidth={1.75} aria-hidden="true" />
+              Repeat…
+            </span>
+            <span className={styles.hint}>{repeat ? describeRepeat(repeat, value).replace(/^every /, 'Every ') : 'Never'}</span>
+          </button>
+        )}
         {value && (
           <button type="button" className={styles.option} onClick={() => onPick(null)}>
             <span>Clear</span>

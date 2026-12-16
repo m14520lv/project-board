@@ -1,12 +1,33 @@
 import type { LucideIcon } from 'lucide-react';
-import { Archive, BellOff, CalendarClock, Circle, CircleCheck, Download, Folder, LogOut, NotebookPen, Plus, Quote, RefreshCw, ScrollText, Search, Settings, Sparkles, SunMoon } from 'lucide-react';
+import {
+  Archive,
+  BellOff,
+  CalendarClock,
+  Circle,
+  CircleCheck,
+  CirclePlus,
+  Copy,
+  Download,
+  Folder,
+  LogOut,
+  NotebookPen,
+  Plus,
+  Quote,
+  RefreshCw,
+  ScrollText,
+  Search,
+  Settings,
+  Sparkles,
+  SunMoon,
+  Type,
+} from 'lucide-react';
 import { AnimatePresence, motion, useIsPresent } from 'motion/react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { highlightParts, rankCommands, searchBoard, type Command, type Range, type SearchHit } from '../logic/search';
 import { useAiAvailability } from '../assist/engine';
 import { mute } from '../assist/useAssist';
-import { exportBoard, leaveDemo, newProject, openCapture, openSettings, showArchived, syncNow, toggleTheme } from '../store/actions';
+import { copyExport, exportBoard, leaveDemo, newProject, openCapture, openQuickAdd, openSettings, showArchived, syncNow, toggleTheme } from '../store/actions';
 import { useBoard } from '../store/board';
 import { useUi, type JumpTarget } from '../store/ui';
 import { dur, easeOut } from '../styles/motion';
@@ -20,6 +41,8 @@ interface PaletteCommand extends Command {
   ai?: boolean;
   /** Only on the demo board. */
   demo?: boolean;
+  /** Only once something is typed, so the empty palette stays short (D-180). */
+  typed?: boolean;
   run: () => void;
 }
 
@@ -31,6 +54,11 @@ const COMMANDS: readonly PaletteCommand[] = [
   { id: 'sync', label: 'Sync now', keywords: 'github push pull upload', icon: RefreshCw, run: syncNow },
   { id: 'archived', label: 'Show archived', keywords: 'archive drawer projects restore', icon: Archive, run: showArchived },
   { id: 'export', label: 'Export JSON', keywords: 'backup download save file', icon: Download, run: exportBoard },
+  { id: 'copy-board-md', label: 'Copy board as Markdown', keywords: 'export share clipboard md notes doc', typed: true, icon: Copy, run: () => copyExport({ kind: 'board' }, 'markdown') },
+  { id: 'copy-board-text', label: 'Copy board as text', keywords: 'export share clipboard plain chat message', typed: true, icon: Type, run: () => copyExport({ kind: 'board' }, 'text') },
+  { id: 'copy-today-md', label: 'Copy Today as Markdown', keywords: 'export share clipboard md rail plan standup', typed: true, icon: Copy, run: () => copyExport({ kind: 'today' }, 'markdown') },
+  { id: 'copy-today-text', label: 'Copy Today as text', keywords: 'export share clipboard plain chat rail plan standup', typed: true, icon: Type, run: () => copyExport({ kind: 'today' }, 'text') },
+  { id: 'quick-add', label: 'New item…', keywords: 'add task todo capture quick inbox', icon: CirclePlus, run: () => openQuickAdd() },
   { id: 'capture', label: 'Capture with AI', keywords: 'ai photo screenshot picture prompt paste import add items', icon: Sparkles, hint: 'C', ai: true, run: openCapture },
   {
     id: 'notes',
@@ -149,7 +177,7 @@ function Palette() {
       });
     }
     const commands = rankCommands(
-      COMMANDS.filter((c) => (!c.ai || aiOn) && (!c.demo || demo)),
+      COMMANDS.filter((c) => (!c.ai || aiOn) && (!c.demo || demo) && (!c.typed || query.trim() !== '')),
       query,
     );
     if (commands.length > 0) {
