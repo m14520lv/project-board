@@ -1,0 +1,31 @@
+/* §17.7 the bridge update line (D-177): one gray line under the bridge's buttons, never louder than a hint. */
+.update {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 6px;
+  color: var(--text-3);
+  font: var(--font-control);
+  text-wrap: pretty;
+}
+
+.line svg {
+  flex: none;
+}
+
+/* Update now reads as part of the line: its size and baseline, one weight up. */
+.line button {
+  font: inherit;
+  font-weight: var(--fw-semibold);
+}
+
+.warn svg {
+  color: var(--warn-text);
+}

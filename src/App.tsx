@@ -16,6 +16,7 @@ import { newProject, openSettings } from './store/actions';
 import { planContext } from './logic/plan';
 import { startBoard, useBoard } from './store/board';
 import { startSync } from './sync/engine';
+import { BridgeTooOldBanner } from './components/tracker/BridgeTooOldBanner';
 import { LoginBanner } from './components/tracker/LoginBanner';
 import { startTracker } from './tracker/engine';
 import { startBackup } from './backup/engine';
@@ -82,6 +83,7 @@ export function App() {
       <div className={styles.app}>
         <Header onNewProject={newProject} onOpenSearch={openPalette} onOpenSettings={openSettingsPanel} />
         <LoginBanner />
+        <BridgeTooOldBanner />
         <div className={styles.layout}>
           <main id="board" className={styles.board} aria-label="Board" hidden={isMobile && view !== 'board'}>
             {mode !== 'loading' &&

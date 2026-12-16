@@ -1,4 +1,5 @@
 import type { AiRequest } from '../logic/ai';
+import { readBuild, type BridgeBuild } from '../logic/bridgeUpdate';
 import { readBridgeEvents } from '../logic/calendar';
 import { readNetwork, type BridgeNetwork } from '../logic/network';
 import { readSignInInfo, type GitHubSignInInfo } from '../logic/githubAuth';
@@ -47,6 +48,8 @@ export type BridgeErrorKind =
   | 'bad_request'
   | 'github_setup'
   | 'signed_out'
+  | 'busy'
+  | 'blocked'
   | 'error';
 
 export class BridgeError extends Error {
@@ -54,6 +57,8 @@ export class BridgeError extends Error {
     readonly kind: BridgeErrorKind,
     /** For needs_connect: the https page that grants calendar (or chat) access. */
     readonly connectUrl: string | null = null,
+    /** For blocked: why the bridge can't update itself (D-177). */
+    readonly reason: string | null = null,
   ) {
     super(kind);
   }
@@ -81,6 +86,8 @@ export interface BridgeInfo {
   statusDraft: boolean;
   /** Sign in with GitHub for sync (D-168): offered once the bridge's owner has set up its GitHub App. */
   github: GitHubSignInInfo;
+  /** Which code runs, its contract, and whether a newer bridge is ready (D-177). */
+  build: BridgeBuild;
 }
 
 export function getToken(): string | null {
@@ -124,6 +131,7 @@ export function readInfo(raw: unknown): BridgeInfo | null {
     },
     statusDraft: r.statusDraft === true,
     github: readSignInInfo((r.capabilities as Record<string, unknown> | undefined)?.github, r.github),
+    build: readBuild(r),
   };
 }
 
@@ -151,6 +159,8 @@ const KINDS: Record<string, BridgeErrorKind> = {
   too_large: 'bad_request',
   github_setup: 'github_setup',
   signed_out: 'signed_out',
+  busy: 'busy',
+  blocked: 'blocked',
 };
 
 export async function call(path: string, init: RequestInit = {}, timeoutMs = READ_TIMEOUT_MS, signal?: AbortSignal): Promise<unknown> {
@@ -186,9 +196,9 @@ async function request(origin: string, path: string, init: RequestInit, timeoutM
     // Non-JSON error page: fall through to the status.
   }
   if (res.ok) return body;
-  const err = body && typeof body === 'object' ? (body as { error?: unknown; connectUrl?: unknown }) : {};
+  const err = body && typeof body === 'object' ? (body as { error?: unknown; connectUrl?: unknown; reason?: unknown }) : {};
   const kind = (typeof err.error === 'string' && KINDS[err.error]) || (res.status === 401 ? 'unpaired' : 'error');
-  throw new BridgeError(kind, kind === 'needs_connect' ? httpsUrl(err.connectUrl) : null);
+  throw new BridgeError(kind, kind === 'needs_connect' ? httpsUrl(err.connectUrl) : null, typeof err.reason === 'string' ? err.reason.slice(0, 40) : null);
 }
 
 /**
@@ -312,6 +322,11 @@ export const githubDeviceStart = (): Promise<unknown> => postJson('/github/devic
 export const githubDevicePoll = (flow: string): Promise<unknown> => postJson('/github/device/poll', { flow });
 export const githubDeviceCancel = (flow: string): Promise<unknown> => postJson('/github/device/cancel', { flow }, 4000);
 export const githubRefresh = (refreshToken: string): Promise<unknown> => postJson('/github/refresh', { refreshToken });
+
+/** D-177: the bridge updates itself in the background, then restarts; `/health` reports the progress. */
+export async function startUpdate(): Promise<void> {
+  await postJson('/update', {}, 10_000);
+}
 
 export async function revoke(): Promise<void> {
   await call('/pair', { method: 'DELETE' }, 4000);

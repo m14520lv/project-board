@@ -12,6 +12,7 @@ import trackerStyles from '../tracker/Tracker.module.css';
 import { isStandaloneWindow } from '../../tracker/bridge';
 import { BridgeReachHelp } from './BridgeReachHelp';
 import { BridgeRequirement } from './BridgeRequirement';
+import { BridgeUpdateLine } from './BridgeUpdateLine';
 import styles from '../SettingsPanel.module.css';
 
 /** Everything that runs through the bridge: one requirements line speaks for all of them (§9.1). */
@@ -157,6 +158,7 @@ export function TrackerSettings() {
               </button>
             )}
           </div>
+          {paired && <BridgeUpdateLine />}
           {t.pairingUrl && (
             <p className={styles.hint}>
               {isStandaloneWindow()

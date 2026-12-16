@@ -528,6 +528,13 @@
   font: var(--font-control);
 }
 
+/* The words keep the icon's row on a phone; the button is what wraps. */
+.banner > span {
+  flex: 1 1 16rem;
+  min-width: 0;
+  max-width: max-content;
+}
+
 .banner code {
   font: inherit;
   font-weight: var(--fw-semibold);

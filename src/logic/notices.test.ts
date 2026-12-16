@@ -19,4 +19,10 @@ describe('pickNotice (§9.1 notice budget)', () => {
   it('ranks data safety first', () => {
     expect(NOTICE_PRIORITY[0]).toBe('backup');
   });
+
+  it('puts a bridge too old for the app after data safety and before its sign-in', () => {
+    expect(pickNotice({ 'bridge-too-old': true })).toBe('bridge-too-old');
+    expect(pickNotice({ backup: true, 'bridge-too-old': true, 'bridge-login': true })).toBe('backup');
+    expect(pickNotice({ 'bridge-too-old': true, 'bridge-login': true })).toBe('bridge-too-old');
+  });
 });

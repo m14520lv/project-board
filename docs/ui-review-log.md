@@ -4,6 +4,24 @@ Screenshot review loop (SPEC §14.4), run after every milestone with at least 2 
 
 ---
 
+## Bridge updates (2026-12-16, D-177)
+
+### Pass 1
+States, each with FakeBridge: Settings → Work tracker with an update available, while updating, after "Bridge updated", and the manual state (blocked, with the command). Also the header's "too old" banner, plus the demo board. Light and dark, 1440 and 390, Chromium.
+
+| # | Checklist item | Finding | Fix |
+|---|---|---|---|
+| 1 | Alignment / intentional details | "Update now" used the link button's smaller meta size, so it sat below the line's baseline and read as a separate control. | Inside the line it takes the line's font and steps up only in weight. |
+| 2 | No orphans | At 390 the banner's warning icon sat alone on its own row, with the words wrapping under it. The sign-in banner shares the style and had the same problem. | The words keep the icon's row and the button wraps instead. Desktop is unchanged: the words never grow past their own width. |
+| 3 | Calm copy | The manual line said "its folder" twice ("…its folder has local changes. Once that's fixed, run this in its folder:"). | "Once that's fixed, run:" |
+
+Checked and kept: the quiet line is gray (`--text-3`), smaller than the Sync now and Disconnect buttons, and nothing on the board changes while an update is available. Only a contract mismatch reaches the header, in amber with a ⚠ and the words for what breaks. The spinner stops under reduced motion. The demo board itself is unchanged by this work.
+
+### Pass 2
+All three are fixed in both modes and at both widths. No further issues.
+
+---
+
 ## Draft my update, and the end-of-session review (2026-12-16, D-176)
 
 ### Pass 1: the draft panel
