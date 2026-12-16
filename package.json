@@ -23,6 +23,8 @@
     "e2e:update": "playwright test --grep @visual --update-snapshots",
     "screens": "node scripts/screens.mjs",
     "icons": "node scripts/icons.mjs",
+    "mac:build": "sh mac/build.sh",
+    "mac:test": "sh mac/test-build.sh",
     "check:secrets": "sh .githooks/pre-commit --all"
   },
   "dependencies": {

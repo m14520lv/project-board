@@ -26,9 +26,29 @@ export function dockBrowser(ua: string): DockBrowser {
   return 'other';
 }
 
-/** Only on a Mac, only in a browser tab (never inside the installed app), and only until dismissed. Never on the demo. */
+/** The downloadable Mac app (D-172) adds this token to its Safari user agent. */
+export function isMacApp(ua: string): boolean {
+  return /\bProjectBoardMac\//.test(ua);
+}
+
+/** Only on a Mac, only in a browser tab (never inside the Dock app or the Mac app), and only until dismissed. Never on the demo. */
 export function showDockNudge(env: DockEnv, dismissed: boolean, demo: boolean): boolean {
-  return !demo && !dismissed && !env.standalone && isMac(env);
+  return !demo && !dismissed && !env.standalone && !isMacApp(env.userAgent) && isMac(env);
+}
+
+export const MAC_APP_ASSET = 'Project-Board-mac.zip';
+const UPSTREAM_REPO = 'm14520lv/project-board';
+
+/**
+ * Where the Mac app downloads from: the newest GitHub Release of the repo this page is served from, so a fork's page
+ * offers the fork's own build (which opens the fork's site). `<owner>.github.io/<repo>/` → that repo; a user site
+ * (`<owner>.github.io/`) → `<owner>.github.io`; anywhere else (dev, a custom domain) → the upstream repo.
+ */
+export function macAppDownloadUrl(location: { hostname: string; pathname: string }): string {
+  const owner = /^([a-z0-9-]+)\.github\.io$/i.exec(location.hostname)?.[1];
+  const first = location.pathname.split('/').find(Boolean);
+  const repo = owner ? `${owner}/${first ?? `${owner}.github.io`}` : UPSTREAM_REPO;
+  return `https://github.com/${repo}/releases/latest/download/${MAC_APP_ASSET}`;
 }
 
 export interface DockSteps {

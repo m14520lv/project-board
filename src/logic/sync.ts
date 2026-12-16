@@ -95,7 +95,7 @@ export function defaultDeviceName(ua: string): string {
             : /Linux/.test(ua)
               ? 'Linux'
               : 'Device';
-  const browser = /Edg\//.test(ua) ? 'Edge' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : 'Browser';
+  const browser = /\bProjectBoardMac\//.test(ua) ? 'Mac app' : /Edg\//.test(ua) ? 'Edge' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : 'Browser';
   return `${os} · ${browser}`;
 }
 

@@ -4,6 +4,23 @@ Screenshot review loop (SPEC §14.4), run after every milestone with at least 2 
 
 ---
 
+## The Mac app (2026-12-15, D-172)
+
+### Pass 1
+States: Settings → Use it as a Mac app and the tour's Done stop, sync off, WebKit with a Mac Safari user agent, light and dark at 1440 and 390; plus the board inside the real app on this Mac (WKWebView snapshots: first launch with the tour, the board after creating a project, Settings with the bridge connected).
+
+| # | Checklist item | Finding | Fix |
+|---|---|---|---|
+| 1 | Intentional details | The two option labels didn't match: "Mac app" had no colon, "Dock app, built into Safari:" had one. | Both are plain labels now ("Mac app", "Dock app, built into Safari"); the button and the list under each say what to do. |
+| 2 | Clear words | With two kinds of app, the warning "Without sync, the Mac app opens with an empty board" read as if only the download had that problem. | "Without sync, either app opens with an empty board. Turn it on first.", matching the note above it ("Either one keeps its own storage…"). |
+
+Checked and kept: **Get the Mac app** uses the existing secondary button (white, hairline shadow, ink label, gray icon), so it is quieter than the tour's Done and never competes with the plan pills; the macOS step under it is `--text-3` at the meta size, like the other browser's line; the warning keeps its icon with its words. Inside the app the board opens on ivory with no white flash, and the window's title bar takes the page's background.
+
+### Pass 2
+Re-shot the same states. The labels read as a pair, the warning covers both apps, and at 390 px the tour's Done stop still shows Back and Done without scrolling. Dark mode has no pure black or white. axe reports no serious violations (`e2e/dock.spec.ts`, both engines). No further issues.
+
+---
+
 ## Performance and resource pass (2026-12-16, D-171)
 
 ### Pass 1

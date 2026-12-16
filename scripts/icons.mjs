@@ -11,6 +11,8 @@ const jobs = [
   { svg: 'icon-maskable.svg', out: 'icon-maskable-192.png', size: 192, transparent: false },
   { svg: 'icon-maskable.svg', out: 'icon-maskable-512.png', size: 512, transparent: false },
   { svg: 'icon-maskable.svg', out: 'apple-touch-icon.png', size: 180, transparent: false },
+  // The Mac app's icon (D-172): mac/build.sh scales it into AppIcon.icns.
+  { svg: 'icon.svg', out: '../../mac/AppIcon-1024.png', size: 1024, transparent: true },
 ];
 
 const browser = await chromium.launch();

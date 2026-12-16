@@ -27,6 +27,32 @@ with the owner of the site.
   once: `npm run bridge:install -- --origin https://<you>.github.io` (the setup screen shows this command with the
   right origin).
 
+## Get the Mac app
+
+Project Board can open in its own window with a Dock icon, in two ways:
+
+- **The Mac app** is a small download (about 200 KB) with its own menu bar and ⌘ shortcuts. It runs on Safari's
+  engine and opens this same site, so sync and the bridge work just as they do in Safari. Apple silicon and Intel, macOS
+  13 or later.
+- **The Dock app** is built into the browser: in Safari, **File → Add to Dock…**; in Chrome or Edge, **Install**.
+  Nothing to download.
+
+To install the Mac app:
+
+1. Download **[Project-Board-mac.zip](https://github.com/m14520lv/project-board/releases/latest/download/Project-Board-mac.zip)**
+   (also in **Settings → Use it as a Mac app**). Safari unzips it into Downloads.
+2. Drag **Project Board** into **Applications** and double-click it.
+3. The app isn't from the App Store or signed by an identified developer, so macOS says it can't check it. Click
+   **Done**, open **System Settings → Privacy & Security**, scroll down, click **Open Anyway** next to "Project Board",
+   then **Open**. On macOS 14 and earlier, Control-click the app and choose **Open** instead. macOS asks only this once.
+
+Either app keeps its own storage, separate from your browser. Turn on sync first, then sign in to sync in the app, and
+your board comes along. Links to other sites open in your default browser; **File → Open in Browser** (⇧⌘O) opens the
+board itself there.
+
+A fork builds its own: `npm run mac:build` with `PB_APP_URL=https://<you>.github.io/<repo>/` (and `PB_REPO=<you>/<repo>`),
+or push a `mac-v<version>` tag matching `mac/VERSION`, and the **Mac app** workflow attaches the zip to that release.
+
 ## Turn on sync (once, about 5 minutes)
 
 You need a GitHub account. The app talks only to `api.github.com`, and only after you save a token in Settings.
@@ -192,6 +218,8 @@ npm run e2e          # Playwright on Chromium and WebKit (builds and serves the 
 npm run e2e:update   # refresh visual snapshots (only for intentional changes)
 npm run screens -- 1 # screenshot review pass, see docs/ui-review-log.md
 npm run build
+npm run mac:build    # the Mac app, with the Command Line Tools (xcode-select --install): mac/build/
+npm run mac:test     # checks the build; PB_SMOKE_URL=<a served build> also launches it there
 ```
 
 Sync is tested end to end against an in-memory fake of the GitHub API (`e2e/github.ts`); the tests never use a real

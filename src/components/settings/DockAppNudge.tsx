@@ -1,7 +1,7 @@
-import { AlertTriangle, X } from 'lucide-react';
+import { AlertTriangle, Download, X } from 'lucide-react';
 import { useState } from 'react';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
-import { DOCK_DISMISS_KEY, dockBrowser, dockSteps, showDockNudge } from '../../logic/dockApp';
+import { DOCK_DISMISS_KEY, dockBrowser, dockSteps, macAppDownloadUrl, showDockNudge } from '../../logic/dockApp';
 import { useBoard } from '../../store/board';
 import { useSync } from '../../sync/engine';
 import styles from '../SettingsPanel.module.css';
@@ -24,9 +24,9 @@ export function useStandalone(): boolean {
 }
 
 /**
- * "Use it as a Mac app" (D-169), in Settings and on the tour's last stop: how to add the page to the Dock in this
- * browser, and why sync comes first (the Dock app keeps its own storage). Only on a Mac, never inside the app itself,
- * and gone once dismissed.
+ * "Use it as a Mac app" (D-169, D-172), in Settings and on the tour's last stop: the downloadable Mac app, how to add the
+ * page to the Dock in this browser, and why sync comes first (either app keeps its own storage). Only on a Mac, never
+ * inside either app, and gone once dismissed.
  */
 export function DockAppNudge({ variant }: { variant: 'settings' | 'tour' }) {
   const standalone = useStandalone();
@@ -47,8 +47,21 @@ export function DockAppNudge({ variant }: { variant: 'settings' | 'tour' }) {
 
   const body = (
     <>
-      <p className={flow.text}>Project Board opens in its own window from the Dock, like any Mac app.</p>
-      <p className={css.browser}>In {steps.primary.browser}:</p>
+      <p className={flow.text}>
+        Two ways to give Project Board its own window and Dock icon: the Mac app is a small download with its own menus; the
+        Dock app is built into {steps.primary.browser}.
+      </p>
+      <p className={css.browser}>Mac app</p>
+      <div className={css.download}>
+        <a className={styles.button} href={macAppDownloadUrl(window.location)} target="_blank" rel="noopener noreferrer" data-mac-app-download="">
+          <Download size={14} strokeWidth={1.75} aria-hidden="true" />
+          Get the Mac app
+        </a>
+      </div>
+      <p className={flow.later}>
+        macOS asks once, since it isn’t from the App Store: open it, then click Open Anyway in System Settings → Privacy &amp; Security.
+      </p>
+      <p className={css.browser}>Dock app, built into {steps.primary.browser}</p>
       <ol className={flow.steps}>
         {steps.primary.steps.map((s) => (
           <li key={s}>{s}</li>
@@ -60,13 +73,13 @@ export function DockAppNudge({ variant }: { variant: 'settings' | 'tour' }) {
         </p>
       )}
       <p className={css.note}>
-        The Mac app keeps its own storage, separate from this browser. With sync on, sign in to sync in the app and your board comes
+        Either one keeps its own storage, separate from this browser. With sync on, sign in to sync in the app and your board comes
         along.
       </p>
       {!syncOn && (
         <p className={css.warn}>
           <AlertTriangle size={12} strokeWidth={2} aria-hidden="true" />
-          Without sync, the Mac app opens with an empty board. Turn it on first.
+          Without sync, either app opens with an empty board. Turn it on first.
         </p>
       )}
     </>

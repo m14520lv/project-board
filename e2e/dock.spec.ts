@@ -8,6 +8,8 @@ import { atStop, tour, tourButton } from './tour';
 
 const MAC_SAFARI = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.1 Safari/605.1.15';
 const MAC_CHROME = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36';
+const MAC_FIREFOX = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:146.0) Gecko/20100101 Firefox/146.0';
+const MAC_APP = `${MAC_SAFARI} ProjectBoardMac/1.0.0`;
 const WINDOWS_CHROME = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36';
 
 const settings = (page: Page) => page.getByRole('dialog', { name: 'Settings' });
@@ -93,11 +95,11 @@ test.describe('the nudge in Settings (D-169)', () => {
       await openSettings(page);
       const section = settings(page).getByRole('region', { name: 'Use it as a Mac app' });
       await expect(section).toBeVisible();
-      await expect(section.getByText('In Safari:')).toBeVisible();
+      await expect(section.getByText('Dock app, built into Safari', { exact: true })).toBeVisible();
       await expect(section.getByRole('listitem').first()).toHaveText('Choose File → Add to Dock…');
       await expect(section.getByText(/In Chrome or Edge:/)).toBeVisible();
-      await expect(section.getByText('The Mac app keeps its own storage, separate from this browser.', { exact: false })).toBeVisible();
-      await expect(section.getByText('Without sync, the Mac app opens with an empty board. Turn it on first.')).toBeVisible();
+      await expect(section.getByText('Either one keeps its own storage, separate from this browser.', { exact: false })).toBeVisible();
+      await expect(section.getByText('Without sync, either app opens with an empty board. Turn it on first.')).toBeVisible();
       await section.scrollIntoViewIfNeeded();
       await expectNoSeriousA11yViolations(page);
 
@@ -107,6 +109,37 @@ test.describe('the nudge in Settings (D-169)', () => {
       await openSettings(page);
       await expect(settings(page).getByRole('heading', { name: 'Sync', exact: true })).toBeVisible();
       await expect(nudge(page)).toHaveCount(0);
+    });
+
+    test('offers the Mac app download first, says how it differs from the Dock app, and the one macOS step (D-172)', async ({ page }) => {
+      await openBoard(page, '');
+      await importBoard(page, local);
+      await openSettings(page);
+      const section = settings(page).getByRole('region', { name: 'Use it as a Mac app' });
+      await expect(
+        section.getByText('Two ways to give Project Board its own window and Dock icon: the Mac app is a small download with its own menus; the Dock app is built into Safari.'),
+      ).toBeVisible();
+      await expect(section.getByText('Mac app', { exact: true })).toBeVisible();
+      const link = section.getByRole('link', { name: 'Get the Mac app' });
+      await expect(link).toBeVisible();
+      // Off GitHub Pages (here, the local preview) it points at the upstream repo's newest release.
+      await expect(link).toHaveAttribute('href', 'https://github.com/m14520lv/project-board/releases/latest/download/Project-Board-mac.zip');
+      await expect(link).toHaveAttribute('target', '_blank');
+      await expect(link).toHaveAttribute('rel', /noopener/);
+      await expect(section.getByText('macOS asks once, since it isn’t from the App Store: open it, then click Open Anyway in System Settings → Privacy & Security.')).toBeVisible();
+      // Gray by default: the option's words step down the ramp; only the button's label is ink.
+      const colors = await section.evaluate((el) => {
+        const probe = document.createElement('span');
+        probe.style.color = 'var(--text-3)';
+        el.append(probe);
+        const text3 = getComputedStyle(probe).color;
+        probe.remove();
+        const later = [...el.querySelectorAll('p')].find((p) => p.textContent?.startsWith('macOS asks once'))!;
+        return { later: getComputedStyle(later).color, text3 };
+      });
+      expect(colors.later).toBe(colors.text3);
+      await section.scrollIntoViewIfNeeded();
+      await expectNoSeriousA11yViolations(page);
     });
 
     test('never inside the Dock app itself', async ({ page, context }) => {
@@ -134,9 +167,35 @@ test.describe('the nudge in Settings (D-169)', () => {
       await importBoard(page, local);
       await openSettings(page);
       const section = settings(page).getByRole('region', { name: 'Use it as a Mac app' });
-      await expect(section.getByText('In Chrome or Edge:')).toBeVisible();
+      await expect(section.getByText('Dock app, built into Chrome or Edge', { exact: true })).toBeVisible();
       await expect(section.getByRole('listitem').last()).toHaveText('Click Install.');
       await expect(section.getByText(/In Safari: Choose File → Add to Dock…/)).toBeVisible();
+    });
+  });
+
+  test.describe('inside the Mac app (D-172)', () => {
+    test.use({ userAgent: MAC_APP });
+
+    test('no nudge: it is the Mac app', async ({ page }) => {
+      await openBoard(page, '');
+      await importBoard(page, local);
+      await openSettings(page);
+      await expect(settings(page).getByRole('heading', { name: 'Sync', exact: true })).toBeVisible();
+      await expect(nudge(page)).toHaveCount(0);
+    });
+  });
+
+  test.describe('Firefox on a Mac', () => {
+    test.use({ userAgent: MAC_FIREFOX });
+
+    test('Firefox has no Dock app of its own, so the Mac app comes first and Safari’s way follows', async ({ page }) => {
+      await openBoard(page, '');
+      await importBoard(page, local);
+      await openSettings(page);
+      const section = settings(page).getByRole('region', { name: 'Use it as a Mac app' });
+      await expect(section.getByRole('link', { name: 'Get the Mac app' })).toBeVisible();
+      await expect(section.getByText('Dock app, built into Safari', { exact: true })).toBeVisible();
+      await expect(section.getByRole('listitem').first()).toHaveText('Open this page in Safari, then choose File → Add to Dock…');
     });
   });
 
@@ -166,10 +225,28 @@ test.describe('the nudge on the tour’s last stop (D-169)', () => {
     await atStop(page, 'done');
     const card = tour(page).getByRole('group', { name: 'Use it as a Mac app' });
     await expect(card).toBeVisible();
+    await expect(card.getByRole('link', { name: 'Get the Mac app' })).toHaveAttribute('href', /\/releases\/latest\/download\/Project-Board-mac\.zip$/);
+    await expect(card.getByText('Dock app, built into Safari', { exact: true })).toBeVisible();
     await expectNoSeriousA11yViolations(page);
     await card.getByRole('button', { name: 'Hide Use it as a Mac app' }).click();
     await expect(nudge(page)).toHaveCount(0);
     await expect(tourButton(page, 'Done')).toBeVisible();
+  });
+
+  test.describe('inside the Mac app (D-172)', () => {
+    test.use({ userAgent: `${MAC_SAFARI} ProjectBoardMac/1.0.0` });
+
+    test('the Done stop has no nudge', async ({ page }) => {
+      await openBoard(page, '');
+      await tourButton(page, 'Start').click();
+      for (let i = 0; i < 12; i++) {
+        if ((await tour(page).getAttribute('data-stop')) === 'done') break;
+        await tourButton(page, 'Next').click();
+      }
+      await atStop(page, 'done');
+      await expect(tourButton(page, 'Done')).toBeVisible();
+      await expect(nudge(page)).toHaveCount(0);
+    });
   });
 });
 

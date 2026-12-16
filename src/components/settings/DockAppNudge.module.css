@@ -5,6 +5,10 @@
   font-weight: var(--fw-semibold);
 }
 
+.download {
+  display: flex;
+}
+
 .note {
   color: var(--text-2);
   font: var(--font-meta);

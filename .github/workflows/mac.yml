@@ -1,0 +1,76 @@
+name: Mac app
+
+# The downloadable Mac app (D-172). Every push and pull request builds it with the runner's Command Line Tools (no
+# signing secrets exist or are needed), runs mac/test-build.sh, and launches it on a local build of the board to check
+# the board renders inside it. A `mac-v<version>` tag also builds the zip for this repo's own Pages site and attaches it
+# to that tag's GitHub Release, which the app's "Get the Mac app" link downloads from.
+
+on:
+  push:
+    branches: [main]
+    tags: ['mac-v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 20
+    permissions:
+      contents: write # only the tag's release step writes
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0 # the build number is the commit count
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+      - run: npx vite build
+
+      - name: Serve the build for the smoke test
+        run: |
+          nohup npx vite preview --port 4173 --strictPort --host 127.0.0.1 > preview.log 2>&1 &
+          for i in $(seq 1 30); do curl -fs http://127.0.0.1:4173/project-board/ >/dev/null && exit 0; sleep 1; done
+          cat preview.log; exit 1
+
+      - name: Build test and launch smoke test
+        run: npm run mac:test
+        env:
+          PB_SMOKE_URL: http://127.0.0.1:4173/project-board/
+
+      - name: Build the release zip for this repo's site
+        if: startsWith(github.ref, 'refs/tags/mac-v')
+        run: |
+          [ "${GITHUB_REF_NAME#mac-v}" = "$(tr -d ' \n' < mac/VERSION)" ] || { echo "Tag $GITHUB_REF_NAME doesn't match mac/VERSION" >&2; exit 1; }
+          npm run mac:build
+        env:
+          PB_APP_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
+          PB_REPO: ${{ github.repository }}
+
+      - name: Attach it to the release
+        if: startsWith(github.ref, 'refs/tags/mac-v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release create "$GITHUB_REF_NAME" --title "Project Board for Mac ${GITHUB_REF_NAME#mac-v}" --notes "$(cat <<'EOF'
+          A small Mac app that opens the board in its own window, with a Dock icon, menus, and ⌘ shortcuts. It runs on Safari's engine and uses the same site, so sync and the bridge work as they do in Safari. Apple silicon and Intel, macOS 13 or later.
+
+          **Open it the first time**
+          1. Download **Project-Board-mac.zip** below. Safari unzips it into Downloads.
+          2. Drag **Project Board** into Applications, then double-click it.
+          3. macOS says it can't check the app, since it isn't from the App Store or signed by an identified developer. Click **Done**.
+          4. Open **System Settings → Privacy & Security**, scroll down, and click **Open Anyway** next to "Project Board", then **Open**. (On macOS 14 and earlier, Control-click the app and choose **Open** instead.)
+
+          After that it opens like any other app. The app keeps its own storage, separate from your browser: turn on sync first and sign in to sync in the app, and your board comes along.
+          EOF
+          )"
+          fi
+          gh release upload "$GITHUB_REF_NAME" "mac/build/Project-Board-mac.zip" --clobber

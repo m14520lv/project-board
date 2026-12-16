@@ -17,3 +17,6 @@ review/
 
 .DS_Store
 *.tsbuildinfo
+
+# Mac app build output (mac/build.sh)
+mac/build/
