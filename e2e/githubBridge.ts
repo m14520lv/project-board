@@ -23,6 +23,8 @@ export interface FakeSignIn {
   setupBroken: boolean;
   /** Refresh answers 400 signed_out, like a refresh token GitHub no longer takes. */
   refreshSignedOut: boolean;
+  /** Refresh answers this instead, like a reinstalled bridge (401 unpaired) or GitHub refusing the app (503 github_setup). */
+  refreshError: { status: number; error: string } | null;
   starts: number;
   polls: number;
   cancels: number;
@@ -37,6 +39,7 @@ export function installSignIn(bridge: FakeBridge, opts: Partial<Pick<FakeSignIn,
     status: opts.status ?? 'pending',
     setupBroken: false,
     refreshSignedOut: false,
+    refreshError: null,
     starts: 0,
     polls: 0,
     cancels: 0,
@@ -70,6 +73,7 @@ export function installSignIn(bridge: FakeBridge, opts: Partial<Pick<FakeSignIn,
         case '/github/refresh':
           s.refreshes.push(sent.refreshToken ?? '');
           if (s.refreshSignedOut) return { status: 400, body: { error: 'signed_out' } };
+          if (s.refreshError) return { status: s.refreshError.status, body: { error: s.refreshError.error } };
           return { status: 200, body: tokens(RENEWED_TOKEN, RENEWED_REFRESH) };
       }
       return { status: 404, body: { error: 'not_found' } };

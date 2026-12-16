@@ -4,6 +4,23 @@ Screenshot review loop (SPEC §14.4), run after every milestone with at least 2 
 
 ---
 
+## Sign in again after a GitHub sign-in ends (2026-12-16, D-174)
+
+### Pass 1
+States: Settings → Sync on a signed-in board whose token was revoked on GitHub (the `auth` card with **Sign in again**), then the code card that one click on it opens. FakeBridge and FakeGitHub, light and dark, 1440 and 390, Chromium.
+
+| # | Checklist item | Finding | Fix |
+|---|---|---|---|
+| 1 | Clear path | Before this change, **Sign in again** after a revoke landed on "GitHub had a problem answering", and Try again repeated it. | It always opens a new code now (D-174); the shot shows the code card after one click. |
+| 2 | Color with words | The status line carries the warning icon and "Sync error"; the red sentence says what ended and that changes are safe. | None needed. |
+
+Checked and kept: **Sign in again** is the only primary button on the card, and Sync now, Change, and Sign out stay secondary. No token or code appears anywhere but the one-time code card.
+
+### Pass 2
+Re-shot the same states after the fix in both modes and widths: the card wraps cleanly at 390, and the code card's large code and its one primary link are unchanged. No visual changes intended, and none made. Noted for the Settings audit, not changed here: inside Settings the status line still reads "Sync error · open Settings", the header dot's label.
+
+---
+
 ## End-of-session review: logged details, Settings, the tour, and the history glass (2026-12-16, D-173)
 
 ### Pass 1

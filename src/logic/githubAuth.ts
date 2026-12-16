@@ -80,6 +80,16 @@ export function refreshExpired(t: Pick<GitHubTokens, 'refreshExpiresAt'>, nowMs:
   return t.refreshExpiresAt !== null && t.refreshExpiresAt <= nowMs;
 }
 
+/**
+ * A refresh the bridge couldn't do, by its error kind → what sync does next. `auth` (sign in again): it never will on
+ * its own, because GitHub retired the refresh token (revoked, or already used), the bridge forgot this browser (a
+ * reinstall), sign-in is off on the bridge, or GitHub refuses its app. `renew` (wait quietly): the bridge is away, busy,
+ * or GitHub is having a moment.
+ */
+export function refreshFailure(kind: string): 'auth' | 'renew' {
+  return ['signed_out', 'unpaired', 'not_found', 'github_setup', 'bad_request'].includes(kind) ? 'auth' : 'renew';
+}
+
 /** What the bridge says about GitHub sign-in on `/health`. Its GitHub App's URL name, when set, links the install page. */
 export interface GitHubSignInInfo {
   ready: boolean;

@@ -12,6 +12,7 @@ import {
   readSignInInfo,
   readTokens,
   refreshExpired,
+  refreshFailure,
   REFRESH_EARLY_MS,
   shouldRefresh,
   signInMessage,
@@ -113,6 +114,11 @@ describe('refresh rules', () => {
     expect(refreshExpired({ refreshExpiresAt: NOW }, NOW)).toBe(true);
     expect(refreshExpired({ refreshExpiresAt: NOW + 1 }, NOW)).toBe(false);
     expect(refreshExpired({ refreshExpiresAt: null }, NOW)).toBe(false);
+  });
+
+  it('asks to sign in again only when a refresh will never work on its own', () => {
+    for (const kind of ['signed_out', 'unpaired', 'not_found', 'github_setup', 'bad_request']) expect(refreshFailure(kind)).toBe('auth');
+    for (const kind of ['offline', 'timeout', 'rate_limited', 'error', 'needs_network']) expect(refreshFailure(kind)).toBe('renew');
   });
 });
 

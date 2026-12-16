@@ -24,7 +24,7 @@ import { exportJSON, replaceBoard } from '../logic/transfer';
 import { useBoard } from '../store/board';
 import { loadSyncMeta, saveSyncMeta, type SyncMeta } from '../store/persist';
 import { useToasts } from '../store/toasts';
-import { refreshExpired, readTokens, shouldRefresh, type GitHubTokens } from '../logic/githubAuth';
+import { refreshExpired, refreshFailure, readTokens, shouldRefresh, type GitHubTokens } from '../logic/githubAuth';
 import * as bridge from '../tracker/bridge';
 import { BridgeError } from '../tracker/bridge';
 import { checkRepo, getFile, getFileAt, GitHubError, listCommits, putFile, type Commit, type Repo } from './github';
@@ -191,7 +191,7 @@ class Halt extends Error {}
  * A GitHub sign-in's access token lasts 8 hours; the bridge trades the refresh token for new ones (GitHub's OAuth
  * endpoints can't be called from a page). GitHub retires a refresh token once used, so only one tab may refresh at a
  * time: inside the lock, a token that already changed means another tab did it. `stale` is the token that failed or
- * is about to expire. Failures: a refresh token GitHub no longer takes is `auth` (sign in again); a bridge that
+ * is about to expire. Failures (`refreshFailure`): one that won't fix itself is `auth` (sign in again); a bridge that
  * doesn't answer is `renew`, which retries quietly.
  */
 async function renew(stale: string | null): Promise<void> {
@@ -205,7 +205,7 @@ async function renew(stale: string | null): Promise<void> {
     try {
       raw = await bridge.githubRefresh(refresh);
     } catch (e) {
-      throw new GitHubError(e instanceof BridgeError && e.kind === 'signed_out' ? 'auth' : 'renew', 0);
+      throw new GitHubError(e instanceof BridgeError ? refreshFailure(e.kind) : 'renew', 0);
     }
     const tokens = readTokens(raw, Date.now());
     if (!tokens) throw new GitHubError('renew', 0);

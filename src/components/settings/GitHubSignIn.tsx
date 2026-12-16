@@ -78,7 +78,8 @@ export function GitHubSignIn({ onDone, onCancel, onUseToken }: Props) {
   const paired = useTracker((t) => t.connection !== 'unpaired');
   const pairingUrl = useTracker((t) => t.pairingUrl);
   const appSlug = useTracker((t) => t.info?.github.appSlug ?? null);
-  const reuse = useSync((s) => s.signedInAs !== null);
+  // A sign-in sync already found dead (revoked, or its refresh refused) is never reused: Sign in again means a new code.
+  const reuse = useSync((s) => s.signedInAs !== null && s.error !== 'auth');
   const [phase, setPhase] = useState<Phase>(() => ({ at: reuse ? 'account' : paired ? 'starting' : 'pairing' }));
   const [copied, setCopied] = useState(false);
   const [choice, setChoice] = useState<string>(CREATE);
@@ -150,10 +151,18 @@ export function GitHubSignIn({ onDone, onCancel, onUseToken }: Props) {
       setChoice(pre ? `${pre.owner}/${pre.repo}` : CREATE);
       setName((n) => n || suggestRepoName(repos.filter((r) => r.owner.toLowerCase() === held.login.toLowerCase()).map((r) => r.repo)));
       setPhase({ at: 'pick', repos });
-    } catch {
-      if (alive.current) setPhase({ at: 'problem', problem: 'github' });
+    } catch (e) {
+      if (!alive.current) return;
+      if (e instanceof GitHubError && e.kind === 'auth') {
+        // The held sign-in was revoked on GitHub: drop it and get a new code.
+        tokens.current = null;
+        if (useTracker.getState().connection !== 'unpaired') void start();
+        else setPhase({ at: 'problem', problem: 'pairing' });
+        return;
+      }
+      setPhase({ at: 'problem', problem: 'github' });
     }
-  }, []);
+  }, [start]);
 
   // Pairing first, when this browser isn't paired with the bridge yet: the Allow window opened with the click.
   useEffect(() => {

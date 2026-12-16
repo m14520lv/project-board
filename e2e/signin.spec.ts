@@ -190,21 +190,47 @@ test.describe('Sign in with GitHub (D-168)', () => {
 });
 
 test.describe('renewing a sign-in (D-168)', () => {
-  /** Signed in already, with the access token about to run out. */
-  async function signedIn(page: Page, expiresInMs: number) {
+  /**
+   * Signed in already. `expiresInMs`: when the access token runs out, or null for a token from an app with expiry off
+   * (no refresh token). `refreshExpiresInMs`: when the refresh token does, counted from now.
+   */
+  async function signedIn(page: Page, expiresInMs: number | null, refreshExpiresInMs = 15_000_000_000) {
+    const now = FIXED_NOW.getTime();
+    const auth = JSON.stringify({
+      login: OWNER,
+      expiresAt: expiresInMs === null ? null : now + expiresInMs,
+      refreshExpiresAt: expiresInMs === null ? null : now + refreshExpiresInMs,
+    });
     await page.addInitScript(
-      ([token, refresh, at, owner, repo]) => {
+      ([token, refresh, who, owner, repo]) => {
         if (sessionStorage.getItem('seeded')) return;
         sessionStorage.setItem('seeded', '1');
         localStorage.setItem('project-board:sync-owner', owner);
         localStorage.setItem('project-board:sync-repo', repo);
         localStorage.setItem('project-board:sync-token', token);
-        localStorage.setItem('project-board:sync-refresh-token', refresh);
-        localStorage.setItem('project-board:sync-auth', JSON.stringify({ login: owner, expiresAt: at, refreshExpiresAt: at + 15_000_000_000 }));
+        if (refresh) localStorage.setItem('project-board:sync-refresh-token', refresh);
+        localStorage.setItem('project-board:sync-auth', who);
       },
-      [SIGNED_IN_TOKEN, SIGNED_IN_REFRESH, FIXED_NOW.getTime() + expiresInMs, OWNER, REPO] as const,
+      [SIGNED_IN_TOKEN, expiresInMs === null ? '' : SIGNED_IN_REFRESH, auth, OWNER, REPO] as const,
     );
   }
+
+  /** A paired bridge with sign-in, and a fake GitHub that takes only `accepts`. */
+  async function renewing(page: Page, accepts: string) {
+    const bridge = await FakeBridge.install(page, { paired: true });
+    const s = installSignIn(bridge);
+    const gh = new FakeGitHub();
+    gh.token = accepts;
+    await gh.attach(page);
+    return { bridge, s, gh };
+  }
+
+  const askedToSignIn = async (page: Page) => {
+    await expect(dot(page)).toHaveAccessibleName(/Sync error/, { timeout: 10_000 });
+    await openSettings(page);
+    await expect(settings(page).getByText('Your GitHub sign-in ended. Sign in again to keep syncing.', { exact: false })).toBeVisible();
+    await expect(settings(page).getByRole('button', { name: 'Sign in again' })).toBeVisible();
+  };
 
   test('a token close to expiry is renewed through the bridge before syncing', async ({ page }) => {
     const bridge = await FakeBridge.install(page, { paired: true });
@@ -240,6 +266,88 @@ test.describe('renewing a sign-in (D-168)', () => {
     await expect(settings(page).getByText('Your GitHub sign-in ended. Sign in again to keep syncing.', { exact: false })).toBeVisible();
     await expect(settings(page).getByRole('button', { name: 'Sign in again' })).toBeVisible();
     await expect(dot(page)).toHaveAccessibleName(/Sync error/);
+  });
+  test('GitHub rejects a token that isn’t due yet: renewed once through the bridge, and the sync goes through', async ({ page }) => {
+    const { s, gh } = await renewing(page, RENEWED_TOKEN);
+    await signedIn(page, 4 * 3_600_000);
+    await openBoard(page, '');
+    await expect(dot(page)).toHaveAccessibleName(/Synced/, { timeout: 10_000 });
+    expect(s.refreshes).toEqual([SIGNED_IN_REFRESH]);
+    expect(gh.requests[0]!.auth).toBe(`Bearer ${SIGNED_IN_TOKEN}`);
+    expect(gh.requests.slice(1).every((r) => r.auth === `Bearer ${RENEWED_TOKEN}`)).toBe(true);
+    expect(await page.evaluate(() => localStorage.getItem('project-board:sync-token'))).toBe(RENEWED_TOKEN);
+  });
+
+  test('revoked on GitHub: one renewal, then Sign in again is one click to a new code, and sync resumes', async ({ page }) => {
+    const { s, gh } = await renewing(page, 'fake_revoked_nothing_works_e2e');
+    s.refreshSignedOut = true;
+    gh.repoExists = true;
+    gh.installations = [{ id: 11, account: OWNER, selection: 'selected', repos: [{ name: REPO, private: true }] }];
+    await signedIn(page, 4 * 3_600_000);
+    await openBoard(page, '');
+    await askedToSignIn(page);
+    expect(s.refreshes).toEqual([SIGNED_IN_REFRESH]);
+    await expectNoSeriousA11yViolations(page);
+
+    const card = settings(page);
+    await card.getByRole('button', { name: 'Sign in again' }).click();
+    await expect(card.getByTestId('device-code')).toHaveText(USER_CODE);
+    gh.token = SIGNED_IN_TOKEN;
+    await authorize(page, s);
+    await card.getByRole('button', { name: 'Turn on sync', exact: true }).click();
+    await expect(card.getByRole('heading', { name: 'Sync is on' })).toBeVisible();
+    await card.getByRole('button', { name: 'Done', exact: true }).click();
+    await expect(dot(page)).toHaveAccessibleName(/Synced/, { timeout: 10_000 });
+    expect(await page.content()).not.toContain(SIGNED_IN_REFRESH);
+  });
+
+  for (const [why, error] of [
+    ['sign-in was turned off on the bridge', { status: 404, error: 'not_found' }],
+    ['GitHub refuses the bridge’s app', { status: 503, error: 'github_setup' }],
+  ] as const) {
+    test(`a refresh that can’t work on its own (${why}) asks to sign in again instead of waiting`, async ({ page }) => {
+      const { s, gh } = await renewing(page, RENEWED_TOKEN);
+      s.refreshError = error;
+      await signedIn(page, 60_000);
+      await openBoard(page, '');
+      await askedToSignIn(page);
+      await expect(settings(page).getByText(/needs the bridge/)).toHaveCount(0);
+      expect(s.refreshes.length).toBeGreaterThan(0);
+      expect(s.refreshes.every((r) => r === SIGNED_IN_REFRESH)).toBe(true);
+      expect(gh.requests).toEqual([]);
+    });
+  }
+
+  test('a bridge reinstalled since (it forgot this browser): Sign in again pairs inside the click, then shows a new code', async ({ page, context }) => {
+    const { bridge, s } = await renewing(page, RENEWED_TOKEN);
+    bridge.tokens.clear();
+    await signedIn(page, 60_000);
+    await openBoard(page, '');
+    await askedToSignIn(page);
+    expect(bridge.log.some((l) => l.path === '/github/refresh' && !l.authorized)).toBe(true);
+    expect(s.refreshes).toEqual([]);
+    const popupPromise = context.waitForEvent('page');
+    await settings(page).getByRole('button', { name: 'Sign in again' }).click();
+    const popup = await popupPromise;
+    await popup.getByRole('button', { name: 'Allow' }).click();
+    await expect(settings(page).getByTestId('device-code')).toHaveText(USER_CODE);
+  });
+
+  test('a refresh token past its 6 months: Sign in again, without asking the bridge or GitHub', async ({ page }) => {
+    const { s, gh } = await renewing(page, RENEWED_TOKEN);
+    await signedIn(page, -60_000, -1);
+    await openBoard(page, '');
+    await askedToSignIn(page);
+    expect(s.refreshes).toEqual([]);
+    expect(gh.requests).toEqual([]);
+  });
+
+  test('a non-expiring token (expiry off in the GitHub App) that GitHub rejects: Sign in again, no refresh tried', async ({ page }) => {
+    const { s } = await renewing(page, 'fake_revoked_nothing_works_e2e');
+    await signedIn(page, null);
+    await openBoard(page, '');
+    await askedToSignIn(page);
+    expect(s.refreshes).toEqual([]);
   });
 });
 
