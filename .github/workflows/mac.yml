@@ -22,7 +22,9 @@ concurrency:
 
 jobs:
   mac:
-    runs-on: macos-15
+    # Intel: the arm64 pool was out of capacity (every job was cancelled before a runner took it). The app is universal either way, and
+    # this also launches its x86_64 slice.
+    runs-on: macos-15-intel
     timeout-minutes: 20
     permissions:
       contents: write # only the tag's release step writes
