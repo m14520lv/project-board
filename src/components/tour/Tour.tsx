@@ -108,8 +108,10 @@ function TourView() {
   // loop reads it while anything moves, and only a real change re-renders.
   useLayoutEffect(() => {
     let last: Geometry | null = null;
-    return followFrames(() => {
+    return followFrames((watch) => {
       const el = findTarget(stop);
+      watch(el);
+      watch(card.current);
       const r = el?.getBoundingClientRect();
       const target = r ? { x: r.x, y: r.y, width: r.width, height: r.height } : null;
       const box = card.current ? { width: card.current.offsetWidth, height: card.current.offsetHeight } : { width: 0, height: 0 };

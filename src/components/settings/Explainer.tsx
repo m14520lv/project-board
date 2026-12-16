@@ -185,9 +185,11 @@ function Card({ topic, anchor, cardRef: ref, pinned, onClose }: CardProps) {
   // Follows the button while open (the Settings panel scrolls, the tour's box glides); closes if the button goes away.
   useLayoutEffect(() => {
     let last: ExplainerPlacement | null = null;
-    return followFrames(() => {
+    return followFrames((watch) => {
       const a = anchor.current?.getBoundingClientRect();
       const el = ref.current;
+      watch(anchor.current);
+      watch(el);
       if (!a || a.width === 0 || !el) {
         if (!a || a.width === 0) onClose();
         return 'stop';

@@ -1,5 +1,5 @@
 import { AlertTriangle, Check, Copy, ExternalLink, Lock, RefreshCw } from 'lucide-react';
-import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import {
   DEVICE_PAGE,
   installUrl,
@@ -170,14 +170,20 @@ export function GitHubSignIn({ onDone, onCancel, onUseToken }: Props) {
 
   // While the code is up: ask the bridge every interval (it asks GitHub no faster), and at once on coming back.
   const code = phase.at === 'code' ? phase.start : null;
-  useEffect(() => {
+  // A layout effect: the listeners are on before the code paints, so coming straight back is never missed.
+  useLayoutEffect(() => {
     if (!code) return;
     let timer: number | undefined;
     let polling = false;
+    let again = false;
     let wait = code.interval * 1000;
     const deadline = Date.now() + code.expiresIn * 1000;
     const check = async () => {
-      if (polling || !alive.current) return;
+      if (!alive.current) return;
+      if (polling) {
+        again = true;
+        return;
+      }
       if (Date.now() > deadline) {
         flowId.current = null;
         setPhase({ at: 'problem', problem: 'expired' });
@@ -209,7 +215,8 @@ export function GitHubSignIn({ onDone, onCancel, onUseToken }: Props) {
         polling = false;
         if (alive.current) {
           window.clearTimeout(timer);
-          timer = window.setTimeout(() => void check(), wait);
+          timer = window.setTimeout(() => void check(), again ? 0 : wait);
+          again = false;
         }
       }
     };

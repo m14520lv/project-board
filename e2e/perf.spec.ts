@@ -4,6 +4,7 @@ import { FakeBridge } from './bridge';
 import { expect, FIXED_NOW, openBoard, test, type NativeTiming } from './fixtures';
 import { FakeGitHub, OWNER, REPO, TOKEN } from './github';
 import { largeBoard } from './largeBoard';
+import { atStop, tour, tourButton } from './tour';
 
 /**
  * Resource guardrails (D-171): a hidden tab wakes nothing, a still page draws no frames, and a heavy board stays quick
@@ -92,6 +93,30 @@ test.describe('a hidden tab', () => {
     const pulls = gh.requests.length;
     await setVisibility(page, 'visible');
     await expect.poll(() => gh.requests.length, { message: 'pulls again once shown' }).toBeGreaterThan(pulls);
+  });
+});
+
+test.describe('a first visit', () => {
+  test.use({ setupSeen: false });
+
+  test('a settled tour still re-places its card when its text reflows with no DOM change', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openBoard(page, '');
+    await tourButton(page, 'Start').click();
+    await atStop(page, 'sync');
+    // Past the follow loop's quiet frames, so it's asleep when the text grows (as with a late web font on Linux).
+    await page.waitForTimeout(1500);
+    const before = (await tour(page).boundingBox())!;
+    await page.evaluate(() => {
+      const style = document.createElement('style');
+      style.textContent = '[role="dialog"][data-stop] * { font-size: 21px !important; line-height: 1.5 !important; }';
+      document.head.append(style);
+    });
+    await page.waitForTimeout(1000);
+    await atStop(page, 'sync');
+    const after = (await tour(page).boundingBox())!;
+    expect(after.height, 'the text did grow').toBeGreaterThan(before.height + 20);
+    expect(Math.round(after.y + after.height)).toBeLessThanOrEqual(844 - 8);
   });
 });
 
