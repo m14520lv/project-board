@@ -15,6 +15,11 @@ on:
 permissions:
   contents: read
 
+# macOS runners are scarce: a newer push replaces a queued or running build of the same branch. Tags always finish.
+concurrency:
+  group: mac-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
 jobs:
   mac:
     runs-on: macos-15
