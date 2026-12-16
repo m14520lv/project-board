@@ -68,10 +68,27 @@ interface Geometry {
   target: Rect | null;
   box: Size;
   view: Size;
+  /** The stop whose content alone fills the box, or null mid-swap. */
+  body: string | null;
 }
 
 const sameGeo = (a: Geometry, b: Geometry) =>
-  sameRect(a.target, b.target) && a.box.width === b.box.width && a.box.height === b.box.height && a.view.width === b.view.width && a.view.height === b.view.height;
+  sameRect(a.target, b.target) &&
+  a.box.width === b.box.width &&
+  a.box.height === b.box.height &&
+  a.view.width === b.view.width &&
+  a.view.height === b.view.height &&
+  a.body === b.body;
+
+interface Moving {
+  gliding: boolean;
+  swapping: boolean;
+}
+
+const markMoving = (el: HTMLElement | null, m: Moving) => {
+  if (m.gliding || m.swapping) el?.setAttribute('data-moving', '');
+  else el?.removeAttribute('data-moving');
+};
 
 function TourView() {
   const reduced = useReducedMotion() ?? false;
@@ -98,7 +115,7 @@ function TourView() {
   }, [stop]);
 
   const card = useRef<HTMLDivElement>(null);
-  const [geo, setGeo] = useState<Geometry>({ target: null, box: { width: 0, height: 0 }, view: { width: window.innerWidth, height: window.innerHeight } });
+  const [geo, setGeo] = useState<Geometry>({ target: null, box: { width: 0, height: 0 }, view: { width: window.innerWidth, height: window.innerHeight }, body: null });
 
   useEffect(() => {
     void probeBridge();
@@ -115,7 +132,9 @@ function TourView() {
       const r = el?.getBoundingClientRect();
       const target = r ? { x: r.x, y: r.y, width: r.width, height: r.height } : null;
       const box = card.current ? { width: card.current.offsetWidth, height: card.current.offsetHeight } : { width: 0, height: 0 };
-      const next = { target, box, view: { width: window.innerWidth, height: window.innerHeight } };
+      const bodies = card.current?.querySelectorAll('[data-body]');
+      const body = bodies?.length === 1 ? bodies[0]!.getAttribute('data-body') : null;
+      const next = { target, box, view: { width: window.innerWidth, height: window.innerHeight }, body };
       const same = !!last && sameGeo(last, next);
       last = next;
       setGeo((g) => (sameGeo(g, next) ? g : next));
@@ -134,6 +153,12 @@ function TourView() {
   const placed = useRef(false);
   const lastSide = useRef(place.side);
   const ready = geo.box.height > 0;
+  const moving = useRef<Moving>({ gliding: false, swapping: false });
+  // The old stop's content fades out before the new one is measured, so the box may still resize and glide.
+  useLayoutEffect(() => {
+    moving.current.swapping = geo.body !== stop;
+    markMoving(card.current, moving.current);
+  }, [geo.body, stop]);
   // A layout effect, so `data-moving` lands in the same commit as the new stop and its geometry.
   useLayoutEffect(() => {
     if (!ready) return;
@@ -154,12 +179,15 @@ function TourView() {
     move(ay, arrowY, jump || turned);
     // `data-moving` while the box glides: a press aimed at a button mid-glide can land on the blocker behind it.
     const el = card.current;
+    const m = moving.current;
     let current = true;
-    if (runs.length > 0) el?.setAttribute('data-moving', '');
-    else el?.removeAttribute('data-moving');
+    m.gliding = runs.length > 0;
+    markMoving(el, m);
     Promise.all(runs.map((r) => r.finished)).then(
       () => {
-        if (current) el?.removeAttribute('data-moving');
+        if (!current) return;
+        m.gliding = false;
+        markMoving(el, m);
       },
       () => {},
     );
@@ -285,6 +313,7 @@ function TourView() {
             <motion.div
               key={stop}
               className={styles.body}
+              data-body={stop}
               initial={{ opacity: 0 }}
               animate={{ opacity: 1, transition: fade }}
               exit={{ opacity: 0, transition: { duration: dur.fast, ease: easeOut } }}

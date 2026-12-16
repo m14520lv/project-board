@@ -32,6 +32,8 @@ Re-shot every state after the fixes, both engines. The Vendor and Spring launch 
 
 Still open: on a loaded WebKit run (seven specs at once, ten repeats), the Suggestions ⓘ didn't open on hover in 3 of 40 runs, in Settings and in the tour. It passed 100 of 100 alone, on main and on this branch, so it isn't from this change; not diagnosed yet.
 
+**After pushing:** CI caught the 390 px tour test measuring the coach mark mid-glide (bottom at 883 on an 844 px screen). Between stops the old content fades out before the new one is measured, and `data-moving` didn't cover that gap. It now does (D-173 follow-up): a per-frame probe found the false "settled" on every run before and on none in 46 runs after, and `setup.spec.ts` in WebKit passed 240 of 240 again. Nothing on screen changed.
+
 ---
 
 ## The Mac app (2026-12-15, D-172)

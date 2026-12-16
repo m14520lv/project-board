@@ -5,8 +5,9 @@ import { expect } from './fixtures';
 export const tour = (page: Page): Locator => page.locator('[role="dialog"][data-stop]');
 
 /**
- * A button in the coach mark once it has stopped gliding (`data-moving`). Under the test clock the glide advances in
- * timer steps, so it can look still for two frames mid-way; a press then lands where the button was, on the blocker.
+ * A button in the coach mark once it has settled (`data-moving` covers the content swap and the glide). Under the test
+ * clock the glide advances in timer steps, so it can look still for two frames mid-way; a press then lands where the
+ * button was, on the blocker.
  * To assert a button is absent, use `tour(page).getByRole(…)`: this one also matches nothing while the box moves.
  */
 export const tourButton = (page: Page, name: string): Locator =>
