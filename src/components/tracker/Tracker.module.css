@@ -613,4 +613,5 @@
   display: block;
   color: var(--text-3);
   font: var(--font-meta);
+  text-wrap: pretty;
 }

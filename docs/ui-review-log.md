@@ -4,6 +4,36 @@ Screenshot review loop (SPEC §14.4), run after every milestone with at least 2 
 
 ---
 
+## End-of-session review: logged details, Settings, the tour, and the history glass (2026-12-16, D-173)
+
+### Pass 1
+States: the demo board, the mobile Today tab, the status history on Spring launch and Mobile app 2.4 (with the Current pill), Settings on the demo (Sync, Work tracker, Assist with an ⓘ open, Backup) and on a real board (Sync's "Highly recommended" card, the Mac app nudge, the requirements line, Backup), the header's Leave demo pill, and every tour stop. Light and dark, 1440 and 390, Chromium and WebKit. WebKit headless still draws `backdrop-filter` as see-through, so glass was judged in Chromium.
+
+The three details logged on 2026-12-11 were all still there on main:
+
+| # | Checklist item | Finding | Fix |
+|---|---|---|---|
+| 1 | Intentional details | The prep suggestion on "Vendor contract renewal" wrapped its time under the title; the same row on "Spring launch" fit on one line. | A suggestion's detail always takes its own line, as in the rail. |
+| 2 | Gray hierarchy / intentional details | The rail's 6 px pastel project dot barely registered on ivory in light mode. | A hairline `--dot-edge` (light only); still 6 px. |
+| 3 | Alignment | On "Mobile app 2.4" the sent check sat 6 px after the ellipsis ("One… ✓"), reading as part of the text. | The marker group sits `--space-2` further out. |
+
+New findings, the weakest first:
+
+| # | Checklist item | Finding | Fix |
+|---|---|---|---|
+| 4 | DO TODAY / ADDRESS stay loudest; nothing competes | The history popover's `saturate(180%)` glass turned the ADDRESS pills and bars under it into pink smears behind the text, in both modes (logged 2026-12-11). | `reading` popovers: denser `--glass-reading`, blur without saturation. |
+| 5 | Calm; color with words | On the demo, Settings → Work tracker showed a red "Disconnected" dot and word plus an inert Connect button, on a board that never connects by design. | The demo shows only the "never connects" hint and Leave demo. |
+| 6 | No orphans | The tour's last stop at 390 left "N." alone on its own line; switch hints in the tour left "up." alone. | `text-wrap: pretty` on the tour's text, Settings hints, and switch hints. |
+
+Checked and kept: the Leave demo pill (gray, ringed, smaller than every plan pill), the green Current pill (the only color in the popover, with its word), the gray link pills, the "Highly recommended" tag, the AI ⓘ cards (in the viewport at both widths), the requirements line wrapping in two lines.
+
+### Pass 2
+Re-shot every state after the fixes, both engines. The Vendor and Spring launch suggestions now read as the same row; the rail dots register at 1440 without competing with the pills; "On… ✓" has a clear gap; the history popover's text sits on an even gray, with only a faint warm haze where the red pills are, in light and dark; the demo's tracker section ends at Leave demo; "press N." and "pops up." wrap with their words. Nothing else moved, and DO TODAY, DO TMRW, and ADDRESS are still the loudest things on the board. No further issues.
+
+Still open: on a loaded WebKit run (seven specs at once, ten repeats), the Suggestions ⓘ didn't open on hover in 3 of 40 runs, in Settings and in the tour. It passed 100 of 100 alone, on main and on this branch, so it isn't from this change; not diagnosed yet.
+
+---
+
 ## The Mac app (2026-12-15, D-172)
 
 ### Pass 1

@@ -80,7 +80,7 @@ test('a first run tours the board without a bridge, and Done sticks across reloa
   await tour(page).getByRole('checkbox', { name: /^Suggestions/ }).uncheck();
   await tourButton(page, 'Next').click();
   await atStop(page, 'done', 'You’re all set');
-  await expect(tourButton(page, 'Skip tour')).toHaveCount(0);
+  await expect(tour(page).getByRole('button', { name: 'Skip tour', exact: true })).toHaveCount(0);
   await tourButton(page, 'Done').click();
   await expect(tour(page)).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'No projects yet' })).toBeVisible();
@@ -254,7 +254,7 @@ test('the Sync stop holds the same step cards as Settings, and the tour’s own 
   await tour(page).getByRole('button', { name: 'Set up sync' }).click();
   await expect(tour(page).getByText('Step 2 of 5').first()).toBeVisible();
   await expect(tourButton(page, 'Next')).toHaveCount(1);
-  await expect(tourButton(page, 'Back')).toHaveCount(0);
+  await expect(tour(page).getByRole('button', { name: 'Back', exact: true })).toHaveCount(0);
   await tour(page).getByRole('textbox', { name: 'Your repository' }).fill('git@github.com:octo-example/board-data.git');
   await expect(tour(page).getByText('Owner octo-example · Name board-data')).toBeVisible();
   // Arrow keys type in the field instead of moving the tour.

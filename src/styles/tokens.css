@@ -26,6 +26,8 @@
   --ok: #5b8f48;
   --ok-text: #3d6b30;
   --glass: rgba(255, 255, 255, 0.62);
+  /* A popover read like a page (status history): denser, so red pills under it stay gray smudges, not pink ones. */
+  --glass-reading: rgba(255, 255, 255, 0.86);
   --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.6);
   /* §19 the tour's backdrop: a light dim over the blurred board, so the white coach mark and the spotlight read first. */
   --scrim: rgba(31, 30, 29, 0.16);
@@ -64,6 +66,8 @@
   --pastel-rose: #e7a9be;
   --pastel-stone: #c8c4b8;
   --pastel-opacity: 1;
+  /* Edge for the rail's 6 px project dot: a pale pastel alone barely shows on ivory. Dark mode doesn't need it. */
+  --dot-edge: rgba(31, 30, 29, 0.16);
 
   /* §11.4 type scale (D-52): one family; hierarchy from weight, size and tracking. Tune every role here. */
   --font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', 'Inter', system-ui, 'Segoe UI',
@@ -115,6 +119,7 @@
   --shadow-card-hover: 0 8px 24px -8px rgba(31, 30, 29, 0.12);
   --shadow-popover: 0 12px 32px -8px rgba(31, 30, 29, 0.18), 0 0 0 1px var(--ring);
   --glass-blur: blur(20px) saturate(180%);
+  --glass-blur-reading: blur(20px);
   --focus-ring: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
   --focus-offset: 2px;
 
@@ -215,6 +220,7 @@
     --ok: #86b872;
     --ok-text: #9cc98a;
     --glass: rgba(37, 36, 33, 0.66);
+    --glass-reading: rgba(37, 36, 33, 0.88);
     --glass-highlight: 0 0 #0000;
     --scrim: rgba(0, 0, 0, 0.24);
     --pill-today-bg: rgba(217, 119, 87, 0.2);
@@ -226,6 +232,7 @@
     --flash-bg: rgba(235, 213, 138, 0.14);
     --token-bg: rgba(224, 138, 109, 0.24);
     --pastel-opacity: 0.8;
+    --dot-edge: transparent;
     --shadow-card: 0 0 0 1px var(--ring), 0 1px 2px rgba(0, 0, 0, 0.2);
     --shadow-card-hover: 0 8px 24px -8px rgba(0, 0, 0, 0.5);
     --shadow-popover: 0 12px 32px -8px rgba(0, 0, 0, 0.55), 0 0 0 1px var(--ring);
@@ -258,6 +265,7 @@
   --ok: #86b872;
   --ok-text: #9cc98a;
   --glass: rgba(37, 36, 33, 0.66);
+  --glass-reading: rgba(37, 36, 33, 0.88);
   --glass-highlight: 0 0 #0000;
   --scrim: rgba(0, 0, 0, 0.24);
   --pill-today-bg: rgba(217, 119, 87, 0.2);
@@ -269,6 +277,7 @@
   --flash-bg: rgba(235, 213, 138, 0.14);
   --token-bg: rgba(224, 138, 109, 0.24);
   --pastel-opacity: 0.8;
+  --dot-edge: transparent;
   --shadow-card: 0 0 0 1px var(--ring), 0 1px 2px rgba(0, 0, 0, 0.2);
   --shadow-card-hover: 0 8px 24px -8px rgba(0, 0, 0, 0.5);
   --shadow-popover: 0 12px 32px -8px rgba(0, 0, 0, 0.55), 0 0 0 1px var(--ring);

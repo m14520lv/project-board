@@ -12,3 +12,10 @@
   color: var(--text);
   font: var(--font-control);
 }
+
+/* No saturation boost: it turns the red ADDRESS pills and bars under a popover pink. */
+.popover[data-reading] {
+  background: var(--glass-reading);
+  -webkit-backdrop-filter: var(--glass-blur-reading);
+  backdrop-filter: var(--glass-blur-reading);
+}

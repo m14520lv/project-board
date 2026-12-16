@@ -99,8 +99,9 @@ export function TrackerSettings() {
         </>
       )}
 
-      {!unavailable && (
-        <div inert={demo}>
+      {/* The demo never connects: a red "Disconnected" and a Connect that can't work would read as a fault. */}
+      {!unavailable && !demo && (
+        <div>
           <p className={styles.syncLine} data-state={lineState(t.connection, waiting, t.reach)} aria-live="polite">
             <span className={styles.syncDot} aria-hidden="true" />
             <span>

@@ -33,12 +33,13 @@
   color: var(--text-4);
 }
 
+/* The detail always takes its own line, as in the rail, so a long title and a short one look like the same row. */
 .suggestionBody {
   display: flex;
   flex: 1;
-  flex-wrap: wrap;
-  align-items: baseline;
-  column-gap: 6px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
   min-width: 0;
 }
 

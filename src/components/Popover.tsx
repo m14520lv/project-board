@@ -19,6 +19,8 @@ interface PopoverProps {
   /** Opens at a pointer position (context menus) instead of under the anchor. The anchor still gets focus back. */
   point?: { x: number; y: number } | null;
   className?: string;
+  /** Long text to read (status history): denser glass, so colored pills behind it don't tint the words. */
+  reading?: boolean;
   children: ReactNode;
 }
 
@@ -29,7 +31,7 @@ export function Popover(props: PopoverProps) {
 
 type Placement = { left: number; top: number; origin: string };
 
-function Panel({ anchor, onClose, label, role = 'dialog', align = 'start', point, className, children }: PopoverProps & { anchor: HTMLElement }) {
+function Panel({ anchor, onClose, label, role = 'dialog', align = 'start', point, className, reading, children }: PopoverProps & { anchor: HTMLElement }) {
   const ref = useRef<HTMLDivElement>(null);
   const [place, setPlace] = useState<Placement | null>(null);
 
@@ -123,6 +125,7 @@ function Panel({ anchor, onClose, label, role = 'dialog', align = 'start', point
       aria-label={label}
       tabIndex={-1}
       className={[styles.popover, className].filter(Boolean).join(' ')}
+      data-reading={reading ? '' : undefined}
       style={{ left: place?.left ?? 0, top: place?.top ?? 0, transformOrigin: place?.origin }}
       initial={{ opacity: 0, scale: 0.96, y: 4 }}
       animate={{ opacity: 1, scale: 1, y: 0, transition: { duration: dur.popoverIn, ease: easeOut } }}

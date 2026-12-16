@@ -236,7 +236,7 @@ function StatusRowView({ project, settings, now }: StatusRowProps) {
         </div>
       </div>
 
-      <Popover anchor={chevron.current} open={historyOpen} onClose={() => setHistoryOpen(false)} label={`Status history for ${name}`} className={styles.history}>
+      <Popover anchor={chevron.current} open={historyOpen} onClose={() => setHistoryOpen(false)} label={`Status history for ${name}`} className={styles.history} reading>
         {rows.length > 0 && (
           <ol className={styles.entries}>
             {rows.map(({ entry: e, current: isCurrent }) => (

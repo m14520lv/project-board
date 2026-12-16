@@ -89,6 +89,7 @@
   gap: var(--space-2);
   color: var(--text-2);
   font: var(--font-body);
+  text-wrap: pretty;
 }
 
 .text[hidden] {

@@ -132,7 +132,8 @@ function TourView() {
   const placed = useRef(false);
   const lastSide = useRef(place.side);
   const ready = geo.box.height > 0;
-  useEffect(() => {
+  // A layout effect, so `data-moving` lands in the same commit as the new stop and its geometry.
+  useLayoutEffect(() => {
     if (!ready) return;
     const arrowX = place.side === 'left' ? geo.box.width - ARROW / 2 : place.side === 'right' ? -ARROW / 2 : place.arrow - ARROW / 2;
     const arrowY = place.side === 'bottom' ? -ARROW / 2 : place.side === 'top' ? geo.box.height - ARROW / 2 : place.arrow - ARROW / 2;
@@ -140,7 +141,7 @@ function TourView() {
     const turned = lastSide.current !== place.side;
     placed.current = true;
     lastSide.current = place.side;
-    const runs: { stop: () => void }[] = [];
+    const runs: ReturnType<typeof animate>[] = [];
     const move = (v: typeof x, to: number, instant: boolean) => {
       if (instant) v.set(to);
       else runs.push(animate(v, to, springLayout));
@@ -149,7 +150,19 @@ function TourView() {
     move(y, place.y, jump);
     move(ax, arrowX, jump || turned);
     move(ay, arrowY, jump || turned);
+    // `data-moving` while the box glides: a press aimed at a button mid-glide can land on the blocker behind it.
+    const el = card.current;
+    let current = true;
+    if (runs.length > 0) el?.setAttribute('data-moving', '');
+    else el?.removeAttribute('data-moving');
+    Promise.all(runs.map((r) => r.finished)).then(
+      () => {
+        if (current) el?.removeAttribute('data-moving');
+      },
+      () => {},
+    );
     return () => {
+      current = false;
       for (const r of runs) r.stop();
     };
   }, [ready, place.x, place.y, place.side, place.arrow, geo.box.width, geo.box.height, reduced, x, y, ax, ay]);

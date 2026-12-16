@@ -65,6 +65,7 @@
 .hint {
   color: var(--text-3);
   font: var(--font-control);
+  text-wrap: pretty;
 }
 
 .buttons {

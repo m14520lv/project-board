@@ -43,7 +43,7 @@ test.describe('on Windows', () => {
     await expect(requirement(tour(page)).locator('svg')).toHaveCount(1);
     await expect(tour(page).locator('code')).toHaveCount(0);
     await expect(tour(page).getByText(/^Bridge: /)).toHaveCount(0);
-    await expect(tourButton(page, 'Check again')).toHaveCount(0);
+    await expect(tour(page).getByRole('button', { name: 'Check again', exact: true })).toHaveCount(0);
     await settle(page, 30);
     await expectNoSeriousA11yViolations(page);
     await skipTour(page);

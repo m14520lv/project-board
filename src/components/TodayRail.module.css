@@ -275,7 +275,7 @@
 
 .tag[data-color] .dot {
   background-color: color-mix(in srgb, var(--dot) calc(var(--pastel-opacity) * 100%), transparent);
-  box-shadow: none;
+  box-shadow: inset 0 0 0 1px var(--dot-edge);
 }
 
 .project {
