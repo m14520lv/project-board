@@ -4,6 +4,38 @@ Screenshot review loop (SPEC §14.4), run after every milestone with at least 2 
 
 ---
 
+## Draft my update, and the end-of-session review (2026-12-16, D-176)
+
+### Pass 1: the draft panel
+States: a linked card (fake "Checkout", WT 2062) with the row hovered, then the panel open with a draft, the Short/Normal toggle, the basis line, and the three buttons; light and dark at 1440 and 390, Chromium.
+
+| # | Checklist item | Finding | Fix |
+|---|---|---|---|
+| 1 | Warnings pair color with a word; nothing competes | The draft field opened with the global clay focus ring, a 2 px warm outline that read as an error and was the loudest thing on the card. | The status field's focus: a `--ring` hairline and the caret. |
+| 2 | Calm; one container | The panel had its own ring and padding around the field's fill: a box in a box under the status row. | No panel ring or padding; the field's fill is the only container. |
+| 3 | Contrast (axe, dark) | The unselected Short/Normal on a `--hover` track failed contrast in dark mode. | No track: unselected is `--text-3` on the card's white, selected gets the `--surface-2` fill. |
+
+Checked and kept: the ✨ appears only on row hover, like Draft a status; "Use as status" leads by weight and a hairline, not color; the basis line wraps under the field at 390 with the buttons on their own line.
+
+### Pass 2: the draft panel
+Re-shot after the fixes. The panel reads as the status being written: gray, flat on the card, one fill, a hairline on focus. DO TODAY and ADDRESS on other cards are still the loudest things on the board, and nothing in the panel has color. (A first re-shoot still showed the clay ring; the build had picked up the CSS before the edit was on disk. The computed style was checked at screenshot time in every configuration: outline none, hairline on.) No further issues.
+
+### Pass 1: end-of-session demo review
+States: `?demo=1` board, card hover, collapsed, rail done, card menu, date picker, priority menu, suggestion menu, ⌘K (empty and a query), Capture, Plan my day, Week wrap-up, and meeting keywords; light and dark, 1440 and 390.
+
+| # | Checklist item | Finding | Fix |
+|---|---|---|---|
+| 1 | DO TODAY / ADDRESS stay loudest; nothing competes | Like the status history before D-173, ⌘K and the Assist sheets (Capture, Plan my day, Week wrap-up, keywords) sat on the spec's saturated glass, and the Vendor card's DO TODAY pills smeared orange behind their text. | Reading glass for those layers, as for the history. |
+| 2 | Intentional details | Week wrap-up's counts ran together as one phrase ("4 done 15 min of meetings 2 overdue carry over"), and the last one wasn't English. | The board's `·` separator between counts (hidden from screen readers), and "2 overdue carry into next week", as the copied text says. |
+| 3 | No noise | On a phone, Capture said "⌘↩ to send" and ⌘K listed the "N" and "C" shortcut letters, keys a phone doesn't have (⌘K already hid its esc). | Both hide on touch-only devices (`hover: none` and `pointer: coarse`). |
+
+Checked and kept: the ragged checkbox column on planned rows (logged before; §5.4), the clay ring on a keyboard-opened sheet's first button, the rail's mixed-case "Tomorrow" (§6 spells it out).
+
+### Pass 2: end-of-session demo review
+Re-shot ⌘K, Capture, Plan my day, Week wrap-up, keywords, and the board. The sheets' text sits on an even surface over the pills in both modes; the wrap-up reads "4 done · 15 min of meetings · 2 overdue carry into next week"; the phone's Capture ends at Add a photo, and its ⌘K rows end with their labels. No further issues.
+
+---
+
 ## Calm audit: notice budget, Settings groups, one Mac app path, welcome board (2026-12-16, D-175)
 
 ### Pass 1

@@ -224,7 +224,7 @@ export function CaptureSheet({ mode: initialMode, projectId = null, eventTitle, 
                 </select>
               </label>
             )}
-            <span className={styles.footNote}>{send} to send</span>
+            <span className={`${styles.footNote} ${styles.keyHint}`}>{send} to send</span>
           </div>
           {imageNote && (
             <p className={styles.error} role="alert">

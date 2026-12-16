@@ -300,6 +300,7 @@
   inset: 0;
 }
 
+/* Reading glass (D-173): the cards' plan pills must not smear behind text you read. */
 .sheet {
   position: fixed;
   z-index: 66;
@@ -313,9 +314,9 @@
   margin: 0 auto;
   overflow: hidden;
   border-radius: var(--r-card);
-  background: var(--glass);
-  -webkit-backdrop-filter: var(--glass-blur);
-  backdrop-filter: var(--glass-blur);
+  background: var(--glass-reading);
+  -webkit-backdrop-filter: var(--glass-blur-reading);
+  backdrop-filter: var(--glass-blur-reading);
   box-shadow: var(--shadow-popover), var(--glass-highlight);
   color: var(--text);
   transform-origin: 50% 0;
@@ -364,6 +365,13 @@
   min-width: 12em;
   color: var(--text-3);
   font: var(--font-meta);
+}
+
+/* A phone has no keyboard to send with. */
+@media (hover: none) and (pointer: coarse) {
+  .keyHint {
+    display: none;
+  }
 }
 
 .hint {
@@ -764,9 +772,16 @@ button.tag:hover {
 .stats {
   display: flex;
   flex-wrap: wrap;
-  gap: 2px var(--space-3);
+  gap: 2px var(--space-2);
   color: var(--text-2);
   font: var(--font-control);
+}
+
+/* The board's meta separator, so the counts read as three facts rather than one run of words. */
+.stats > span + span::before {
+  content: '·' / '';
+  margin-right: var(--space-2);
+  color: var(--text-3);
 }
 
 .summary {

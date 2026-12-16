@@ -53,6 +53,8 @@ interface Option {
   text: string;
   ranges: readonly Range[];
   meta?: string;
+  /** `meta` is a keyboard shortcut, not a label. */
+  shortcut?: boolean;
   done?: boolean;
   /** Runs inside the palette instead of closing it. */
   stay?: boolean;
@@ -160,6 +162,7 @@ function Palette() {
           text: command.label,
           ranges: match?.ranges ?? [],
           meta: command.hint,
+          shortcut: true,
           run: command.run,
         })),
       });
@@ -326,7 +329,7 @@ function Palette() {
                         ),
                       )}
                     </span>
-                    {o.meta && <span className={styles.meta}>{o.meta}</span>}
+                    {o.meta && <span className={o.shortcut ? `${styles.meta} ${styles.shortcut}` : styles.meta}>{o.meta}</span>}
                   </div>
                 );
               })}

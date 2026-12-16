@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import type { AiRequest } from '../logic/ai';
+import type { StatusDraftRequest } from '../logic/statusDraft';
 import { applyEvents } from '../logic/calendar';
 import { bridgeRequirementText, deviceBridgeSupport } from '../lib/platform';
 import { useBoard } from '../store/board';
@@ -17,24 +18,26 @@ import { noteHealth, noteNetwork, noteReached, useNetwork } from './network';
 interface AssistState {
   ai: Capability;
   calendar: Capability;
+  /** The bridge offers linked cards' update drafts (D-176). */
+  statusDraft: boolean;
   /** The page that grants calendar access, from the bridge's needs_connect answer. */
   connectUrl: string | null;
   reading: boolean;
 }
 
-export const useAssist = create<AssistState>(() => ({ ai: 'off', calendar: 'off', connectUrl: null, reading: false }));
+export const useAssist = create<AssistState>(() => ({ ai: 'off', calendar: 'off', statusDraft: false, connectUrl: null, reading: false }));
 const set = useAssist.setState;
 
 /** Called with every /health answer. */
 export function onHealth(info: BridgeInfo): void {
-  set({ ai: info.capabilities.ai, calendar: info.capabilities.calendar });
+  set({ ai: info.capabilities.ai, calendar: info.capabilities.calendar, statusDraft: info.statusDraft });
   noteHealth(info.network.reachable);
   if (info.capabilities.calendar !== 'off') void refreshCalendar();
   onChatHealth(info.capabilities.chat);
 }
 
 export function onDisconnect(): void {
-  set({ ai: 'off', calendar: 'off', connectUrl: null, reading: false });
+  set({ ai: 'off', calendar: 'off', statusDraft: false, connectUrl: null, reading: false });
   useNetwork.setState({ off: false });
   resetChat();
 }
@@ -113,16 +116,28 @@ export function aiErrorText(err: unknown): string {
   }
 }
 
-/** One AI call. Marks the capability when the bridge says sign-in is needed. */
-export async function askAi(req: AiRequest, signal?: AbortSignal): Promise<unknown> {
+/** One AI call through `send`. Marks the capability when the bridge says sign-in is needed. */
+async function viaAi<T>(send: () => Promise<T>): Promise<T> {
   try {
-    const json = await bridge.askAi(req, signal);
+    const answer = await send();
     set({ ai: 'ready' });
     noteReached();
-    return json;
+    return answer;
   } catch (err) {
     noteNetwork(err);
     if (err instanceof BridgeError && err.kind === 'needs_login') set({ ai: 'needs_login' });
+    throw err;
+  }
+}
+
+export const askAi = (req: AiRequest, signal?: AbortSignal): Promise<unknown> => viaAi(() => bridge.askAi(req, signal));
+
+/** A linked card's update draft (D-176). A 404 means the bridge lost the route: the card falls back to §18.6's draft. */
+export async function askStatusDraft(req: StatusDraftRequest, signal?: AbortSignal): Promise<unknown> {
+  try {
+    return await viaAi(() => bridge.postStatusDraft(req, signal));
+  } catch (err) {
+    if (err instanceof BridgeError && err.kind === 'not_found') set({ statusDraft: false });
     throw err;
   }
 }

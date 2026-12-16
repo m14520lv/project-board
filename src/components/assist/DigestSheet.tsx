@@ -76,7 +76,7 @@ export function DigestSheet({ onClose }: { onClose: () => void }) {
       <p className={styles.stats}>
         <span className="tabular">{digest.total} done</span>
         {digest.meetingMinutes > 0 && <span className="tabular">{formatMinutes(digest.meetingMinutes)} of meetings</span>}
-        {digest.carried > 0 && <span className="tabular">{digest.carried} overdue carry over</span>}
+        {digest.carried > 0 && <span className="tabular">{digest.carried} overdue {digest.carried === 1 ? 'carries' : 'carry'} into next week</span>}
       </p>
       {summary && <p className={styles.summary}>{summary}</p>}
       {error && (

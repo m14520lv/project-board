@@ -18,9 +18,9 @@
   margin: 0 auto;
   overflow: hidden;
   border-radius: var(--r-card);
-  background: var(--glass);
-  -webkit-backdrop-filter: var(--glass-blur);
-  backdrop-filter: var(--glass-blur);
+  background: var(--glass-reading);
+  -webkit-backdrop-filter: var(--glass-blur-reading);
+  backdrop-filter: var(--glass-blur-reading);
   box-shadow: var(--shadow-popover), var(--glass-highlight);
   color: var(--text);
   transform-origin: 50% 0;
@@ -68,9 +68,10 @@
   letter-spacing: var(--tracking-pill);
 }
 
-/* A phone has no Esc key, so the hint would only be noise there. */
+/* A phone has no keyboard, so Esc and the shortcut letters would only be noise there. */
 @media (hover: none) and (pointer: coarse) {
-  .esc {
+  .esc,
+  .shortcut {
     display: none;
   }
 }

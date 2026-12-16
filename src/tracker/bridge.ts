@@ -4,6 +4,7 @@ import { readNetwork, type BridgeNetwork } from '../logic/network';
 import { readSignInInfo, type GitHubSignInInfo } from '../logic/githubAuth';
 import { browserEngine, httpBlocked, unreachable, type BridgeReach, type LocalNetworkPermission } from '../logic/reach';
 import type { CalendarEvent } from '../logic/schema';
+import type { StatusDraftRequest } from '../logic/statusDraft';
 import { readBridgeItem, readBridgeUpdate, readBridgeUpdateList, type BridgeItem, type BridgeUpdate, type BridgeUpdateList } from '../logic/tracker';
 
 /**
@@ -76,6 +77,8 @@ export interface BridgeInfo {
   state: 'ready' | 'needs_login';
   paired: boolean;
   capabilities: { ai: Capability; calendar: Capability; chat: Capability; backup: Capability };
+  /** `POST /assist/status-draft` exists (D-176); it works whenever AI does. Older bridges leave it out. */
+  statusDraft: boolean;
   /** Sign in with GitHub for sync (D-168): offered once the bridge's owner has set up its GitHub App. */
   github: GitHubSignInInfo;
 }
@@ -119,6 +122,7 @@ export function readInfo(raw: unknown): BridgeInfo | null {
       chat: capability((r.capabilities as Record<string, unknown> | undefined)?.chat),
       backup: capability((r.capabilities as Record<string, unknown> | undefined)?.backup),
     },
+    statusDraft: r.statusDraft === true,
     github: readSignInInfo((r.capabilities as Record<string, unknown> | undefined)?.github, r.github),
   };
 }
@@ -285,6 +289,16 @@ export async function askAi(req: AiRequest, signal?: AbortSignal): Promise<unkno
     signal,
   )) as { json?: unknown } | null;
   return body?.json ?? null;
+}
+
+/** §18.6 a linked card's update draft (D-176). Only this card's words go, for this request only; the answer is untrusted. */
+export async function postStatusDraft(req: StatusDraftRequest, signal?: AbortSignal): Promise<unknown> {
+  return call(
+    '/assist/status-draft',
+    { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(req) },
+    AI_TIMEOUT_MS,
+    signal,
+  );
 }
 
 /*

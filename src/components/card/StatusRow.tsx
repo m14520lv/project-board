@@ -1,7 +1,7 @@
 import { AlertTriangle, Archive, ChevronDown, Loader2, Sparkles } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type Ref } from 'react';
-import { useStatusDraft } from '../../assist/useDraft';
+import { useStatusDraft, useUpdateDraft } from '../../assist/useDraft';
 import { sameFields } from '../../lib/memo';
 import { formatShortDate } from '../../logic/format';
 import { addStatus, cleanStatusText, editStatus } from '../../logic/ops';
@@ -15,6 +15,7 @@ import { Popover } from '../Popover';
 import { Tooltip } from '../Tooltip';
 import cardStyles from './Card.module.css';
 import styles from './StatusRow.module.css';
+import { UpdateDraftPanel } from './UpdateDraft';
 
 interface StatusRowProps {
   project: Project;
@@ -46,7 +47,8 @@ function StatusRowView({ project, settings, now }: StatusRowProps) {
   const refocus = useRef<'text' | 'archive' | null>(null);
   const [measureText, truncated] = useTruncated(current?.text);
   const geometry = useRowGeometry();
-  const draft = useStatusDraft(project);
+  const update = useUpdateDraft(project);
+  const draft = useStatusDraft(project, update.available ? update.start : null);
 
   // A finished draft opens the new-status field with it filled in; Enter saves it like typed text.
   useEffect(() => {
@@ -79,9 +81,14 @@ function StatusRowView({ project, settings, now }: StatusRowProps) {
     close(viaKey ? 'text' : null);
   };
 
+  const acceptUpdate = (value: string) => {
+    update.discard();
+    write(value, true);
+  };
+
   const rows = historyRows(project.status);
 
-  return (
+  const row = (
     <div className={styles.row} data-jump="status" data-editing={current && mode !== 'view' ? '' : undefined}>
       <Tooltip content="Status history">
         <button
@@ -199,7 +206,14 @@ function StatusRowView({ project, settings, now }: StatusRowProps) {
           </div>
         )}
         <div ref={geometry.actions} className={styles.actions}>
-          {draft.ready && mode === 'view' && draft.draft === null && (
+          {update.available && mode === 'view' && !update.open && (
+            <Tooltip content="Draft my update with AI">
+              <button type="button" className={styles.archive} aria-label={`Draft my update for ${name}`} onClick={update.start}>
+                <Sparkles size={14} strokeWidth={1.75} aria-hidden="true" />
+              </button>
+            </Tooltip>
+          )}
+          {!update.available && draft.ready && mode === 'view' && draft.draft === null && (
             <Tooltip content="Draft a status with AI">
               <button
                 type="button"
@@ -260,6 +274,15 @@ function StatusRowView({ project, settings, now }: StatusRowProps) {
         {!rows.some((r) => !r.current) && <p className={styles.empty}>No past updates yet.</p>}
       </Popover>
     </div>
+  );
+
+  return (
+    <>
+      {row}
+      <AnimatePresence initial={false}>
+        {update.open && <UpdateDraftPanel key="update-draft" name={name} draft={update} onAccept={acceptUpdate} />}
+      </AnimatePresence>
+    </>
   );
 }
 
