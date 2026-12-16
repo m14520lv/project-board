@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod/mini';
 import type { AiRequest } from './ai';
 import { freeSlots, ITEM_MINUTES, meetings, type Slot } from './calendar';
 import type { PlanContext } from './plan';
@@ -61,7 +61,7 @@ export function dayPlanRequest(board: BoardData, ctx: PlanContext): AiRequest {
   return { system, user: JSON.stringify(rows) };
 }
 
-const Out = z.object({ order: z.array(z.object({ ref: z.string(), minutes: z.number().catch(ITEM_MINUTES) }).catch({ ref: '', minutes: 0 })) });
+const Out = z.object({ order: z.array(z.catch(z.object({ ref: z.string(), minutes: z.catch(z.number(), ITEM_MINUTES) }), { ref: '', minutes: 0 })) });
 
 const snap = (m: number) => MINUTES.reduce((best, x) => (Math.abs(x - m) < Math.abs(best - m) ? x : best), ITEM_MINUTES);
 

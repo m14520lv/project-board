@@ -558,6 +558,7 @@ When a pill appears, it scales from .8 to 1 with a small spring bounce (`bounce:
 ### 14.3 Visual regression and quality gates
 - `toHaveScreenshot` on the seeded demo board (`?demo=1`, fixed clock) in light and dark × 1440 px and 390 px, plus states: hover row, history popover, date picker, ⌘K, rail drag in progress, Address row, and a collapsed card.
 - axe-core: **zero** serious or critical violations.
+- Resources (D-171): the first load stays within `npm run budget` (JS ≤ 240 kB gzipped), a hidden tab runs no timers or frames, a still page draws no frames, and the heavy board (30 cards × 40 items) types and opens things without long tasks (`e2e/perf.spec.ts`).
 - Performance: with 20 projects × 40 items, no long task over 50 ms during check, sink, or drag (Playwright trace), and no layout shift outside animated elements.
 - Typing speed (Chromium, demo board; keystroke-to-paint as measured in D-73):
   - **Steady typing:** after one warm-up keystroke, type a 60-character sentence. p95 ≤ 16 ms and median ≤ 8 ms, in CI.

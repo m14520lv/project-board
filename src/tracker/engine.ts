@@ -77,6 +77,8 @@ const set = useTracker.setState;
 let started = false;
 let timer: number | undefined;
 let lastRun = 0;
+/** A refresh came due while the tab was hidden. */
+let missed = false;
 
 const settingsOf = (): TrackerSettings | null => useBoard.getState().board?.settings.tracker ?? null;
 const label = () => settingsOf()?.label ?? 'Tracker';
@@ -138,6 +140,7 @@ export async function syncTracker(): Promise<void> {
   const board = useBoard.getState().board;
   if (!board || useBoard.getState().mode !== 'local') return;
   lastRun = Date.now();
+  missed = false;
   set({ syncing: true });
   try {
     const info = await bridge.health();
@@ -167,8 +170,9 @@ function schedule(ms: number): void {
   window.clearTimeout(timer);
   if (!bridge.getToken()) return;
   timer = window.setTimeout(() => {
+    // A hidden tab keeps no timer: the refresh waits for the tab to come back.
     if (document.visibilityState === 'visible') void syncTracker();
-    else schedule(REFRESH_MS);
+    else missed = true;
   }, ms);
 }
 
@@ -179,7 +183,7 @@ export function startTracker(): void {
     if (Date.now() - lastRun > FOCUS_THROTTLE_MS) void syncTracker();
   });
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible' && Date.now() - lastRun > REFRESH_MS) void syncTracker();
+    if (document.visibilityState === 'visible' && (missed || Date.now() - lastRun > REFRESH_MS)) void syncTracker();
   });
   // Another tab of the app connected or disconnected, e.g. one the Allow page's "Return to Project Board" opened.
   window.addEventListener('storage', (e) => {

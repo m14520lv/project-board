@@ -39,6 +39,8 @@ jobs:
       - run: npx vite build
         env:
           BASE_PATH: /${{ github.event.repository.name }}/
+      # The first load's download stays within budget (D-171).
+      - run: npm run budget
 
       - uses: actions/upload-pages-artifact@v4
         if: github.event_name != 'pull_request'

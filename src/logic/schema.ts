@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod/mini';
 
 /**
  * SPEC §3 data model, with StatusEntry.updatedAt/deletedAt and Settings.updatedAt (D-06) and no deviceName (D-07).
@@ -9,29 +9,31 @@ export const CURRENT_SCHEMA_VERSION = 4;
 
 const ISODate = z.iso.date();
 const ISOTime = z.iso.datetime({ offset: true });
+const NonEmpty = z.string().check(z.minLength(1));
+const PositiveInt = z.int().check(z.positive());
 
 export const PASTEL_KEYS = ['clay', 'peach', 'butter', 'sage', 'mint', 'sky', 'lavender', 'rose', 'stone'] as const;
 export const PastelKeySchema = z.enum(PASTEL_KEYS);
 
 export const StatusEntrySchema = z.object({
-  id: z.string().min(1),
+  id: NonEmpty,
   text: z.string(),
   createdAt: ISOTime,
   updatedAt: ISOTime,
-  archivedAt: ISOTime.optional(),
-  deletedAt: ISOTime.optional(),
+  archivedAt: z.optional(ISOTime),
+  deletedAt: z.optional(ISOTime),
   /** Absent means 'local'. Imported entries come from the linked tracker item (§17.3). */
-  source: z.enum(['local', 'tracker']).optional(),
+  source: z.optional(z.enum(['local', 'tracker'])),
   /** The tracker's update id, for imported entries. */
-  externalId: z.string().min(1).optional(),
-  externalVersion: z.number().int().positive().optional(),
+  externalId: z.optional(NonEmpty),
+  externalVersion: z.optional(PositiveInt),
   /** Set once a local entry was posted to the linked item, with the id the tracker gave it. */
-  sentAt: ISOTime.optional(),
-  sentExternalId: z.string().min(1).optional(),
+  sentAt: z.optional(ISOTime),
+  sentExternalId: z.optional(NonEmpty),
   /** The linked item an imported or sent entry belongs to, so a later link never reads its updates as deleted (D-150). */
-  externalItemId: z.number().int().positive().optional(),
+  externalItemId: z.optional(PositiveInt),
   /** Set while the linked item no longer has this imported or sent update; cleared if it comes back (D-150). */
-  externalDeletedAt: ISOTime.optional(),
+  externalDeletedAt: z.optional(ISOTime),
 });
 
 export const TRACKER_TONES = ['on_track', 'at_risk', 'off_track', 'unknown'] as const;
@@ -43,68 +45,68 @@ export const TrackerCacheSchema = z.object({
   name: z.string(),
   status: z.enum(TRACKER_TONES),
   statusLabel: z.string(),
-  dri: z.string().nullable(),
-  shipDate: ISODate.nullable(),
-  latestUpdate: z.object({ id: z.string().min(1), text: z.string(), createdAt: ISOTime }).nullable(),
+  dri: z.nullable(z.string()),
+  shipDate: z.nullable(ISODate),
+  latestUpdate: z.nullable(z.object({ id: NonEmpty, text: z.string(), createdAt: ISOTime })),
   fetchedAt: ISOTime,
 });
 
 export const TrackerLinkSchema = z.object({
-  id: z.number().int().positive(),
-  orgId: z.number().int().positive(),
+  id: PositiveInt,
+  orgId: PositiveInt,
   url: HttpsUrl,
   cached: TrackerCacheSchema,
 });
 
 export const ItemSchema = z.object({
-  id: z.string().min(1),
+  id: NonEmpty,
   kind: z.enum(['check', 'bullet', 'text']),
   text: z.string(),
   indent: z.union([z.literal(0), z.literal(1), z.literal(2)]),
-  order: z.number().finite(),
+  order: z.number(),
   done: z.boolean(),
-  doneAt: ISOTime.nullable(),
+  doneAt: z.nullable(ISOTime),
   /** The item's one date: the day it gets done. The plan derives from it (§6, D-128). */
-  due: ISODate.nullable(),
+  due: z.nullable(ISODate),
   /** Retired in v4: always null, kept so older data and merges still parse (D-128). */
-  plannedFor: ISODate.nullable(),
+  plannedFor: z.nullable(ISODate),
   /** Retired in v4: always false (D-128). */
   autoPlanDismissed: z.boolean(),
-  priority: z.number().int().positive().nullable(),
+  priority: z.nullable(PositiveInt),
   createdAt: ISOTime,
   updatedAt: ISOTime,
-  deletedAt: ISOTime.optional(),
+  deletedAt: z.optional(ISOTime),
 });
 
 export const ProjectSchema = z.object({
-  id: z.string().min(1),
+  id: NonEmpty,
   title: z.string(),
-  color: PastelKeySchema.nullable(),
-  order: z.number().finite(),
+  color: z.nullable(PastelKeySchema),
+  order: z.number(),
   collapsed: z.boolean(),
-  archivedAt: ISOTime.nullable(),
+  archivedAt: z.nullable(ISOTime),
   lastTouchedAt: ISOTime,
   status: z.object({
-    current: StatusEntrySchema.nullable(),
+    current: z.nullable(StatusEntrySchema),
     history: z.array(StatusEntrySchema),
   }),
   items: z.array(ItemSchema),
   /** The linked tracker item. It merges on its own clock, so a background refresh never beats a title edit (D-109). */
-  tracker: TrackerLinkSchema.nullable(),
+  tracker: z.nullable(TrackerLinkSchema),
   trackerUpdatedAt: ISOTime,
   /** Extra words that match calendar events to this project, beyond its title (§18.2). */
-  keywords: z.array(z.string().min(1).max(40)).max(12),
+  keywords: z.array(z.string().check(z.minLength(1), z.maxLength(40))).check(z.maxLength(12)),
   createdAt: ISOTime,
   updatedAt: ISOTime,
-  deletedAt: ISOTime.optional(),
+  deletedAt: z.optional(ISOTime),
 });
 
 /** The bridge names itself at pairing, so the app stays generic (D-108). */
 export const TrackerSettingsSchema = z.object({
-  name: z.string().min(1).max(40),
-  label: z.string().min(1).max(8),
+  name: z.string().check(z.minLength(1), z.maxLength(40)),
+  label: z.string().check(z.minLength(1), z.maxLength(8)),
   /** Retired (D-143): posting always asks first. Read as false from any board, and still written, so older apps parse it. */
-  autoPost: z.literal(false).catch(false),
+  autoPost: z.catch(z.literal(false), false),
 });
 
 export const DEFAULT_TRACKER_SETTINGS = { name: 'Tracker', label: 'Tracker', autoPost: false } as const;
@@ -117,50 +119,53 @@ const isSuggestionKind = (k: string): k is SuggestionKind => (SUGGESTION_KINDS a
 export const SuggestionSettingsSchema = z.object({
   enabled: z.boolean(),
   /** Kinds this client doesn't know (from a newer one) are dropped rather than failing the board (D-141). */
-  off: z.array(z.string()).transform((list) => list.filter(isSuggestionKind)),
-  mutedUntil: ISOTime.nullable(),
-  dismissed: z.record(z.string().min(1).max(120), ISOTime),
+  off: z.pipe(
+    z.array(z.string()),
+    z.transform((list: string[]) => list.filter(isSuggestionKind)),
+  ),
+  mutedUntil: z.nullable(ISOTime),
+  dismissed: z.record(z.string().check(z.minLength(1), z.maxLength(120)), ISOTime),
 });
 
 export const defaultSuggestionSettings = (): SuggestionSettings => ({ enabled: true, off: [], mutedUntil: null, dismissed: {} });
 
 /** One calendar event as the bridge hands it over: no attendee names, links, descriptions, or locations (D-119). */
 export const CalendarEventSchema = z.object({
-  id: z.string().min(1).max(200),
-  title: z.string().max(200),
+  id: z.string().check(z.minLength(1), z.maxLength(200)),
+  title: z.string().check(z.maxLength(200)),
   start: ISOTime,
   end: ISOTime,
   allDay: z.boolean(),
-  attendees: z.number().int().min(0),
-  response: z.enum(['accepted', 'tentative', 'declined', 'needsAction']).nullable(),
+  attendees: z.int().check(z.minimum(0)),
+  response: z.nullable(z.enum(['accepted', 'tentative', 'declined', 'needsAction'])),
   recurring: z.boolean(),
 });
 
 export const CalendarSnapshotSchema = z.object({
-  events: z.array(CalendarEventSchema).max(500),
+  events: z.array(CalendarEventSchema).check(z.maxLength(500)),
   fetchedAt: ISOTime,
 });
 
-const Thresholds = z.object({ warn: z.number().int().positive(), alert: z.number().int().positive() });
+const Thresholds = z.object({ warn: PositiveInt, alert: PositiveInt });
 
 export const SettingsSchema = z.object({
-  workdays: z.array(z.number().int().min(0).max(6)).min(1).default([1, 2, 3, 4, 5]),
-  holidays: z.array(ISODate).default([]),
-  theme: z.enum(['auto', 'light', 'dark']).default('auto'),
-  showColorBars: z.boolean().default(true),
-  staleDays: Thresholds.default({ warn: 1, alert: 2 }),
-  statusDays: Thresholds.default({ warn: 5, alert: 10 }),
-  archiveDoneAfterDays: z.number().int().positive().default(7),
-  tracker: TrackerSettingsSchema.default(DEFAULT_TRACKER_SETTINGS),
-  suggestions: SuggestionSettingsSchema.default(defaultSuggestionSettings),
+  workdays: z._default(z.array(z.int().check(z.minimum(0), z.maximum(6))).check(z.minLength(1)), [1, 2, 3, 4, 5]),
+  holidays: z._default(z.array(ISODate), []),
+  theme: z._default(z.enum(['auto', 'light', 'dark']), 'auto'),
+  showColorBars: z._default(z.boolean(), true),
+  staleDays: z._default(Thresholds, { warn: 1, alert: 2 }),
+  statusDays: z._default(Thresholds, { warn: 5, alert: 10 }),
+  archiveDoneAfterDays: z._default(PositiveInt, 7),
+  tracker: z._default(TrackerSettingsSchema, DEFAULT_TRACKER_SETTINGS),
+  suggestions: z._default(SuggestionSettingsSchema, defaultSuggestionSettings),
   /** Read meetings through the bridge (§18.2). */
-  calendar: z.boolean().default(true),
+  calendar: z._default(z.boolean(), true),
   /** Offer AI actions through the bridge (§18.5). */
-  ai: z.boolean().default(true),
+  ai: z._default(z.boolean(), true),
   /** Suggest to-dos from my own chat messages through the bridge (§18.9). Opt-in. */
-  chat: z.boolean().default(false),
+  chat: z._default(z.boolean(), false),
   /** The first-run setup was finished or skipped (§19). Syncs, so a second device on the same data skips it. */
-  setupDone: z.boolean().default(false),
+  setupDone: z._default(z.boolean(), false),
   updatedAt: ISOTime,
 });
 
@@ -169,7 +174,7 @@ export const BoardDataSchema = z.object({
   projects: z.array(ProjectSchema),
   settings: SettingsSchema,
   /** The last calendar read, shared so other devices can show meetings too. The newest read wins a merge. */
-  calendar: CalendarSnapshotSchema.nullable().default(null),
+  calendar: z._default(z.nullable(CalendarSnapshotSchema), null),
 });
 
 export type PastelKey = z.infer<typeof PastelKeySchema>;

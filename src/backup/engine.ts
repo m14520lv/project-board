@@ -142,6 +142,8 @@ let busy: Promise<void> | null = null;
 /** Writes the board to every target that doesn't have it yet. One run at a time; the next waits its turn. */
 function flush(opts: { keepalive?: boolean; force?: boolean } = {}): Promise<void> {
   const run = async () => {
+    // With nowhere to write, a large board isn't serialized and hashed on every pause in typing.
+    if (!handle && !bridgeOffersBackup()) return;
     const text = boardText();
     if (text === null) return;
     const fp = fingerprint(text);

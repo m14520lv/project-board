@@ -3,6 +3,7 @@ import { AnimatePresence, animate, motion, useMotionValue, useReducedMotion } fr
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
+import { followFrames } from '../../lib/follow';
 import { holeMask, holeRect, placeCoach, type Rect, type Size } from '../../logic/coach';
 import { applyTourChat, moveStop, resolveStop, tourStops, type TourStop } from '../../logic/setup';
 import { useBoard } from '../../store/board';
@@ -69,6 +70,9 @@ interface Geometry {
   view: Size;
 }
 
+const sameGeo = (a: Geometry, b: Geometry) =>
+  sameRect(a.target, b.target) && a.box.width === b.box.width && a.box.height === b.box.height && a.view.width === b.view.width && a.view.height === b.view.height;
+
 function TourView() {
   const reduced = useReducedMotion() ?? false;
   const sheet = useMediaQuery(SHEET_QUERY);
@@ -101,24 +105,20 @@ function TourView() {
   }, []);
 
   // The target moves with scrolling, resizing, and the board itself (turning AI on adds the ✨ button). One frame
-  // loop reads it, and only a real change re-renders.
+  // loop reads it while anything moves, and only a real change re-renders.
   useLayoutEffect(() => {
-    let raf = 0;
-    const tick = () => {
+    let last: Geometry | null = null;
+    return followFrames(() => {
       const el = findTarget(stop);
       const r = el?.getBoundingClientRect();
       const target = r ? { x: r.x, y: r.y, width: r.width, height: r.height } : null;
       const box = card.current ? { width: card.current.offsetWidth, height: card.current.offsetHeight } : { width: 0, height: 0 };
-      const view = { width: window.innerWidth, height: window.innerHeight };
-      setGeo((g) =>
-        sameRect(g.target, target) && g.box.width === box.width && g.box.height === box.height && g.view.width === view.width && g.view.height === view.height
-          ? g
-          : { target, box, view },
-      );
-      raf = requestAnimationFrame(tick);
-    };
-    tick();
-    return () => cancelAnimationFrame(raf);
+      const next = { target, box, view: { width: window.innerWidth, height: window.innerHeight } };
+      const same = !!last && sameGeo(last, next);
+      last = next;
+      setGeo((g) => (sameGeo(g, next) ? g : next));
+      return same ? 'same' : 'changed';
+    });
   }, [stop]);
 
   const place = placeCoach(geo.target, geo.box, geo.view, { gap: GAP, margin: MARGIN, sheet, inset: 24 });

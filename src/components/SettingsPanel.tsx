@@ -2,6 +2,8 @@ import { Download, Upload, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
+import { config as zodConfig } from 'zod/mini';
+import zodEnglish from 'zod/v4/locales/en.js';
 import { describeImport, readImport, replaceBoard, type ImportSummary } from '../logic/transfer';
 import { downloadBackup } from '../backup/engine';
 import type { BoardData } from '../logic/schema';
@@ -18,6 +20,9 @@ import { TrackerSettings } from './settings/TrackerSettings';
 import { AssistSettings } from './settings/AssistSettings';
 import { BackupStatus } from './settings/BackupStatus';
 import styles from './SettingsPanel.module.css';
+
+// Restore from backup file shows why a file didn't validate. The board's own parse needs no words, so they load here.
+zodConfig(zodEnglish());
 
 const FOCUSABLE =
   'button:not([disabled]), [href], input:not([disabled]):not([type="file"]), [tabindex]:not([tabindex="-1"])';

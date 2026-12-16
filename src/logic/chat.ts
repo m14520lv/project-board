@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod/mini';
 import { isActionable } from './chatQuality';
 
 /**
@@ -19,48 +19,49 @@ const DAY = 86_400_000;
 const oneLine = (s: string) => s.replace(/\s+/g, ' ').trim();
 const ISOTime = z.iso.datetime({ offset: true });
 
-const text = (max: number, min = 0) => z.string().transform(oneLine).pipe(z.string().min(min).max(max));
+const text = (max: number, min = 0) => z.pipe(z.pipe(z.string(), z.transform(oneLine)), z.string().check(z.minLength(min), z.maxLength(max)));
+const HttpsUrl = () => z.url({ protocol: /^https$/ }).check(z.maxLength(2000));
 
 /** One commitment, contract v1. Optional fields may be absent or null. */
 export const ChatCommitmentSchema = z.object({
   /** Stable across reads: the same message always gives the same id (e.g. a hash of channel and message time). */
-  id: z.string().min(1).max(100),
+  id: z.string().check(z.minLength(1), z.maxLength(100)),
   /** The proposed to-do, in my words. */
   text: text(200, 1),
   /** Only https links are ever rendered. */
-  permalink: z.url({ protocol: /^https$/ }).max(2000),
+  permalink: HttpsUrl(),
   /** When the message was sent (from its timestamp). */
   sentAt: ISOTime,
   /** `sent`: found in a message I sent. `reacted`: a message I marked with the agreed reaction. */
   source: z.enum(['sent', 'reacted']),
   /** Any later date is fine, not just today or tomorrow. */
-  due: z.iso.date().nullish(),
+  due: z.nullish(z.iso.date()),
   /** The meeting it's due before, when the message says so: the calendar event's id from `GET /calendar/events`. */
-  eventId: z.string().min(1).max(200).nullish(),
-  eventTitle: text(200, 1).nullish(),
-  eventStart: ISOTime.nullish(),
+  eventId: z.nullish(z.string().check(z.minLength(1), z.maxLength(200))),
+  eventTitle: z.nullish(text(200, 1)),
+  eventStart: z.nullish(ISOTime),
   /** A channel's name without "#", or null for direct messages. */
-  channelName: text(80, 1).nullish(),
+  channelName: z.nullish(text(80, 1)),
   /** The first name of who asked, when someone did. */
-  askedBy: text(40, 1).nullish().catch(null),
+  askedBy: z.catch(z.nullish(text(40, 1)), null),
   /** A short quote, if the bridge has one at hand. It stores no message text, so this is often absent. */
-  sourceSnippet: text(280).nullish(),
+  sourceSnippet: z.nullish(text(280)),
   /** How sure the detection is, 0 to 1. Absent means sure. */
-  confidence: z.number().min(0).max(1).nullish(),
+  confidence: z.nullish(z.number().check(z.minimum(0), z.maximum(1))),
   /** v2: `resolved` once a later message of mine says it's done. A v1 answer is always open. */
-  status: z
-    .enum(['open', 'resolved'])
-    .nullish()
-    .transform((s) => s ?? 'open'),
+  status: z.pipe(
+    z.nullish(z.enum(['open', 'resolved'])),
+    z.transform((s: 'open' | 'resolved' | null | undefined) => s ?? 'open'),
+  ),
   /** v2: the later message that says it's done. */
-  resolvedPermalink: z.url({ protocol: /^https$/ }).max(2000).nullish().catch(null),
-  resolvedAt: ISOTime.nullish().catch(null),
+  resolvedPermalink: z.catch(z.nullish(HttpsUrl()), null),
+  resolvedAt: z.catch(z.nullish(ISOTime), null),
   /** v2: one sentence on what the thread is about. Decorative, so a bad one is dropped on its own. */
-  context: text(280, 1).nullish().catch(null),
+  context: z.catch(z.nullish(text(280, 1)), null),
   /** v2: words that say which project it belongs to, for picking a card. */
-  topics: z.array(text(40, 1)).max(5).nullish().catch(null),
+  topics: z.catch(z.nullish(z.array(text(40, 1)).check(z.maxLength(5))), null),
   /** v2: the message was a reply in a thread. */
-  inThread: z.boolean().nullish().catch(null),
+  inThread: z.catch(z.nullish(z.boolean()), null),
 });
 
 export const ChatResponseSchema = z.object({
@@ -68,7 +69,7 @@ export const ChatResponseSchema = z.object({
   commitments: z.array(z.unknown()),
   fetchedAt: ISOTime,
   /** v2: the chat service's product name, for "From {name} message". The app never names one itself. */
-  serviceName: text(40, 1).nullish().catch(null),
+  serviceName: z.catch(z.nullish(text(40, 1)), null),
 });
 
 export type ChatCommitment = z.output<typeof ChatCommitmentSchema>;

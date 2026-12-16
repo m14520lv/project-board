@@ -137,6 +137,7 @@ let retryCount = 0;
 /** After a rate limit, nothing but the retry timer (or the user's Sync now) may call GitHub before this. */
 let backoffUntil = 0;
 let interval: number | undefined;
+let looping = false;
 let running = false;
 let again = false;
 let forcePull = false;
@@ -378,12 +379,15 @@ function pullNow() {
   void run();
 }
 
+/** Pulls every PULL_INTERVAL_MS while visible; a hidden tab keeps no timer, and becoming visible pulls at once. */
 function startLoops() {
+  looping = true;
   window.clearInterval(interval);
-  interval = window.setInterval(pullNow, PULL_INTERVAL_MS);
+  interval = document.visibilityState === 'visible' ? window.setInterval(pullNow, PULL_INTERVAL_MS) : undefined;
 }
 
 function stopLoops() {
+  looping = false;
   window.clearInterval(interval);
   window.clearTimeout(pushTimer);
   window.clearTimeout(retryTimer);
@@ -423,6 +427,7 @@ export async function startSync(): Promise<void> {
   });
   window.addEventListener('focus', pullNow);
   document.addEventListener('visibilitychange', () => {
+    if (looping) startLoops();
     if (document.visibilityState === 'visible') pullNow();
   });
   window.addEventListener('online', () => {

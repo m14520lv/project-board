@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod/mini';
 import type { AiRequest } from './ai';
 import { findItem, insertItems, newItem, setDone } from './editor';
 import { liveProjects } from './ops';
@@ -51,13 +51,13 @@ export function commandRequest(board: BoardData, ctx: PlanContext, command: stri
   return { system, user: command.trim().slice(0, MAX_COMMAND_CHARS) };
 }
 
-const Ref = z.string().regex(/^[^/]+\/[^/]+$/);
+const Ref = z.string().check(z.regex(/^[^/]+\/[^/]+$/));
 const OpOut = z.discriminatedUnion('op', [
   z.object({ op: z.literal('plan'), ref: Ref, plan: z.enum(['today', 'tomorrow', 'none']) }),
-  z.object({ op: z.literal('due'), ref: Ref, due: z.iso.date().nullable() }),
+  z.object({ op: z.literal('due'), ref: Ref, due: z.nullable(z.iso.date()) }),
   z.object({ op: z.literal('done'), ref: Ref }),
-  z.object({ op: z.literal('priority'), ref: Ref, n: z.number().int().min(1).max(9).nullable() }),
-  z.object({ op: z.literal('add'), project: z.string(), text: z.string(), plan: z.enum(['today', 'tomorrow']).nullable().catch(null) }),
+  z.object({ op: z.literal('priority'), ref: Ref, n: z.nullable(z.int().check(z.minimum(1), z.maximum(9))) }),
+  z.object({ op: z.literal('add'), project: z.string(), text: z.string(), plan: z.catch(z.nullable(z.enum(['today', 'tomorrow'])), null) }),
 ]);
 
 /** Model output → ops on open items that exist. Anything else is dropped, and repeats of the same op collapse. */

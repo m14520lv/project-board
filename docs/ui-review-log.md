@@ -4,6 +4,26 @@ Screenshot review loop (SPEC §14.4), run after every milestone with at least 2 
 
 ---
 
+## Performance and resource pass (2026-12-16, D-171)
+
+### Pass 1
+States: every visual snapshot state (board, dialogs, tour, history, light and dark, 1440 and 390), rendered from the build before and after the change in Chromium.
+
+| # | Checklist item | Finding | Fix |
+|---|---|---|---|
+| 1 | No visual change intended | All 16 renders are byte-identical before and after. | None needed. |
+
+### Pass 2
+States: the demo board in light and dark at 1440 and 390 (`npm run screens`).
+
+| # | Checklist item | Finding | Fix |
+|---|---|---|---|
+| 1 | No visual change intended | Matches pass 1; the tour and explainer still follow their anchors on scroll and resize. | None needed. |
+
+- Weak details noted for a later polish pass, left unchanged here because this pass must not change visuals: at 390 the status line truncates after a few words; the prep row's always-visible × sits close to its ⋯ button; the floating Board/Today switch covers the last item text while scrolling.
+
+---
+
 ## The installer's setup page (2026-12-12, D-170)
 
 ### Pass 1

@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod/mini';
 import { insertItems, newItem } from './editor';
 import { cleanStatusText, liveProjects } from './ops';
 import type { PlanContext } from './plan';
@@ -95,7 +95,7 @@ export interface Proposal {
   due: string | null;
 }
 
-const loose = <T extends z.ZodType>(t: T) => t.nullable().optional().catch(null);
+const loose = <T extends z.ZodMiniType>(t: T) => z.catch(z.optional(z.nullable(t)), null);
 
 const ProposalOut = z.object({
   text: z.string(),

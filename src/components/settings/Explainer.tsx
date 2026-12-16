@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { nextExplainer, placeExplainer, type ExplainerEvent, type ExplainerPlacement, type ExplainerState } from '../../logic/explain';
+import { followFrames } from '../../lib/follow';
 import { cssMs } from '../../lib/tokens';
 import { dur, easeOut } from '../../styles/motion';
 import styles from './Explainer.module.css';
@@ -183,13 +184,13 @@ function Card({ topic, anchor, cardRef: ref, pinned, onClose }: CardProps) {
 
   // Follows the button while open (the Settings panel scrolls, the tour's box glides); closes if the button goes away.
   useLayoutEffect(() => {
-    let raf = 0;
-    const tick = () => {
+    let last: ExplainerPlacement | null = null;
+    return followFrames(() => {
       const a = anchor.current?.getBoundingClientRect();
       const el = ref.current;
       if (!a || a.width === 0 || !el) {
         if (!a || a.width === 0) onClose();
-        return;
+        return 'stop';
       }
       const next = placeExplainer(
         { x: a.x, y: a.y, width: a.width, height: a.height },
@@ -198,11 +199,11 @@ function Card({ topic, anchor, cardRef: ref, pinned, onClose }: CardProps) {
         GAP_PX,
         EDGE_PX,
       );
+      const same = samePlace(last, next);
+      last = next;
       setPlace((p) => (samePlace(p, next) ? p : next));
-      raf = requestAnimationFrame(tick);
-    };
-    tick();
-    return () => cancelAnimationFrame(raf);
+      return same ? 'same' : 'changed';
+    });
   }, [anchor, ref, onClose]);
 
   return (
