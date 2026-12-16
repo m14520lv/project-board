@@ -17,6 +17,20 @@ export function newProject(): void {
   window.scrollTo({ top: 0 });
 }
 
+/**
+ * §19.1 the empty board's first-project field: the card arrives titled, with the caret already in its first item, so a
+ * new person goes from a name to a to-do without a click.
+ */
+export function startProject(title: string): void {
+  const name = title.trim().replace(/\s+/g, ' ');
+  if (!name) return;
+  const id = crypto.randomUUID();
+  if (!useBoard.getState().commit((b, t) => createProject(b, id, t, name))) return;
+  const ui = useUi.getState();
+  ui.setView('board');
+  ui.requestAddItem(id);
+}
+
 export function exportBoard(): void {
   const board = useBoard.getState().board;
   if (!board) return;

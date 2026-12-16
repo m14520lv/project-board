@@ -1,11 +1,38 @@
-import { Plus } from 'lucide-react';
+import { ArrowRight, Plus } from 'lucide-react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { needsSetup } from '../logic/setup';
+import { startProject } from '../store/actions';
+import { useBoard } from '../store/board';
+import { setupDoneOnDevice } from '../store/setup';
+import { useUi } from '../store/ui';
+import { useSync } from '../sync/engine';
+import { useTracker } from '../tracker/engine';
 import styles from './EmptyBoard.module.css';
 
 interface EmptyBoardProps {
   onNewProject?: (() => void) | undefined;
 }
 
+/** §19.1 a board nobody has set up yet: nothing done here or on another device, and no saved connection. */
+function useFirstRun(): boolean {
+  const mode = useBoard((s) => s.mode);
+  const setupDone = useBoard((s) => s.board?.settings.setupDone ?? true);
+  const syncConfigured = useSync((s) => s.tokenHint !== null);
+  const bridgePaired = useTracker((s) => s.connection !== 'unpaired');
+  return needsSetup({ mode, setupDone, deviceDone: setupDoneOnDevice(), hasProjects: false, syncConfigured, bridgePaired });
+}
+
 export function EmptyBoard({ onNewProject }: EmptyBoardProps) {
+  const firstRun = useFirstRun();
+  // Finishing the tour marks setup done; the welcome stays, so the field the tour left is still there to type in.
+  const [welcome, setWelcome] = useState(firstRun);
+  useEffect(() => {
+    if (firstRun) setWelcome(true);
+  }, [firstRun]);
+  return welcome || firstRun ? <Welcome /> : <NoProjects onNewProject={onNewProject} />;
+}
+
+function NoProjects({ onNewProject }: EmptyBoardProps) {
   return (
     <div className={styles.empty} data-tour="cards">
       <CardsIllustration />
@@ -17,6 +44,68 @@ export function EmptyBoard({ onNewProject }: EmptyBoardProps) {
         <Plus size={16} strokeWidth={1.75} aria-hidden="true" />
         New project
       </button>
+    </div>
+  );
+}
+
+/**
+ * §19.1 the first run: start typing right away. A project name and Enter make the card with the caret in its first item;
+ * the tour and the demo wait one line below, and sync and connections come later (§9.1), never in the way.
+ */
+function Welcome() {
+  const [name, setName] = useState('');
+  const field = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    // On a phone, focusing would throw the keyboard over the welcome before anyone asked for it.
+    if (window.matchMedia('(pointer: fine)').matches) field.current?.focus({ preventScroll: true });
+  }, []);
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (name.trim()) startProject(name);
+    else field.current?.focus();
+  };
+
+  return (
+    <div className={styles.empty} data-tour="cards" data-welcome="">
+      <CardsIllustration />
+      <h2 className={styles.title}>Welcome to your board</h2>
+      <p className={styles.text}>One card per project, with a checklist on each. Name your first project to start.</p>
+      <form className={styles.start} onSubmit={submit}>
+        <input
+          ref={field}
+          className={styles.field}
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          placeholder="e.g. Spring launch"
+          aria-label="Name your first project"
+          autoComplete="off"
+          enterKeyHint="go"
+          spellCheck
+        />
+        <button type="submit" className={styles.go}>
+          Start
+          <ArrowRight size={14} strokeWidth={1.75} aria-hidden="true" />
+        </button>
+      </form>
+      <p className={styles.more}>
+        <button
+          type="button"
+          className={styles.link}
+          onClick={(e) => {
+            // Safari doesn't focus a clicked button, and the tour hands focus back to whatever had it.
+            e.currentTarget.focus();
+            useUi.getState().setSetupOpen(true, false);
+          }}
+        >
+          Take the tour
+        </button>
+        <span aria-hidden="true"> · </span>
+        <a className={styles.link} href="./?demo=1">
+          Try the demo
+        </a>
+      </p>
     </div>
   );
 }

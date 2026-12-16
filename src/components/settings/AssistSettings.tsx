@@ -5,7 +5,6 @@ import { useOffNetworkText } from '../../assist/network';
 import { useNow } from '../../hooks/useNow';
 import { deviceUnavailableText } from '../../lib/platform';
 import { clock } from '../../logic/calendar';
-import { networkNeed } from '../../logic/network';
 import { reachReason } from '../../logic/reach';
 import { formatSynced } from '../../logic/tracker';
 import { SUGGESTION_KINDS, type Settings, type SuggestionKind } from '../../logic/schema';
@@ -15,7 +14,6 @@ import { useTracker } from '../../tracker/engine';
 import trackerStyles from '../tracker/Tracker.module.css';
 import assist from '../assist/Assist.module.css';
 import styles from '../SettingsPanel.module.css';
-import { BridgeRequirement } from './BridgeRequirement';
 import { ExplainedToggle } from './Explainer';
 
 /**
@@ -41,17 +39,13 @@ const setFlag = (key: 'ai' | 'calendar' | 'chat', value: boolean) =>
  */
 export function AssistSettings() {
   const settings = useBoard((s) => s.board?.settings);
-  const info = useTracker((s) => s.info);
-  const unavailable = useUnavailable();
   if (!settings) return null;
   return (
     <section className={styles.section} aria-labelledby="settings-assist" data-settings-section="assist">
       <h3 id="settings-assist" className={styles.heading}>
         Assist
       </h3>
-      <p className={styles.hint}>AI, your work calendar, and chat to-dos run through the bridge on your Mac. Meetings show only their titles and times.</p>
-      {/* Where the bridge can't run, each switch says why, so the section doesn't say it a fourth time. */}
-      {!unavailable && <BridgeRequirement network={networkNeed(info, ['ai', 'calendar', 'chat'])} />}
+      <p className={styles.hint}>AI, your work calendar, and chat to-dos run through the bridge, like {settings.tracker.name}. Meetings show only their titles and times.</p>
       <div>
         <AiToggle />
         <CalendarToggle />

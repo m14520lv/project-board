@@ -115,6 +115,9 @@ export type IndicatorState = 'local' | 'synced' | 'syncing' | 'pending' | 'error
 
 const changes = (n: number) => `${n} change${n === 1 ? '' : 's'} waiting`;
 
+/** The header dot's label inside Settings, where "open Settings" would point at the panel it's already in. */
+export const settingsSyncLine = (label: string): string => label.replace(/ · open Settings$/, '');
+
 /** The header dot (§2.2, D-48). Quiet retries read as "waiting", never as an error. */
 export function syncIndicator(s: SyncSnapshot, now: Date): { state: IndicatorState; label: string } {
   if (!s.enabled) return { state: 'local', label: 'Saved on this device · Sync is off' };

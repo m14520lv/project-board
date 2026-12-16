@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { boardOf, importBoard, item, openSettings, project } from './boards';
 import { expect, expectNoSeriousA11yViolations, openBoard, settle, test } from './fixtures';
-import { atStop, tour, tourButton } from './tour';
+import { tour, welcomeField } from './tour';
 
 /** The demo's way out (D-157): a quiet "Demo board · Leave demo" pill in the header, ⌘K, and Settings → Sync. */
 
@@ -78,22 +78,23 @@ test('Leave demo keeps the rest of the address', async ({ page }) => {
 test.describe('a first-time visitor', () => {
   test.use({ setupSeen: false });
 
-  test('Try the demo, then Leave demo, lands back on the tour', async ({ page }) => {
+  test('Try the demo, then Leave demo, lands back on the welcome board', async ({ page }) => {
     await openBoard(page, '');
-    await atStop(page, 'welcome', 'Welcome to your board');
-    await tour(page).getByRole('link', { name: 'Try the demo' }).click();
+    await expect(welcomeField(page)).toBeFocused();
+    await page.getByRole('main', { name: 'Board' }).getByRole('link', { name: 'Try the demo' }).click();
     await expect(badge(page)).toBeVisible();
-    await expect(tour(page)).toHaveCount(0);
+    await expect(welcomeField(page)).toHaveCount(0);
 
     await leave(page).click();
-    await atStop(page, 'welcome', 'Welcome to your board');
-    await expect(tourButton(page, 'Start')).toBeFocused();
+    await expect(page.getByRole('heading', { name: 'Welcome to your board' })).toBeVisible();
+    await expect(welcomeField(page)).toBeFocused();
+    await expect(tour(page)).toHaveCount(0);
   });
 
-  test('opening the demo link directly, then leaving, starts the tour', async ({ page }) => {
+  test('opening the demo link directly, then leaving, lands on the welcome board', async ({ page }) => {
     await openBoard(page, '?demo=1');
     await leave(page).click();
-    await atStop(page, 'welcome', 'Welcome to your board');
+    await expect(welcomeField(page)).toBeFocused();
   });
 });
 
@@ -129,6 +130,9 @@ test('the tracker section on the demo offers Leave demo', async ({ page }) => {
   await openSettings(page);
   const section = page.locator('[data-settings-section="tracker"]');
   await expect(section.getByText('This is the demo board. It never connects. Leave the demo to connect')).toBeVisible();
+  // Nothing can connect here, so Connections doesn't pitch the bridge.
+  await expect(page.getByRole('group', { name: 'Connections' })).toBeVisible();
+  await expect(page.getByText('They run through a small bridge on your Mac')).toHaveCount(0);
   await section.getByRole('button', { name: 'Leave demo' }).click();
   await expect(page).toHaveURL(/\/project-board\/$/);
   await expect(badge(page)).toHaveCount(0);

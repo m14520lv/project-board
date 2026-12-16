@@ -2,7 +2,7 @@ import type { BrowserContext, Page } from '@playwright/test';
 import { boardOf, importBoard, item, openSettings, project } from './boards';
 import { FakeBridge } from './bridge';
 import { expect, expectNoSeriousA11yViolations, openBoard, test } from './fixtures';
-import { atStop, tour, tourButton } from './tour';
+import { atStop, startTour, tour, tourButton } from './tour';
 
 /** §19.6 Use it as a Mac app (D-169): the manifest and icons, the nudge, and pairing inside the Dock app. */
 
@@ -89,17 +89,19 @@ test.describe('the nudge in Settings (D-169)', () => {
   test.describe('Safari on a Mac', () => {
     test.use({ userAgent: MAC_SAFARI });
 
-    test('shows Safari’s steps first, why sync comes first, and stays dismissed', async ({ page }) => {
+    test('one recommended path, then Safari’s Dock app in one line, why sync comes first, and it stays dismissed', async ({ page }) => {
       await openBoard(page, '');
       await importBoard(page, local);
       await openSettings(page);
       const section = settings(page).getByRole('region', { name: 'Use it as a Mac app' });
       await expect(section).toBeVisible();
-      await expect(section.getByText('Dock app, built into Safari', { exact: true })).toBeVisible();
-      await expect(section.getByRole('listitem').first()).toHaveText('Choose File → Add to Dock…');
-      await expect(section.getByText(/In Chrome or Edge:/)).toBeVisible();
-      await expect(section.getByText('Either one keeps its own storage, separate from this browser.', { exact: false })).toBeVisible();
-      await expect(section.getByText('Without sync, either app opens with an empty board. Turn it on first.')).toBeVisible();
+      // In Basics (§9.1), after Sync, Backup, and Appearance.
+      await expect(settings(page).getByRole('group', { name: 'Basics' }).getByRole('region', { name: 'Use it as a Mac app' })).toBeVisible();
+      // One way to get the Dock app, in this browser's words, and no list of steps or second browser.
+      await expect(section.locator('[data-dock-line]')).toHaveText('Or, without a download: in Safari, choose File → Add to Dock…');
+      await expect(section.getByRole('listitem')).toHaveCount(0);
+      await expect(section.getByText(/Chrome or Edge/)).toHaveCount(0);
+      await expect(section.getByText('Turn on sync first: either app keeps its own storage, so without sync it opens with an empty board.')).toBeVisible();
       await section.scrollIntoViewIfNeeded();
       await expectNoSeriousA11yViolations(page);
 
@@ -111,17 +113,16 @@ test.describe('the nudge in Settings (D-169)', () => {
       await expect(nudge(page)).toHaveCount(0);
     });
 
-    test('offers the Mac app download first, says how it differs from the Dock app, and the one macOS step (D-172)', async ({ page }) => {
+    test('recommends the Mac app download, with the one macOS step (D-172)', async ({ page }) => {
       await openBoard(page, '');
       await importBoard(page, local);
       await openSettings(page);
       const section = settings(page).getByRole('region', { name: 'Use it as a Mac app' });
-      await expect(
-        section.getByText('Two ways to give Project Board its own window and Dock icon: the Mac app is a small download with its own menus; the Dock app is built into Safari.'),
-      ).toBeVisible();
-      await expect(section.getByText('Mac app', { exact: true })).toBeVisible();
+      await expect(section.getByText('Its own window, Dock icon, and menus, in a small download.')).toBeVisible();
       const link = section.getByRole('link', { name: 'Get the Mac app' });
       await expect(link).toBeVisible();
+      // The download is the section's only button-styled control besides Don't show again.
+      await expect(section.locator('[data-mac-app-download]')).toHaveCount(1);
       // Off GitHub Pages (here, the local preview) it points at the upstream repo's newest release.
       await expect(link).toHaveAttribute('href', 'https://github.com/m14520lv/project-board/releases/latest/download/Project-Board-mac.zip');
       await expect(link).toHaveAttribute('target', '_blank');
@@ -135,9 +136,11 @@ test.describe('the nudge in Settings (D-169)', () => {
         const text3 = getComputedStyle(probe).color;
         probe.remove();
         const later = [...el.querySelectorAll('p')].find((p) => p.textContent?.startsWith('macOS asks once'))!;
-        return { later: getComputedStyle(later).color, text3 };
+        const line = el.querySelector('[data-dock-line]')!;
+        return { later: getComputedStyle(later).color, line: getComputedStyle(line).color, text3 };
       });
       expect(colors.later).toBe(colors.text3);
+      expect(colors.line).toBe(colors.text3);
       await section.scrollIntoViewIfNeeded();
       await expectNoSeriousA11yViolations(page);
     });
@@ -162,14 +165,14 @@ test.describe('the nudge in Settings (D-169)', () => {
   test.describe('Chrome on a Mac', () => {
     test.use({ userAgent: MAC_CHROME });
 
-    test('leads with Chrome’s Install', async ({ page }) => {
+    test('the one Dock line is Chrome’s Install', async ({ page }) => {
       await openBoard(page, '');
       await importBoard(page, local);
       await openSettings(page);
       const section = settings(page).getByRole('region', { name: 'Use it as a Mac app' });
-      await expect(section.getByText('Dock app, built into Chrome or Edge', { exact: true })).toBeVisible();
-      await expect(section.getByRole('listitem').last()).toHaveText('Click Install.');
-      await expect(section.getByText(/In Safari: Choose File → Add to Dock…/)).toBeVisible();
+      await expect(section.locator('[data-dock-line]')).toHaveText(
+        'Or, without a download: in Chrome or Edge, click the install icon at the right of the address bar.',
+      );
     });
   });
 
@@ -194,8 +197,7 @@ test.describe('the nudge in Settings (D-169)', () => {
       await openSettings(page);
       const section = settings(page).getByRole('region', { name: 'Use it as a Mac app' });
       await expect(section.getByRole('link', { name: 'Get the Mac app' })).toBeVisible();
-      await expect(section.getByText('Dock app, built into Safari', { exact: true })).toBeVisible();
-      await expect(section.getByRole('listitem').first()).toHaveText('Open this page in Safari, then choose File → Add to Dock…');
+      await expect(section.locator('[data-dock-line]')).toHaveText('Or, without a download: open this page in Safari and choose File → Add to Dock…');
     });
   });
 
@@ -217,7 +219,7 @@ test.describe('the nudge on the tour’s last stop (D-169)', () => {
 
   test('shows on Done with a close button, and not in the Dock app', async ({ page }) => {
     await openBoard(page, '');
-    await tourButton(page, 'Start').click();
+    await startTour(page);
     for (let i = 0; i < 12; i++) {
       if ((await tour(page).getAttribute('data-stop')) === 'done') break;
       await tourButton(page, 'Next').click();
@@ -226,7 +228,7 @@ test.describe('the nudge on the tour’s last stop (D-169)', () => {
     const card = tour(page).getByRole('group', { name: 'Use it as a Mac app' });
     await expect(card).toBeVisible();
     await expect(card.getByRole('link', { name: 'Get the Mac app' })).toHaveAttribute('href', /\/releases\/latest\/download\/Project-Board-mac\.zip$/);
-    await expect(card.getByText('Dock app, built into Safari', { exact: true })).toBeVisible();
+    await expect(card.locator('[data-dock-line]')).toHaveText('Or, without a download: in Safari, choose File → Add to Dock…');
     await expectNoSeriousA11yViolations(page);
     await card.getByRole('button', { name: 'Hide Use it as a Mac app' }).click();
     await expect(nudge(page)).toHaveCount(0);
@@ -238,7 +240,7 @@ test.describe('the nudge on the tour’s last stop (D-169)', () => {
 
     test('the Done stop has no nudge', async ({ page }) => {
       await openBoard(page, '');
-      await tourButton(page, 'Start').click();
+      await startTour(page);
       for (let i = 0; i < 12; i++) {
         if ((await tour(page).getAttribute('data-stop')) === 'done') break;
         await tourButton(page, 'Next').click();

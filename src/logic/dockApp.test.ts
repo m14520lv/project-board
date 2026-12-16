@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAC_APP_ASSET, dockBrowser, dockSteps, isMac, isMacApp, macAppDownloadUrl, showDockNudge } from './dockApp';
+import { MAC_APP_ASSET, dockBrowser, dockLine, isMac, isMacApp, macAppDownloadUrl, showDockNudge } from './dockApp';
 
 const SAFARI = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.1 Safari/605.1.15';
 const CHROME = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36';
@@ -72,20 +72,13 @@ describe('showDockNudge', () => {
   });
 });
 
-describe('dockSteps', () => {
-  it('leads with the browser in use and offers the other', () => {
-    expect(dockSteps('safari').primary.browser).toBe('Safari');
-    expect(dockSteps('safari').primary.steps[0]).toContain('File → Add to Dock');
-    expect(dockSteps('safari').other?.browser).toBe('Chrome or Edge');
-    expect(dockSteps('chromium').primary.browser).toBe('Chrome or Edge');
-    expect(dockSteps('chromium').primary.steps.join(' ')).toContain('Install');
-    expect(dockSteps('chromium').other?.browser).toBe('Safari');
+describe('dockLine', () => {
+  it('is one line in the words of the browser in use', () => {
+    expect(dockLine('safari')).toBe('Or, without a download: in Safari, choose File → Add to Dock…');
+    expect(dockLine('chromium')).toBe('Or, without a download: in Chrome or Edge, click the install icon at the right of the address bar.');
   });
 
-  it('sends Firefox and unknown browsers to Safari or Chrome', () => {
-    for (const b of ['firefox', 'other'] as const) {
-      expect(dockSteps(b).primary.steps[0]).toContain('Open this page in Safari');
-      expect(dockSteps(b).other?.browser).toBe('Chrome or Edge');
-    }
+  it('sends Firefox and unknown browsers to Safari', () => {
+    for (const b of ['firefox', 'other'] as const) expect(dockLine(b)).toBe('Or, without a download: open this page in Safari and choose File → Add to Dock…');
   });
 });

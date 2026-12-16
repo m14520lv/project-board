@@ -20,9 +20,22 @@ export async function atStop(page: Page, stop: string, title?: string | RegExp):
   await expect(tour(page)).not.toHaveAttribute('data-moving');
 }
 
-/** Welcome → Sync → the bridge's stop: the install stop without a bridge, its tracker stop with one. */
+/** §19.1 the welcome board's field, where a first run starts typing. */
+export const welcomeField = (page: Page): Locator => page.getByRole('textbox', { name: 'Name your first project' });
+
+/** A first run opens the tour from the welcome board's Take the tour, which starts at Sync (its Welcome is the board). */
+export async function startTour(page: Page): Promise<void> {
+  await page.getByRole('main', { name: 'Board' }).getByRole('button', { name: 'Take the tour' }).click();
+  await atStop(page, 'sync', 'Sync to your own GitHub');
+}
+
+/**
+ * On to the bridge's stop: the install stop without a bridge, its tracker stop with one. From the welcome board
+ * through Take the tour, or from the tour's Welcome stop (Run setup again).
+ */
 export async function toBridgeStop(page: Page): Promise<void> {
-  await tourButton(page, 'Start').click();
+  if ((await tour(page).count()) === 0) await startTour(page);
+  else await tourButton(page, 'Start').click();
   await atStop(page, 'sync');
   await tourButton(page, 'Next').click();
   await expect(tour(page)).toHaveAttribute('data-stop', /^(bridge|tracker)$/);

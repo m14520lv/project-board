@@ -1,8 +1,8 @@
-/* "Use it as a Mac app" (D-169): gray by default, inside solid white surfaces. The warning pairs its color with words. */
-.browser {
-  color: var(--text-2);
-  font: var(--font-control);
-  font-weight: var(--fw-semibold);
+/* "Use it as a Mac app" (D-169, D-172): gray by default; the download is the one button. The warning pairs its color with words. */
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
 }
 
 .download {

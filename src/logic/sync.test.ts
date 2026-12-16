@@ -12,6 +12,7 @@ import {
   RETRY_DEFAULT_MS,
   RETRY_MAX_MS,
   RETRY_MIN_MS,
+  settingsSyncLine,
   syncIndicator,
   type SyncErrorKind,
   type SyncSnapshot,
@@ -90,6 +91,14 @@ describe('sync timing and errors', () => {
       ['curl/8.0', 'Device · Browser'],
     ];
     for (const [ua, name] of cases) expect(defaultDeviceName(ua)).toBe(name);
+  });
+});
+
+describe('settingsSyncLine', () => {
+  it('drops the pointer to Settings and keeps every other label', () => {
+    expect(settingsSyncLine('Sync error · open Settings')).toBe('Sync error');
+    expect(settingsSyncLine('Sync needs a choice · open Settings')).toBe('Sync needs a choice');
+    expect(settingsSyncLine('Offline · 2 changes waiting')).toBe('Offline · 2 changes waiting');
   });
 });
 

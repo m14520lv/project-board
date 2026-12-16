@@ -14,6 +14,9 @@ import { BridgeReachHelp } from './BridgeReachHelp';
 import { BridgeRequirement } from './BridgeRequirement';
 import styles from '../SettingsPanel.module.css';
 
+/** Everything that runs through the bridge: one requirements line speaks for all of them (§9.1). */
+const BRIDGE_FEATURES = ['tracker', 'ai', 'calendar', 'chat'] as const;
+
 /** What stands between this browser and the bridge, when something does (D-148). */
 export const unreachableAs = (reach: BridgeReach | null): Exclude<BridgeReach, 'found'> | null => (reach === null || reach === 'found' ? null : reach);
 
@@ -68,6 +71,8 @@ export function TrackerSettings() {
     if (!paired) void probeBridge();
   }, [paired]);
   const missing = unreachableAs(t.reach);
+  // Paired on a Mac, the Mac part is settled; the line stays only while the company network still matters (D-163).
+  const network = t.connection === 'needs_network' ? null : networkNeed(t.info, BRIDGE_FEATURES, 'maybe');
   const waiting = t.pairingUrl !== null || (t.probing && !paired);
   const showHelp = missing !== null && !t.pairingUrl && (t.connection === 'unpaired' || t.connection === 'offline');
 
@@ -84,11 +89,10 @@ export function TrackerSettings() {
         {name}
       </h3>
       <p className={styles.hint}>
-        Link cards to {name} items through a small bridge on your Mac. Linked cards show the item’s status and import its updates. Other
-        devices show the last synced data.
+        Link cards to {name} items. Linked cards show the item’s status and import its updates. Other devices show the last synced
+        data.
       </p>
-      {/* D-166: the Mac and the company network in one line; off the network, the state line's own hint says it instead. */}
-      <BridgeRequirement network={t.connection === 'needs_network' ? null : networkNeed(t.info, ['tracker'], 'maybe')} />
+      {unavailable && !demo && <BridgeRequirement />}
       {demo && (
         <>
           <p className={styles.hint}>This is the demo board. It never connects. Leave the demo to connect your own board.</p>
@@ -119,6 +123,10 @@ export function TrackerSettings() {
           )}
 
           {t.connection === 'needs_network' && <p className={styles.hint}>The bridge is running. {networkHint(t.info)}, then Sync now.</p>}
+
+          {/* D-166 the Mac and the company network in one line, beside the buttons it's about (§9.1). Off the network, the
+              state line's own hint says it instead. */}
+          {(!paired || network) && <BridgeRequirement network={network} />}
 
           <div className={styles.buttons}>
             {paired ? (

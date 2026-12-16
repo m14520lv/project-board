@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { allowBackupFile, bridgeOffersBackup, chooseBackupFile, revealBackup, stopBackupFile, useBackup } from '../../backup/engine';
 import { backupMethod, savedAgo, storageLine } from '../../logic/backup';
 import { useNow } from '../../hooks/useNow';
+import { useSync } from '../../sync/engine';
 import { useTracker } from '../../tracker/engine';
 import panel from '../SettingsPanel.module.css';
 import styles from './Backup.module.css';
@@ -16,15 +17,14 @@ export function BackupStatus() {
   const b = useBackup();
   const bridge = useTracker((t) => bridgeOffersBackup(t));
   const method = backupMethod({ bridge, fileApi: b.fileApi });
-  const storage = storageLine(b.storage);
+  const syncOn = useSync((s) => s.enabled);
+  const storage = storageLine(b.storage, syncOn);
   const [revealFailed, setRevealFailed] = useState(false);
 
   return (
     <ul className={styles.lines} data-backup-status="">
       <li className={styles.line} data-storage={b.storage}>
-        {storage.tone === 'warn' ? (
-          <AlertTriangle size={13} strokeWidth={2} data-tone="warn" aria-hidden="true" />
-        ) : storage.tone === 'ok' ? (
+        {storage.tone === 'ok' ? (
           <CheckCircle2 size={13} strokeWidth={2} data-tone="ok" aria-hidden="true" />
         ) : (
           <HardDrive size={13} strokeWidth={1.75} aria-hidden="true" />

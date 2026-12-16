@@ -47,10 +47,18 @@ export function backupMethod(o: { bridge: boolean; fileApi: boolean }): BackupMe
 /** `navigator.storage.persisted()`: kept, may be cleared, or a browser that doesn't say. */
 export type StorageState = 'kept' | 'may-clear' | 'unknown';
 
-export function storageLine(state: StorageState): { tone: 'ok' | 'warn' | 'quiet'; word: string; detail: string } {
+/**
+ * Facts, not a warning (§9.1): the data-safety warning is Sync's own sentence just above it in Settings, and with sync
+ * on GitHub has the board anyway. Only "Kept" takes a color, the green that says nothing needs doing.
+ */
+export function storageLine(state: StorageState, syncOn = false): { tone: 'ok' | 'quiet'; word: string; detail: string } {
   if (state === 'kept') return { tone: 'ok', word: 'Kept', detail: 'This browser won’t clear the board to free up space.' };
   if (state === 'may-clear')
-    return { tone: 'warn', word: 'May be cleared by the browser', detail: 'When space runs low, or after weeks without a visit in Safari.' };
+    return {
+      tone: 'quiet',
+      word: 'May be cleared by the browser',
+      detail: syncOn ? 'Sync keeps the board on GitHub, so nothing is lost if it is.' : 'When space runs low, or after weeks without a visit in Safari.',
+    };
   return { tone: 'quiet', word: 'Not reported', detail: 'This browser doesn’t say whether it keeps the board.' };
 }
 

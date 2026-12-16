@@ -1,0 +1,22 @@
+import { describe, expect, it } from 'vitest';
+import { NOTICE_PRIORITY, pickNotice } from './notices';
+
+describe('pickNotice (§9.1 notice budget)', () => {
+  it('shows nothing when nothing asks', () => {
+    expect(pickNotice({})).toBeNull();
+    expect(pickNotice({ backup: false, 'bridge-login': false })).toBeNull();
+  });
+
+  it('shows the one that asks', () => {
+    expect(pickNotice({ backup: true })).toBe('backup');
+    expect(pickNotice({ 'bridge-login': true })).toBe('bridge-login');
+  });
+
+  it('puts data safety first, so only one shows at a time', () => {
+    expect(pickNotice({ backup: true, 'bridge-login': true })).toBe('backup');
+  });
+
+  it('ranks data safety first', () => {
+    expect(NOTICE_PRIORITY[0]).toBe('backup');
+  });
+});

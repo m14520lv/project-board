@@ -1,7 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
 import { openSettings } from './boards';
 import { expect, expectNoSeriousA11yViolations, openBoard, settle, test } from './fixtures';
-import { atStop, tour, tourButton } from './tour';
+import { atStop, startTour, tour, tourButton } from './tour';
 
 /** D-161 the ⓘ beside each Assist switch: hover, keyboard, and tap open a card with a looping scene and its words. */
 
@@ -176,7 +176,7 @@ test.describe('Assist explainers in the first-run tour', () => {
 
   test('the ⓘ works inside the coach mark, above it, and Esc closes the card before the tour', async ({ page }) => {
     await openBoard(page, '');
-    await tourButton(page, 'Start').click();
+    await startTour(page);
     await tourButton(page, 'Next').click();
     await atStop(page, 'bridge');
     await expect(tour(page).getByText('Bridge: Not found on this Mac')).toBeVisible();

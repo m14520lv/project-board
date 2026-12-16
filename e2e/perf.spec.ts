@@ -1,10 +1,10 @@
 import type { Page } from '@playwright/test';
-import { boardOf, importBoard, item, openSettings, project } from './boards';
+import { boardOf, importBoard, item, openMoreSettings, openSettings, project } from './boards';
 import { FakeBridge } from './bridge';
 import { expect, FIXED_NOW, openBoard, test, type NativeTiming } from './fixtures';
 import { FakeGitHub, OWNER, REPO, TOKEN } from './github';
 import { largeBoard } from './largeBoard';
-import { atStop, tour, tourButton } from './tour';
+import { atStop, startTour, tour } from './tour';
 
 /**
  * Resource guardrails (D-171): a hidden tab wakes nothing, a still page draws no frames, and a heavy board stays quick
@@ -102,8 +102,7 @@ test.describe('a first visit', () => {
   test('a settled tour still re-places its card when its text reflows with no DOM change', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await openBoard(page, '');
-    await tourButton(page, 'Start').click();
-    await atStop(page, 'sync');
+    await startTour(page);
     // Past the follow loop's quiet frames, so it's asleep when the text grows (as with a late web font on Linux).
     await page.waitForTimeout(1500);
     const before = (await tour(page).boundingBox())!;
@@ -135,6 +134,7 @@ test.describe('on Chromium', () => {
     expect(await stopCounting(page), 'frame or timer callbacks on a still board').toEqual({});
 
     await openSettings(page);
+    await openMoreSettings(page);
     await page.getByRole('button', { name: 'Run setup again' }).click();
     await expect(page.locator('[role="dialog"][data-stop]')).toBeVisible();
     await page.mouse.move(2, 890);

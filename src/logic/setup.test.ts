@@ -35,6 +35,11 @@ describe('tour stops', () => {
     expect(TOUR_STOPS).toHaveLength(9);
   });
 
+  it('leaves Welcome out when the welcome board opened it (§19.1), and keeps it otherwise', () => {
+    expect(tourStops({ bridge: false, chat: false, intro: false })).toEqual(['sync', 'bridge', 'suggestions', 'done']);
+    expect(tourStops({ bridge: false, chat: false, intro: true })[0]).toBe('welcome');
+  });
+
   it('moves forward and back, and stops at both ends', () => {
     const stops = tourStops({ bridge: false, chat: false });
     expect(moveStop(stops, 'welcome', 1)).toBe('sync');

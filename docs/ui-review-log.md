@@ -4,6 +4,39 @@ Screenshot review loop (SPEC §14.4), run after every milestone with at least 2 
 
 ---
 
+## Calm audit: notice budget, Settings groups, one Mac app path, welcome board (2026-12-16, D-175)
+
+### Pass 1
+States: a new person's welcome board; the first item typed; a returning person's Settings (sync off, top and bottom); the tour from Take the tour; and the demo board. Light and dark, 1440 and 390, Chromium.
+
+| # | Checklist item | Finding | Fix |
+|---|---|---|---|
+| 1 | One concern, one warning | In Settings → Backup, an orange "May be cleared by the browser" with a warning icon sat right under Sync's warning sentence, which says the same thing. | The storage line is gray, with a gray detail ("When space runs low, or after weeks without a visit in Safari"). Sync's sentence carries the warning. |
+| 2 | Nothing competes with the plan pills | The welcome board's Start button and field: calm, one ink button, and the field's focus ring in the token color. | None needed. |
+| 3 | Hierarchy | The "Basics" group label sat close above "Sync" and read as Sync's subtitle. | Logged for pass 2. |
+
+### Pass 2
+Re-shot every state after rebasing on D-173 and D-174.
+
+| # | Checklist item | Finding | Fix |
+|---|---|---|---|
+| 1 | Hierarchy | "Basics" and "Connections" still read like small headings over Sync and Work tracker. | The rail's section-label idiom (pill font, pill tracking, uppercase, `--text-3`) and `--space-3` below it. |
+| 2 | Contrast | In dark mode, Appearance's chosen segment was barely lighter than the track. | The chosen chip adds a hairline `--ring` to its shadow. |
+| 3 | Clear words | (Noted by D-174's log.) Inside Settings the sync line read "Sync error · open Settings", the header dot's label. | `settingsSyncLine` drops "· open Settings" there; the header dot keeps it. |
+
+Checked and kept: the welcome board at 390 has 40 px (`--touch-min`) controls and doesn't raise the keyboard on load; the tour from the board opens on Sync ("1 of 4") with the Highly recommended tag; "Not backed up" is the only notice after the first item; the Mac app nudge is one link, one gray macOS line, and one gray Dock line.
+
+### End of session: the demo board
+Fresh shots of `?demo=1` in light and dark at 1440 and 390. The board and header are unchanged by this work (the visual baselines pass as they are), so the weakest details were in the demo's Settings:
+
+| # | Weak detail | Fix |
+|---|---|---|
+| 1 | The "Basics" label crowded "Sync". | Pass 2, fix 1. |
+| 2 | The chosen Appearance segment was hard to see in dark mode. | Pass 2, fix 2. |
+| 3 | On the demo, Connections said "Optional. They run through a small bridge on your Mac." right above two "This is the demo board…" lines. | The group's hint is hidden on the demo. |
+
+---
+
 ## Sign in again after a GitHub sign-in ends (2026-12-16, D-174)
 
 ### Pass 1

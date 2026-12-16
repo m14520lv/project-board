@@ -482,6 +482,17 @@ test.describe('bridge states', () => {
     if (browserName === 'chromium') await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
     await setup(page, [linkedCheckout()], { paired: true, state: 'needs_login' });
     const banner = page.getByRole('status').filter({ hasText: 'Sign in to the tracker: run tracker login' });
+    // One proactive notice at a time (§9.1): an unbacked board outranks the sign-in banner.
+    const notice = page.locator('[data-backup-notice]');
+    await expect(notice).toHaveText('Not backed up');
+    await expect(banner).toHaveCount(0);
+    await notice.click();
+    const sync = page.getByRole('dialog', { name: 'Settings' }).locator('[data-settings-section="sync"]');
+    await sync.getByRole('button', { name: 'Not now' }).click();
+    await sync.getByRole('button', { name: 'Remind me in a week' }).click();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog', { name: 'Settings' })).toBeHidden();
+    await expect(notice).toHaveCount(0);
     await expect(banner).toBeVisible();
     await expect(page.getByRole('button', { name: /^Sync status: .*Work tracker: sign-in needed/ })).toBeVisible();
     if (browserName === 'chromium') {

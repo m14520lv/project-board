@@ -62,6 +62,85 @@
   letter-spacing: var(--tracking-heading);
 }
 
+/* §9.1 Basics and Connections: a gray label over each group, a hairline between them. */
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.group + .group,
+.group + .more {
+  padding-top: var(--space-4);
+  box-shadow: inset 0 1px 0 var(--ring);
+}
+
+.groupHead {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin-bottom: calc(var(--space-3) - var(--space-5));
+}
+
+/* The rail's section-label idiom: small, tracked, gray, so it reads as a group and not a heading over Sync. */
+.groupLabel {
+  color: var(--text-3);
+  font: var(--font-pill);
+  letter-spacing: var(--tracking-pill);
+  text-transform: uppercase;
+}
+
+/* More settings: folded until asked for. The chevron turns; nothing else moves. */
+.more {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.disclosure {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  align-self: flex-start;
+  min-height: 28px;
+  padding: 0 var(--space-2) 0 var(--space-1);
+  border-radius: var(--r-button);
+  color: var(--text-2);
+  font: var(--font-control);
+  font-weight: var(--fw-semibold);
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+
+.disclosure:hover {
+  background-color: var(--hover);
+}
+
+.disclosure:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+.disclosureIcon {
+  color: var(--text-3);
+  transition: transform var(--dur-base) var(--ease-out);
+}
+
+.disclosure[aria-expanded='true'] .disclosureIcon {
+  transform: rotate(90deg);
+}
+
+.moreBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .disclosureIcon {
+    transition: none;
+  }
+}
+
 .hint {
   color: var(--text-3);
   font: var(--font-control);

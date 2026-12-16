@@ -1,6 +1,6 @@
-import { Download, Upload, X } from 'lucide-react';
+import { ChevronRight, Download, Upload, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
-import { useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent } from 'react';
+import { useEffect, useId, useRef, useState, type ChangeEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { config as zodConfig } from 'zod/mini';
 import zodEnglish from 'zod/v4/locales/en.js';
@@ -12,6 +12,7 @@ import { useBoard } from '../store/board';
 import { runSetupAgain, settingsClosed, settingsOpened } from '../store/setup';
 import { useToasts } from '../store/toasts';
 import { useUi } from '../store/ui';
+import { useSync } from '../sync/engine';
 import { dur, easeIos, easeOut } from '../styles/motion';
 import { HistorySettings } from './settings/HistorySettings';
 import { DockAppNudge } from './settings/DockAppNudge';
@@ -19,6 +20,7 @@ import { SyncSettings } from './settings/SyncSettings';
 import { TrackerSettings } from './settings/TrackerSettings';
 import { AssistSettings } from './settings/AssistSettings';
 import { BackupStatus } from './settings/BackupStatus';
+import { AppearanceSettings } from './settings/AppearanceSettings';
 import styles from './SettingsPanel.module.css';
 
 // Restore from backup file shows why a file didn't validate. The board's own parse needs no words, so they load here.
@@ -28,7 +30,10 @@ const FOCUSABLE =
   'button:not([disabled]), [href], input:not([disabled]):not([type="file"]), [tabindex]:not([tabindex="-1"])';
 const focusable = (root: HTMLElement) => [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => !el.closest('[inert]'));
 
-/** Settings (D-37): a glass slide-over on the right with Sync, History, and Data (§2.2). */
+/**
+ * Settings (D-37): a glass slide-over on the right. Two groups (§9.1): Basics (sync, backup, appearance, the Mac app) and
+ * Connections (the bridge and what runs through it), then More settings, folded, for the rarely used.
+ */
 export function SettingsPanel() {
   const open = useUi((s) => s.settingsOpen);
   useEffect(() => {
@@ -146,67 +151,109 @@ function Panel() {
           </button>
         </div>
 
-        <SyncSettings />
-        <DockAppNudge variant="settings" />
-        <TrackerSettings />
-        <AssistSettings />
-        <HistorySettings />
-
-        <section className={styles.section} aria-labelledby="settings-data" data-settings-section="data">
-          <h3 id="settings-data" className={styles.heading}>
-            Backup
-          </h3>
-          <p className={styles.hint}>A backup file is a second copy of the whole board, not a replacement for sync. Restoring one replaces the board.</p>
-          {!demo && <BackupStatus />}
-          <div className={styles.buttons}>
-            <button type="button" className={styles.button} onClick={demo ? exportBoard : downloadBackup}>
-              <Download size={14} strokeWidth={1.75} aria-hidden="true" />
-              Download a backup
-            </button>
-            <button ref={importButton} type="button" className={styles.button} onClick={() => file.current?.click()}>
-              <Upload size={14} strokeWidth={1.75} aria-hidden="true" />
-              Restore from backup file…
-            </button>
-            <input ref={file} type="file" accept="application/json,.json" className="sr-only" tabIndex={-1} aria-hidden="true" onChange={onFile} />
-          </div>
-
-          {pending?.kind === 'error' && (
-            <p className={styles.error} role="alert">
-              Couldn’t restore that file. {pending.message}
-            </p>
-          )}
-          {pending?.kind === 'confirm' && (
-            <div className={styles.confirm} role="group" aria-labelledby="import-title">
-              <p id="import-title" className={styles.confirmTitle}>
-                Replace your board with “{pending.name}”?
-              </p>
-              <p className={styles.confirmText}>
-                It has {describeImport(pending.summary)} Everything on the board now is replaced. You can undo this right after.
-              </p>
-              <div className={styles.confirmActions}>
-                <button type="button" className={styles.cancel} onClick={cancelImport}>
-                  Cancel
-                </button>
-                <button type="button" className={styles.danger} data-autofocus onClick={confirmImport}>
-                  Replace board
-                </button>
-              </div>
-            </div>
-          )}
-        </section>
-
-        {!demo && (
-          <section className={styles.section} aria-labelledby="settings-setup" data-settings-section="setup">
-            <h3 id="settings-setup" className={styles.heading}>
-              Setup
+        <Group label="Basics">
+          <SyncSettings />
+          <section className={styles.section} aria-labelledby="settings-data" data-settings-section="data">
+            <h3 id="settings-data" className={styles.heading}>
+              Backup
             </h3>
-            <p className={styles.hint}>Walk through your data, connections, and features again.</p>
-            <button type="button" className={styles.linkButton} onClick={runSetupAgain}>
-              Run setup again
-            </button>
+            <p className={styles.hint}>A backup file is a second copy of the whole board, not a replacement for sync. Restoring one replaces the board.</p>
+            {!demo && <BackupStatus />}
+            <div className={styles.buttons}>
+              <button type="button" className={styles.button} onClick={demo ? exportBoard : downloadBackup}>
+                <Download size={14} strokeWidth={1.75} aria-hidden="true" />
+                Download a backup
+              </button>
+              <button ref={importButton} type="button" className={styles.button} onClick={() => file.current?.click()}>
+                <Upload size={14} strokeWidth={1.75} aria-hidden="true" />
+                Restore from backup file…
+              </button>
+              <input ref={file} type="file" accept="application/json,.json" className="sr-only" tabIndex={-1} aria-hidden="true" onChange={onFile} />
+            </div>
+
+            {pending?.kind === 'error' && (
+              <p className={styles.error} role="alert">
+                Couldn’t restore that file. {pending.message}
+              </p>
+            )}
+            {pending?.kind === 'confirm' && (
+              <div className={styles.confirm} role="group" aria-labelledby="import-title">
+                <p id="import-title" className={styles.confirmTitle}>
+                  Replace your board with “{pending.name}”?
+                </p>
+                <p className={styles.confirmText}>
+                  It has {describeImport(pending.summary)} Everything on the board now is replaced. You can undo this right after.
+                </p>
+                <div className={styles.confirmActions}>
+                  <button type="button" className={styles.cancel} onClick={cancelImport}>
+                    Cancel
+                  </button>
+                  <button type="button" className={styles.danger} data-autofocus onClick={confirmImport}>
+                    Replace board
+                  </button>
+                </div>
+              </div>
+            )}
           </section>
-        )}
+          <AppearanceSettings />
+          <DockAppNudge variant="settings" />
+        </Group>
+
+        <Group label="Connections" hint={demo ? undefined : 'Optional. They run through a small bridge on your Mac.'}>
+          <TrackerSettings />
+          <AssistSettings />
+        </Group>
+
+        <MoreSettings demo={demo} />
       </motion.aside>
     </>
+  );
+}
+
+/** A labelled group of sections. The label isn't a heading, so each section keeps its own `h3`. */
+function Group({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
+  const id = useId();
+  return (
+    <div className={styles.group} role="group" aria-labelledby={`${id}-label`}>
+      <div className={styles.groupHead}>
+        <p id={`${id}-label`} className={styles.groupLabel}>
+          {label}
+        </p>
+        {hint && <p className={styles.hint}>{hint}</p>}
+      </div>
+      {children}
+    </div>
+  );
+}
+
+/** History and Run setup again, folded (§9.1). Open from the start when Settings was asked for one of them. */
+function MoreSettings({ demo }: { demo: boolean }) {
+  const syncOn = useSync((s) => s.enabled);
+  const [open, setOpen] = useState(() => useUi.getState().settingsSection === 'history');
+  const id = useId();
+  if (demo && !syncOn) return null;
+  return (
+    <div className={styles.more}>
+      <button type="button" className={styles.disclosure} aria-expanded={open} aria-controls={`${id}-more`} onClick={() => setOpen((o) => !o)}>
+        <ChevronRight size={14} strokeWidth={1.75} aria-hidden="true" className={styles.disclosureIcon} />
+        More settings
+      </button>
+      {open && (
+        <div id={`${id}-more`} className={styles.moreBody}>
+          <HistorySettings />
+          {!demo && (
+            <section className={styles.section} aria-labelledby="settings-setup" data-settings-section="setup">
+              <h3 id="settings-setup" className={styles.heading}>
+                Setup
+              </h3>
+              <p className={styles.hint}>Walk through your data, connections, and features again.</p>
+              <button type="button" className={styles.linkButton} onClick={runSetupAgain}>
+                Run setup again
+              </button>
+            </section>
+          )}
+        </div>
+      )}
+    </div>
   );
 }

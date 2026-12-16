@@ -66,6 +66,8 @@ const SINK_HOLD_MS = dur.sinkHold * 1000;
 const TYPING_IDLE_MS = 600;
 /** Jump-to requests already shown, so a card that mounts later (expanded, or archive opened) doesn't flash twice. */
 let jumpedSeq = 0;
+/** New-row requests already handled, so a card that remounts doesn't add a second row. */
+let addedSeq = 0;
 
 /** A finger moving more than this cancels a long-press; it's a scroll or a drag. */
 const LONG_PRESS_SLOP = 8;
@@ -322,6 +324,14 @@ export function ItemsEditor({ project, settings, now }: Props) {
     if (last && last.text === '' && !last.done) focusRow(last.id, 0);
     else createRow(latest.current.shown.filter((r) => !r.done).at(-1)?.id ?? null, getLastKind(), 0);
   }, [createRow, focusRow]);
+
+  // §19.1 a project started from the empty board opens its first row with the caret in it.
+  const addItem = useUi((s) => s.addItem);
+  useEffect(() => {
+    if (!addItem || addItem.projectId !== project.id || addItem.seq <= addedSeq) return;
+    addedSeq = addItem.seq;
+    appendRow();
+  }, [addItem, project.id, appendRow]);
 
   const kindChanged = useCallback(
     (ids: string[], fn: (b: BoardData, pid: string, t: string) => BoardData, at?: Caret) => {

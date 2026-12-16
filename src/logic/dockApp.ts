@@ -1,6 +1,6 @@
 /**
- * "Use it as a Mac app" (D-169): the hosted page installs as its own window in the Dock, from Safari (File → Add to
- * Dock…) or Chrome and Edge (Install). Pure rules only; the component reads the browser.
+ * "Use it as a Mac app" (D-169, D-172): the downloadable Mac app first, or the hosted page as its own window in the Dock
+ * from Safari (File → Add to Dock…) or Chrome and Edge (Install). Pure rules only; the component reads the browser.
  */
 
 export type DockBrowser = 'safari' | 'chromium' | 'firefox' | 'other';
@@ -51,22 +51,13 @@ export function macAppDownloadUrl(location: { hostname: string; pathname: string
   return `https://github.com/${repo}/releases/latest/download/${MAC_APP_ASSET}`;
 }
 
-export interface DockSteps {
-  /** Shown first: the browser this page is open in. */
-  primary: { browser: string; steps: string[] };
-  /** The other browser's way, smaller. */
-  other: { browser: string; steps: string[] } | null;
-}
-
-const SAFARI = { browser: 'Safari', steps: ['Choose File → Add to Dock…', 'Click Add. Project Board opens in its own window and stays in the Dock.'] };
-const CHROME = {
-  browser: 'Chrome or Edge',
-  steps: ['Click the install icon at the right of the address bar, or open the ⋮ menu → Cast, save, and share → Install page as app…', 'Click Install.'],
-};
-
-export function dockSteps(browser: DockBrowser): DockSteps {
-  if (browser === 'chromium') return { primary: CHROME, other: SAFARI };
-  if (browser === 'safari') return { primary: SAFARI, other: CHROME };
-  // Firefox has no install on the Mac: point at the two that do.
-  return { primary: { browser: 'Safari', steps: ['Open this page in Safari, then choose File → Add to Dock…'] }, other: CHROME };
+/**
+ * The Mac app is the recommended way (§19.6, §9.1); the browser's own Dock app is the one secondary line under it, in
+ * the words of the browser this page is open in.
+ */
+export function dockLine(browser: DockBrowser): string {
+  if (browser === 'safari') return 'Or, without a download: in Safari, choose File → Add to Dock…';
+  if (browser === 'chromium') return 'Or, without a download: in Chrome or Edge, click the install icon at the right of the address bar.';
+  // Firefox has no install on the Mac.
+  return 'Or, without a download: open this page in Safari and choose File → Add to Dock…';
 }

@@ -1,0 +1,13 @@
+/**
+ * The notice budget (§9.1): at most one proactive notice at a time, outside the board's own content. A proactive notice
+ * is one the app shows without being asked (the header's "Not backed up", the bridge's sign-in banner). Data safety
+ * comes first; whatever loses stays reachable where it lives (Settings, the sync dot's tooltip) and takes the slot once
+ * the one ahead of it goes away.
+ */
+export const NOTICE_PRIORITY = ['backup', 'bridge-login'] as const;
+export type NoticeKind = (typeof NOTICE_PRIORITY)[number];
+
+/** The one notice to show, or null when none wants the slot. */
+export function pickNotice(wanted: Readonly<Partial<Record<NoticeKind, boolean>>>): NoticeKind | null {
+  return NOTICE_PRIORITY.find((kind) => wanted[kind] === true) ?? null;
+}

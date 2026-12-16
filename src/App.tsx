@@ -14,12 +14,10 @@ import { AssistSheets, CommandPalette, Deferred, loadDateParser, preloadDeferred
 import { liveProjects } from './logic/ops';
 import { newProject, openSettings } from './store/actions';
 import { planContext } from './logic/plan';
-import { needsSetup } from './logic/setup';
 import { startBoard, useBoard } from './store/board';
-import { setupDoneOnDevice } from './store/setup';
-import { startSync, useSync } from './sync/engine';
+import { startSync } from './sync/engine';
 import { LoginBanner } from './components/tracker/LoginBanner';
-import { startTracker, useTracker } from './tracker/engine';
+import { startTracker } from './tracker/engine';
 import { startBackup } from './backup/engine';
 import { useUi } from './store/ui';
 import styles from './App.module.css';
@@ -69,21 +67,6 @@ export function App() {
   // §2.5: the backup file and the browser's storage promise. Never in the demo.
   useEffect(() => {
     if (mode === 'local') startBackup();
-  }, [mode]);
-
-  // §19: decided once, after sync and the bridge have read this device's saved connections (the effects above).
-  useEffect(() => {
-    if (mode !== 'local') return;
-    const { board } = useBoard.getState();
-    const gate = {
-      mode,
-      setupDone: board?.settings.setupDone ?? true,
-      deviceDone: setupDoneOnDevice(),
-      hasProjects: !!board && liveProjects(board).length > 0,
-      syncConfigured: useSync.getState().tokenHint !== null,
-      bridgePaired: useTracker.getState().connection !== 'unpaired',
-    };
-    if (needsSetup(gate)) useUi.getState().setSetupOpen(true);
   }, [mode]);
 
   useEffect(() => {

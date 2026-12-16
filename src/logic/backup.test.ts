@@ -41,9 +41,17 @@ describe('backupMethod', () => {
 describe('storageLine', () => {
   it('pairs each state with words', () => {
     expect(storageLine('kept')).toMatchObject({ tone: 'ok', word: 'Kept' });
-    expect(storageLine('may-clear')).toMatchObject({ tone: 'warn', word: 'May be cleared by the browser' });
+    expect(storageLine('may-clear')).toMatchObject({ tone: 'quiet', word: 'May be cleared by the browser' });
+    expect(storageLine('may-clear').detail).toContain('Safari');
     expect(storageLine('unknown')).toMatchObject({ tone: 'quiet', word: 'Not reported' });
     for (const s of ['kept', 'may-clear', 'unknown'] as const) expect(storageLine(s).detail.length).toBeGreaterThan(10);
+  });
+
+  it('says GitHub has the board with sync on', () => {
+    expect(storageLine('may-clear', true)).toMatchObject({ tone: 'quiet', word: 'May be cleared by the browser' });
+    expect(storageLine('may-clear', true).detail).toContain('GitHub');
+    expect(storageLine('kept', true)).toEqual(storageLine('kept'));
+    expect(storageLine('unknown', true)).toEqual(storageLine('unknown'));
   });
 });
 

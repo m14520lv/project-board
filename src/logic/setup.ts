@@ -12,10 +12,13 @@ export interface TourAvailability {
   bridge: boolean;
   /** That bridge offers chat to-dos (`capabilities.chat` isn't `off`). */
   chat: boolean;
+  /** Start with Welcome. Left out when the tour opens from the welcome board, which already said it (§19.1). */
+  intro?: boolean;
 }
 
 export function tourStops(a: TourAvailability): TourStop[] {
   return TOUR_STOPS.filter((s) => {
+    if (s === 'welcome') return a.intro !== false;
     if (s === 'bridge') return !a.bridge;
     if (s === 'tracker' || s === 'ai' || s === 'calendar') return a.bridge;
     if (s === 'chat') return a.bridge && a.chat;

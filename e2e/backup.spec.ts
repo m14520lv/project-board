@@ -3,7 +3,7 @@ import { boardOf, chooseImportFile, importBoard, item, openSettings, project } f
 import { installBackup } from './backupBridge';
 import { FakeBridge } from './bridge';
 import { expect, expectNoSeriousA11yViolations, openBoard, settle, test } from './fixtures';
-import { atStop, tour, tourButton } from './tour';
+import { startTour, tour, tourButton } from './tour';
 
 /** §2.5 keeping the board safe while sync is off (D-167): the notice, the storage promise, and the backup file. */
 
@@ -144,8 +144,7 @@ test.describe('first run', () => {
   test('the tour’s Sync stop says it’s highly recommended, and why; finishing asks the browser to keep the data', async ({ page }) => {
     await mockStorage(page, 'grants');
     await openBoard(page, '');
-    await tourButton(page, 'Start').click();
-    await atStop(page, 'sync', 'Sync to your own GitHub');
+    await startTour(page);
     await expect(tour(page).getByText('Highly recommended')).toBeVisible();
     await expect(tour(page).getByText(WHY)).toBeVisible();
     await settle(page, 30);
@@ -176,7 +175,10 @@ test.describe('browser storage', () => {
     await expect.poll(() => page.evaluate(() => (window as unknown as { __persistCalls: number }).__persistCalls)).toBe(1);
     await openSettings(page);
     await expect(dialog(page).locator('[data-storage]')).toContainText('May be cleared by the browser');
-    await expect(dialog(page).locator('[data-storage] svg')).toHaveAttribute('data-tone', 'warn');
+    // §9.1: a fact, not a second warning. Sync's own sentence, just above, carries the warning while sync is off.
+    await expect(dialog(page).locator('[data-storage] [data-tone="warn"]')).toHaveCount(0);
+    await expect(dialog(page).locator('[data-storage]')).toContainText('after weeks without a visit in Safari');
+    await expect(dialog(page).locator('[data-settings-section="sync"]').getByText(WHY)).toBeVisible();
   });
 
   test('a browser that doesn’t say', async ({ page }) => {

@@ -98,8 +98,9 @@ function TourView() {
   const chatCapability = useTracker((s) => s.info?.capabilities.chat ?? 'off');
   const name = useBoard((s) => s.board?.settings.tracker.name ?? 'Tracker');
   const bridge = connection !== 'unpaired' || reach === 'found';
-  const stops = useMemo(() => tourStops({ bridge, chat: bridge && chatCapability !== 'off' }), [bridge, chatCapability]);
-  const [wanted, setWanted] = useState<TourStop>('welcome');
+  const intro = useUi((s) => s.tourIntro);
+  const stops = useMemo(() => tourStops({ bridge, chat: bridge && chatCapability !== 'off', intro }), [bridge, chatCapability, intro]);
+  const [wanted, setWanted] = useState<TourStop>(() => stops[0] ?? 'welcome');
   const stop = resolveStop(stops, wanted);
   const index = stops.indexOf(stop);
   const last = index === stops.length - 1;
@@ -351,7 +352,7 @@ function TourView() {
                 </button>
               )}
               <button type="button" className={panel.primary} onClick={() => go(1)} data-autofocus>
-                {index === 0 ? 'Start' : last ? 'Done' : 'Next'}
+                {index === 0 && stop === 'welcome' ? 'Start' : last ? 'Done' : 'Next'}
               </button>
             </div>
           )}

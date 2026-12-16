@@ -27,8 +27,11 @@ interface UiState {
   sheet: AssistSheet | null;
   /** A request for a card's status composer to open with an AI draft; `seq` makes each request new. */
   draftStatus: { projectId: string; seq: number } | null;
-  /** §19 the first-run tour. */
+  /** §19 the tour. `tourIntro` false skips its Welcome stop: the empty board already said hello (§19.1). */
   setupOpen: boolean;
+  tourIntro: boolean;
+  /** A request for a card's items to open a new row with the caret in it; `seq` makes each request new. */
+  addItem: { projectId: string; seq: number } | null;
   setView: (view: MobileView) => void;
   setSettingsOpen: (open: boolean, section?: SettingsSection) => void;
   setPaletteOpen: (open: boolean) => void;
@@ -36,7 +39,8 @@ interface UiState {
   jumpTo: (target: JumpTarget) => void;
   openSheet: (sheet: AssistSheet | null) => void;
   requestDraft: (projectId: string) => void;
-  setSetupOpen: (open: boolean) => void;
+  setSetupOpen: (open: boolean, intro?: boolean) => void;
+  requestAddItem: (projectId: string) => void;
 }
 
 let seq = 0;
@@ -51,6 +55,8 @@ export const useUi = create<UiState>((set) => ({
   sheet: null,
   draftStatus: null,
   setupOpen: false,
+  tourIntro: true,
+  addItem: null,
   setView: (view) => set({ view }),
   setSettingsOpen: (settingsOpen, settingsSection = null) => set({ settingsOpen, settingsSection }),
   setPaletteOpen: (paletteOpen) => set({ paletteOpen }),
@@ -58,5 +64,6 @@ export const useUi = create<UiState>((set) => ({
   jumpTo: (target) => set({ jump: { ...target, seq: ++seq } }),
   openSheet: (sheet) => set({ sheet }),
   requestDraft: (projectId) => set({ draftStatus: { projectId, seq: ++seq } }),
-  setSetupOpen: (setupOpen) => set({ setupOpen }),
+  setSetupOpen: (setupOpen, tourIntro = true) => set(setupOpen ? { setupOpen, tourIntro } : { setupOpen }),
+  requestAddItem: (projectId) => set({ addItem: { projectId, seq: ++seq } }),
 }));

@@ -1,5 +1,5 @@
 import type { Browser, Page } from '@playwright/test';
-import { boardOf, importBoard, item, openSettings, project } from './boards';
+import { boardOf, importBoard, item, openMoreSettings, openSettings, project } from './boards';
 import { blockRealBridge, expect, expectNoSeriousA11yViolations, FIXED_NOW, openBoard, settle, skipSetup, test } from './fixtures';
 import { FakeGitHub, OWNER, REPO, TOKEN } from './github';
 import type { BoardData } from '../src/logic/schema';
@@ -320,6 +320,8 @@ test.describe('offline, auth, rate limits (§2.2)', () => {
     await expect(dot(page)).toHaveAccessibleName('Sync status: Sync error · open Settings', { timeout: 10_000 });
     await editItem(page, 'Website refresh', 'b', 'Another edit, still local');
     await dot(page).click();
+    await expect(settings(page).getByText('Sync error', { exact: true })).toBeVisible();
+    await expect(settings(page).getByText(/open Settings/)).toHaveCount(0);
     await expect(settings(page).getByRole('alert')).toContainText('expired or been revoked');
     await expect(settings(page).getByRole('alert')).toContainText('Your changes are safe on this device');
     await settle(page, 40); // the local save debounce (D-69), so the reload reads both edits back
@@ -459,6 +461,7 @@ test.describe('history and restore (§2.2, D-09)', () => {
     await expect(row(b.page, 'Website refresh', 'a')).toHaveValue('Newer text');
 
     await openSettings(page);
+    await openMoreSettings(page);
     await settings(page).getByRole('button', { name: 'Show versions' }).click();
     const versions = settings(page).getByRole('list', { name: 'Versions' }).getByRole('button');
     await expect(versions).toHaveCount(gh.versions.length);
@@ -493,6 +496,7 @@ test.describe('the token never leaks (§2.3)', () => {
     await page.evaluate(() => window.dispatchEvent(new Event('focus')));
     await expect(dot(page)).toHaveAccessibleName(/Sync error/, { timeout: 10_000 });
     await dot(page).click();
+    await openMoreSettings(page);
     await settings(page).getByRole('button', { name: 'Show versions' }).click();
     await expect(settings(page).getByRole('alert').first()).toBeVisible();
 

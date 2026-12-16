@@ -1,8 +1,8 @@
 import type { Page } from '@playwright/test';
-import { boardOf, importBoard, item, openSettings, project } from './boards';
+import { boardOf, importBoard, item, openMoreSettings, openSettings, project } from './boards';
 import { FakeBridge } from './bridge';
 import { expect, expectNoSeriousA11yViolations, openBoard, settle, test } from './fixtures';
-import { atStop, toBridgeStop, tour, tourButton } from './tour';
+import { atStop, toBridgeStop, tour, tourButton, welcomeField } from './tour';
 
 /**
  * D-163 the company network, up front and per feature. The fake bridge's hint is "Connect to the office VPN"; the app
@@ -47,6 +47,7 @@ test('the tracker section and the tour’s tracker stop say up front that it nee
   await expectNoSeriousA11yViolations(page);
   await page.emulateMedia({ colorScheme: 'light' });
 
+  await openMoreSettings(page);
   await settings(page).getByRole('button', { name: 'Run setup again' }).click();
   await atStop(page, 'welcome');
   await toBridgeStop(page);
@@ -70,7 +71,7 @@ test.describe('first run', () => {
 
   test('before any bridge answers, the install stop says the tracker may need the company network', async ({ page }) => {
     await openBoard(page, '');
-    await atStop(page, 'welcome');
+    await expect(welcomeField(page)).toBeFocused();
     await toBridgeStop(page);
     await atStop(page, 'bridge', 'Optional: the bridge');
     await expect(tour(page).getByText('Bridge: Not found on this Mac')).toBeVisible();

@@ -146,7 +146,16 @@ test.describe('on a Mac', () => {
     await expect(requirement(section(page, 'tracker'))).toHaveText(ON_A_MAC);
     await expect(section(page, 'tracker').getByRole('button', { name: /^Connect / })).toBeVisible();
     await expect(section(page, 'assist').getByRole('checkbox', { name: /^AI capture/ })).toBeEnabled();
-    await expect(requirement(section(page, 'assist'))).toHaveText(MAC_ONLY);
+    // §9.1: said once for everything in Connections, beside the Connect button, where you act on it.
+    await expect(requirement(section(page, 'assist'))).toHaveCount(0);
+    await expect(requirement(settings(page))).toHaveCount(1);
+    await expect(settings(page).getByRole('group', { name: 'Connections' }).getByText('Optional. They run through a small bridge on your Mac.')).toBeVisible();
+    const order = await section(page, 'tracker').evaluate((el) => {
+      const line = el.querySelector('[data-bridge-requirement]')!;
+      const connect = [...el.querySelectorAll('button')].find((b) => b.textContent?.startsWith('Connect'))!;
+      return line.compareDocumentPosition(connect) & Node.DOCUMENT_POSITION_FOLLOWING ? 'line first' : 'button first';
+    });
+    expect(order).toBe('line first');
     await expectNoSeriousA11yViolations(page);
   });
 });

@@ -54,6 +54,13 @@ export async function openSettings(page: Page) {
   await expect(page.getByRole('dialog', { name: 'Settings' })).toHaveCSS('opacity', '1');
 }
 
+/** §9.1 Settings' folded More settings (History, Run setup again): opens it unless it already is. */
+export async function openMoreSettings(page: Page) {
+  const toggle = page.getByRole('dialog', { name: 'Settings' }).getByRole('button', { name: 'More settings' });
+  if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+}
+
 export async function chooseImportFile(page: Page, contents: string, name = 'board.json') {
   await page.getByRole('dialog', { name: 'Settings' }).locator('input[type="file"]').setInputFiles({ name, mimeType: 'application/json', buffer: Buffer.from(contents) });
 }

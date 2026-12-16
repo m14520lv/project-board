@@ -1,0 +1,56 @@
+/* §9.1 Appearance: a quiet segmented control, gray until chosen; the chosen one is a white chip with ink text. */
+.segments {
+  display: flex;
+  align-self: flex-start;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--r-button);
+  background-color: var(--surface-2);
+  box-shadow: inset 0 0 0 1px var(--ring);
+}
+
+.segment {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  min-height: 26px;
+  padding: 0 var(--space-3);
+  border-radius: 6px;
+  color: var(--text-3);
+  font: var(--font-control);
+  cursor: pointer;
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+
+.segment input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.segment:hover {
+  color: var(--text-2);
+}
+
+.segment:has(input:checked) {
+  background-color: var(--surface);
+  box-shadow:
+    var(--shadow-card),
+    inset 0 0 0 1px var(--ring);
+  color: var(--text);
+}
+
+.segment:has(input:focus-visible) {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+@media (max-width: 899px) {
+  .segment {
+    min-height: 36px;
+  }
+}

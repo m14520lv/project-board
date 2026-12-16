@@ -1,6 +1,6 @@
 import { AlertTriangle, CloudOff, KeyRound, LogOut, RefreshCw, UserRound } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
-import { defaultDeviceName, errorMessage, needsUser, syncIndicator } from '../../logic/sync';
+import { defaultDeviceName, errorMessage, needsUser, settingsSyncLine, syncIndicator } from '../../logic/sync';
 import { repoPageUrl, type SyncStep } from '../../logic/syncSetup';
 import type { BoardCounts } from '../../logic/merge';
 import { forgetToken, resolveChoice, setDeviceName, syncNow, useSync } from '../../sync/engine';
@@ -69,7 +69,7 @@ export function SyncSettings({ embedded = false, onActive }: { embedded?: boolea
         ) : (
           <span className={styles.syncDot} aria-hidden="true" />
         )}
-        {s.choice ? 'Choose how to combine the two boards below.' : indicator.label}
+        {s.choice ? 'Choose how to combine the two boards below.' : settingsSyncLine(indicator.label)}
       </p>
       <dl className={flow.details}>
         <div>

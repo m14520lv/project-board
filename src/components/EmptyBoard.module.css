@@ -60,3 +60,103 @@
 .button:active {
   transform: scale(var(--scale-press));
 }
+
+/* §19.1 the first run: one field to start typing, then the tour and the demo as quiet links. */
+.start {
+  display: flex;
+  gap: var(--space-2);
+  width: min(360px, 100%);
+  margin-top: var(--space-3);
+}
+
+.field {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--r-button);
+  background-color: var(--surface);
+  box-shadow: var(--shadow-card);
+  color: var(--text);
+  font: var(--font-body);
+}
+
+.field::placeholder {
+  color: var(--text-4);
+}
+
+.go {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+  height: 36px;
+  padding: 0 var(--space-3);
+  border-radius: var(--r-button);
+  background-color: var(--text);
+  color: var(--surface);
+  font: var(--font-control);
+  font-weight: var(--fw-semibold);
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    transform var(--dur-press) var(--ease-out);
+}
+
+.go:hover {
+  background-color: color-mix(in srgb, var(--text), var(--surface) 15%);
+}
+
+.go:active {
+  transform: scale(var(--scale-press));
+}
+
+.more {
+  margin-top: var(--space-2);
+  color: var(--text-3);
+  font: var(--font-meta);
+}
+
+.link {
+  border-radius: var(--r-pill);
+  color: var(--text-2);
+  font: inherit;
+  font-weight: var(--fw-semibold);
+  text-decoration: underline;
+  text-decoration-color: var(--text-4);
+  text-underline-offset: 2px;
+  transition: color var(--dur-fast) var(--ease-out);
+}
+
+.link:hover {
+  color: var(--text);
+}
+
+.button:focus-visible,
+.go:focus-visible,
+.link:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+.field:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 0;
+}
+
+@media (max-width: 899px) {
+  .field,
+  .go {
+    height: var(--touch-min);
+  }
+
+  /* 16 px keeps iOS Safari from zooming into the field. */
+  .field {
+    font-size: 16px;
+  }
+
+  .link {
+    display: inline-block;
+    padding: var(--space-2) var(--space-1);
+  }
+}
