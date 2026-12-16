@@ -1,5 +1,5 @@
 import * as z from 'zod/mini';
-import { isActionable } from './chatQuality';
+import { isActionable, todoVerdict } from './chatQuality';
 
 /**
  * §18.9 chat to-dos: what the bridge's `GET /chat/commitments` answers, read as untrusted input. The bridge finds
@@ -62,6 +62,14 @@ export const ChatCommitmentSchema = z.object({
   topics: z.catch(z.nullish(z.array(text(40, 1)).check(z.maxLength(5))), null),
   /** v2: the message was a reply in a thread. */
   inThread: z.catch(z.nullish(z.boolean()), null),
+  /**
+   * v2: a real commitment the bridge couldn't name yet ("will try it out" with nothing around it). It comes with the
+   * quote, which is what makes it recognizable, and is shown marked unclear. Absent means a specific to-do.
+   */
+  vague: z.pipe(
+    z.catch(z.nullish(z.boolean()), null),
+    z.transform((v: boolean | null | undefined) => v === true),
+  ),
 });
 
 export const ChatResponseSchema = z.object({
@@ -80,6 +88,12 @@ export interface ChatRead {
   serviceName: string | null;
 }
 
+/** A `vague` entry worth showing: open, with its quote, and a commitment rather than small talk or done wording. */
+function isUnclear(c: ChatCommitment): boolean {
+  const verdict = todoVerdict(c.text);
+  return c.status === 'open' && Boolean(c.sourceSnippet) && (verdict === 'ok' || verdict === 'unclear');
+}
+
 /** The `since` the app asks with: the start of the lookback window. */
 export function chatSince(now: Date): string {
   return new Date(now.getTime() - CHAT_LOOKBACK_DAYS * DAY).toISOString();
@@ -87,7 +101,9 @@ export function chatSince(now: Date): string {
 
 /**
  * Untrusted bridge answer → commitments. Null when the envelope or its version is wrong. Invalid, duplicate,
- * out-of-window, low-confidence, and vague ("Try it out") entries are dropped; the newest MAX_CHAT_COMMITMENTS are kept, newest first.
+ * out-of-window, low-confidence, and vague ("Try it out") entries are dropped, unless the bridge marked one `vague`
+ * and sent its quote: then it's kept as an unclear suggestion, open only, whatever its confidence. Small talk,
+ * questions, and done wording never are. The newest MAX_CHAT_COMMITMENTS are kept, newest first.
  */
 export function readChat(raw: unknown, now: Date): ChatRead | null {
   const envelope = ChatResponseSchema.safeParse(raw);
@@ -102,8 +118,7 @@ export function readChat(raw: unknown, now: Date): ChatRead | null {
     const c = parsed.data;
     const sent = Date.parse(c.sentAt);
     if (seen.has(c.id) || sent < since || sent > until) continue;
-    if (c.source === 'sent' && c.confidence != null && c.confidence < CHAT_MIN_CONFIDENCE) continue;
-    if (!isActionable(c.text)) continue;
+    if (c.vague ? !isUnclear(c) : (c.source === 'sent' && c.confidence != null && c.confidence < CHAT_MIN_CONFIDENCE) || !isActionable(c.text)) continue;
     seen.add(c.id);
     out.push(c);
   }

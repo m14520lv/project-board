@@ -30,6 +30,8 @@ const LIST_TIMEOUT_MS = 60_000;
 const POST_TIMEOUT_MS = 30_000;
 /** The bridge waits up to 60 s on the model; this leaves room for the upload. */
 const AI_TIMEOUT_MS = 75_000;
+/** The bridge waits up to 45 s for a chat check before it answers `running`. */
+const CHAT_REFRESH_TIMEOUT_MS = 60_000;
 
 /**
  * `needs_network`: the bridge answered, but the tracker isn't reachable from this network (say, a VPN is off).
@@ -88,6 +90,8 @@ export interface BridgeInfo {
   github: GitHubSignInInfo;
   /** Which code runs, its contract, and whether a newer bridge is ready (D-177). */
   build: BridgeBuild;
+  /** `POST /chat/refresh` exists ("Sync {service} now"). Older bridges don't say so, and the button stays hidden. */
+  chatRefresh: boolean;
 }
 
 export function getToken(): string | null {
@@ -132,6 +136,7 @@ export function readInfo(raw: unknown): BridgeInfo | null {
     statusDraft: r.statusDraft === true,
     github: readSignInInfo((r.capabilities as Record<string, unknown> | undefined)?.github, r.github),
     build: readBuild(r),
+    chatRefresh: r.chatRefresh === true,
   };
 }
 
@@ -317,6 +322,9 @@ export async function postStatusDraft(req: StatusDraftRequest, signal?: AbortSig
  */
 const postJson = (path: string, body: unknown, timeoutMs = READ_TIMEOUT_MS) =>
   call(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }, timeoutMs);
+
+/** §18.9 "Sync {service} now": one chat check at once, or the one already running. The answer is untrusted. */
+export const chatRefresh = (): Promise<unknown> => postJson('/chat/refresh', {}, CHAT_REFRESH_TIMEOUT_MS);
 
 export const githubDeviceStart = (): Promise<unknown> => postJson('/github/device', {});
 export const githubDevicePoll = (flow: string): Promise<unknown> => postJson('/github/device/poll', { flow });

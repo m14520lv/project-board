@@ -1,10 +1,11 @@
 import { ExternalLink, RefreshCw } from 'lucide-react';
-import { useChat } from '../../assist/chat';
+import { syncChatNow, useChat } from '../../assist/chat';
 import { AVAILABILITY_TEXT, refreshCalendar, useAiAvailability, useAssist } from '../../assist/engine';
 import { useOffNetworkText } from '../../assist/network';
 import { useNow } from '../../hooks/useNow';
 import { deviceUnavailableText } from '../../lib/platform';
 import { clock } from '../../logic/calendar';
+import { chatCheckedText, chatSyncText } from '../../logic/chatSync';
 import { reachReason } from '../../logic/reach';
 import { formatSynced } from '../../logic/tracker';
 import { SUGGESTION_KINDS, type Settings, type SuggestionKind } from '../../logic/schema';
@@ -158,6 +159,11 @@ export function ChatToggle({ checked, onChange }: ChatToggleProps = {}) {
   const chat = useChat((s) => s.capability);
   const chatConnectUrl = useChat((s) => s.connectUrl);
   const chatReadAt = useChat((s) => s.readAt);
+  const chatFetchedAt = useChat((s) => s.fetchedAt);
+  const serviceName = useChat((s) => s.serviceName);
+  const service = serviceName ?? 'chat';
+  const canSync = useChat((s) => s.canSync);
+  const sync = useChat((s) => s.sync);
   const offNetwork = useOffNetworkText('chat');
   const unavailable = useUnavailable();
   if (!settings) return null;
@@ -190,12 +196,17 @@ export function ChatToggle({ checked, onChange }: ChatToggleProps = {}) {
         ? 'Needs chat access, one time.'
         : chat === 'needs_login'
           ? 'The bridge needs you to sign in again.'
-          : offNetwork
-            ? offNetwork
-            : chatReadAt
-              ? formatSynced(chatReadAt, now)
-              : 'Reads your sent and marked messages through the bridge on your Mac.'));
+          : (chatSyncText(sync, service, now) ??
+            offNetwork ??
+            (chatFetchedAt && serviceName
+              ? chatCheckedText(chatFetchedAt, serviceName, now)
+              : chatReadAt
+                ? formatSynced(chatReadAt, now)
+                : 'Reads your sent and marked messages through the bridge on your Mac.'))));
   const chatDisabled = !on && chatBlocked !== null && checked === undefined;
+  // Settings only (the tour passes `checked`), and only from a bridge that has the route.
+  const showSync = checked === undefined && settings.chat && chatBlocked === null && chat === 'ready' && canSync;
+  const checking = sync.phase === 'checking';
 
   return (
     <>
@@ -219,6 +230,18 @@ export function ChatToggle({ checked, onChange }: ChatToggleProps = {}) {
             <ExternalLink size={14} strokeWidth={1.75} aria-hidden="true" />
             Connect chat
           </a>
+        </div>
+      )}
+      {showSync && (
+        <div className={`${styles.buttons} ${assist.indent}`}>
+          <button type="button" className={styles.button} onClick={() => void syncChatNow()} disabled={checking} aria-busy={checking}>
+            <RefreshCw size={14} strokeWidth={1.75} aria-hidden="true" />
+            {`Sync ${service} now`}
+          </button>
+          {/* The visible line ticks every minute; this says each step once. */}
+          <span className="sr-only" aria-live="polite">
+            {sync.phase === 'checked' ? `Checked ${service} · ${sync.added > 0 ? `${sync.added} new` : 'nothing new'}` : sync.phase === 'idle' ? '' : chatSyncText(sync, service, now)}
+          </span>
         </div>
       )}
     </>

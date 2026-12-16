@@ -90,6 +90,7 @@ export const RailSuggestions = memo(function RailSuggestions() {
               </span>
               {s.detail && <span className={`${styles.railDetail} tabular`}>{s.detail}</span>}
               <MessageLink action={s.action} />
+              {s.note && <span className={styles.railDetail}>{s.note}</span>}
               <span className={styles.railActions}>
                 {s.action.type === 'chat' ? (
                   <>

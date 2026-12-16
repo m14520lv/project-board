@@ -43,8 +43,9 @@ function board(chat = true): BoardData {
   return { ...boardOf([launch(), mobile()], { chat }), calendar: { events: [review], fetchedAt: at(9) } };
 }
 
-async function setup(page: Page, data: BoardData, chatOpts: Parameters<typeof installChat>[1] | null = {}) {
+async function setup(page: Page, data: BoardData, chatOpts: Parameters<typeof installChat>[1] | null = {}, network: FakeBridge['network'] = null) {
   const bridge = await FakeBridge.install(page, { paired: true });
+  bridge.network = network;
   const chat = chatOpts ? installChat(bridge, chatOpts) : null;
   await openBoard(page, '');
   await importBoard(page, data);
@@ -78,7 +79,7 @@ test.describe('chat to-dos', () => {
     const since = Date.parse(chat!.reads[0]!) - (Date.parse(at(9, 30)) - 14 * 86_400_000);
     expect(since).toBeGreaterThanOrEqual(0);
     expect(since).toBeLessThan(60_000);
-    await expect(chatToggle(page)).toHaveAccessibleName(/Synced just now/);
+    await expect(chatToggle(page)).toHaveAccessibleName(/Checked Slack just now/);
     await page.keyboard.press('Escape');
     await expect(chatRow(page)).toBeVisible();
   });
@@ -247,5 +248,101 @@ test.describe('chat to-dos', () => {
     await openSettings(page);
     await expect(settingsDialog(page).getByText('Needs chat access, one time.')).toBeVisible();
     await expect(settingsDialog(page).getByRole('link', { name: 'Connect chat' })).toHaveAttribute('href', CHAT_CONNECT_URL);
+  });
+
+  test('an unclear to-do shows my own words, and Add still takes the to-do, never the quote', async ({ page }) => {
+    const vague = deck({ id: 'm-9', text: 'Try it out', sourceSnippet: 'will try it out', confidence: 0.4, vague: true, topics: ['Spring launch'], eventId: null, eventTitle: null, eventStart: null, channelName: null, permalink: `${LINK}9` });
+    await setup(page, board(), { commitments: [vague] });
+    const row = chatRow(page, 'Spring launch', 'Try it out');
+    await expect(row).toBeVisible();
+    await expect(row).toContainText('Unclear · “will try it out”');
+    await expectNoSeriousA11yViolations(page);
+    await row.getByRole('button', { name: 'Add' }).click();
+    await expect(card(page, 'Spring launch').locator('textarea', { hasText: `Try it out · ${LINK}9` })).toHaveCount(1);
+    await expect(page.locator('textarea', { hasText: 'will try it out' })).toHaveCount(0);
+  });
+
+  test.describe('Sync Slack now', () => {
+    const syncButton = (page: Page) => settingsDialog(page).getByRole('button', { name: 'Sync Slack now' });
+
+    test('checks at once, says so calmly, then shows what it found', async ({ page }) => {
+      const { chat } = await setup(page, board(), { refreshAnswers: [{ kind: 'done', add: [deck()] }] });
+      await openSettings(page);
+      await expect(syncButton(page)).toBeVisible();
+      await expectNoSeriousA11yViolations(page);
+      let release!: () => void;
+      chat!.hold = new Promise((r) => (release = r));
+      await syncButton(page).click();
+      await expect(chatToggle(page)).toHaveAccessibleName(/Checking Slack…/);
+      await expect(syncButton(page)).toBeDisabled();
+      release();
+      await expect(chatToggle(page)).toHaveAccessibleName(/Checked just now · 1 new/);
+      await expect(syncButton(page)).toBeEnabled();
+      expect(chat!.refreshes).toBe(1);
+      // The status text stays gray, like every hint.
+      const hint = settingsDialog(page).getByText('Checked just now · 1 new', { exact: true });
+      const gray = await hint.evaluate((el) => {
+        const probe = document.createElement('span');
+        probe.style.color = 'var(--text-3)';
+        el.append(probe);
+        const c = getComputedStyle(probe).color;
+        probe.remove();
+        return c;
+      });
+      expect(await hint.evaluate((el) => getComputedStyle(el).color)).toBe(gray);
+      await expectNoSeriousA11yViolations(page);
+      await page.keyboard.press('Escape');
+      await expect(chatRow(page)).toBeVisible();
+    });
+
+    test('a long check: it asks again until it’s done, and says when nothing is new', async ({ page }) => {
+      const { chat } = await setup(page, board(), { refreshAnswers: [{ kind: 'running' }, { kind: 'done' }] });
+      await openSettings(page);
+      await syncButton(page).click();
+      await expect(chatToggle(page)).toHaveAccessibleName(/Checked just now · nothing new/, { timeout: 15_000 });
+      expect(chat!.refreshes).toBe(2);
+    });
+
+    test('says why it didn’t finish, in words, and offers it again', async ({ page }) => {
+      const { chat } = await setup(page, board(), { refreshAnswers: [{ kind: 'error', status: 429, error: 'rate_limited' }, { kind: 'done', outcome: 'internal' }] });
+      await openSettings(page);
+      await syncButton(page).click();
+      await expect(chatToggle(page)).toHaveAccessibleName(/Slack asked to wait a moment\. It checks again on its own\./);
+      await expect(syncButton(page)).toBeEnabled();
+      await syncButton(page).click();
+      await expect(chatToggle(page)).toHaveAccessibleName(/Couldn’t check Slack just now/);
+      expect(chat!.refreshes).toBe(2);
+    });
+
+    test('off the company network it says so like the rest of Assist', async ({ page }) => {
+      // Like a bridge that doesn't report reachability: the needs_network answer is what says it.
+      await setup(page, board(), { refreshAnswers: [{ kind: 'error', status: 503, error: 'needs_network' }] }, { needs: ['tracker', 'ai', 'calendar', 'chat'], reachable: null });
+      await openSettings(page);
+      await syncButton(page).click();
+      await expect(chatToggle(page)).toHaveAccessibleName(/Needs your company network/);
+    });
+
+    test('an older bridge has no button', async ({ page }) => {
+      const { chat } = await setup(page, board(), { refresh: false });
+      await openSettings(page);
+      await expect(chatToggle(page)).toBeChecked();
+      await expect(chatToggle(page)).toHaveAccessibleName(/Checked Slack/);
+      await expect(syncButton(page)).toHaveCount(0);
+      expect(chat!.refreshes).toBe(0);
+    });
+
+    test('a bridge that changed under it: a 404 hides the button', async ({ page }) => {
+      const { chat } = await setup(page, board(), { refreshAnswers: [{ kind: 'error', status: 404, error: 'not_found' }] });
+      await openSettings(page);
+      await syncButton(page).click();
+      await expect(syncButton(page)).toHaveCount(0);
+      expect(chat!.refreshes).toBe(1);
+    });
+
+    test('never on the demo board or in the tour', async ({ page }) => {
+      await openBoard(page, '?demo=1');
+      await openSettings(page);
+      await expect(syncButton(page)).toHaveCount(0);
+    });
   });
 });

@@ -6,6 +6,11 @@ import type { BrowserContext, Page, Route } from '@playwright/test';
  * tokens, needs_login, idempotent posts, and pairing: the Allow page records consent for the app's challenge, and the
  * app claims its token once with the verifier (`POST /pair/claim`), with or without an opener.
  */
+
+export interface ExtensionAnswer {
+  status: number;
+  body: unknown;
+}
 export const BRIDGE = 'http://127.0.0.1:47321';
 /** The bridge's HTTPS port (D-148). Off unless `secure`, like a bridge with no certificate (or an untrusted one). */
 export const SECURE_BRIDGE = 'https://127.0.0.1:47322';
@@ -163,7 +168,8 @@ export class FakeBridge {
     capabilities?: () => Record<string, string>;
     /** More top-level `/health` fields, like the GitHub App's public Client ID (D-168). */
     health?: () => Record<string, unknown>;
-    handle?: (method: string, url: URL, body: string | null) => { status: number; body: unknown } | null;
+    /** May answer later, to hold a request open while a test looks at the page. */
+    handle?: (method: string, url: URL, body: string | null) => ExtensionAnswer | null | Promise<ExtensionAnswer | null>;
   }[] = [];
 
   private constructor(appOrigin: string, opts: FakeBridgeOptions) {
@@ -299,7 +305,7 @@ export class FakeBridge {
     }
     if (!authorized) return this.json(route, 401, { error: 'unpaired' }, origin);
     for (const ext of this.extensions) {
-      const answer = ext.handle?.(req.method(), url, req.postData());
+      const answer = await ext.handle?.(req.method(), url, req.postData());
       if (answer) return this.json(route, answer.status, answer.body, origin);
     }
     if (url.pathname === '/pair' && req.method() === 'DELETE') {

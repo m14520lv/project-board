@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { CHAT_API_VERSION, chatSince, readChat, type ChatCommitment, type ChatRead } from '../logic/chat';
+import { CHAT_SYNC_MAX_ASKS, CHAT_SYNC_POLL_MS, readChatRefresh, syncResult, type ChatRefresh, type ChatSync, type ChatSyncFailure } from '../logic/chatSync';
 import { backoffMs } from '../logic/tracker';
 import { useBoard } from '../store/board';
 import * as bridge from '../tracker/bridge';
@@ -19,14 +20,21 @@ interface ChatState {
   serviceName: string | null;
   /** The page that grants chat access, from the bridge's needs_connect answer. */
   connectUrl: string | null;
-  /** Device-local: when the last read finished, for "Synced 3m ago". */
+  /** Device-local: when the last read finished. */
   readAt: number | null;
+  /** When the bridge last checked the chat service, from its answer: "Checked Slack 4m ago". */
+  fetchedAt: string | null;
   reading: boolean;
   failures: number;
+  /** The bridge has `POST /chat/refresh`, from its /health. */
+  canSync: boolean;
+  /** "Sync {service} now": what the last one did. Device-local and memory-only. */
+  sync: ChatSync;
 }
 
 const NONE: ChatCommitment[] = [];
-const initial: ChatState = { capability: 'off', commitments: NONE, serviceName: null, connectUrl: null, readAt: null, reading: false, failures: 0 };
+const IDLE: ChatSync = { phase: 'idle' };
+const initial: ChatState = { capability: 'off', commitments: NONE, serviceName: null, connectUrl: null, readAt: null, fetchedAt: null, reading: false, failures: 0, canSync: false, sync: IDLE };
 
 export const useChat = create<ChatState>(() => initial);
 const set = useChat.setState;
@@ -52,17 +60,31 @@ export async function getChatCommitments(now: Date): Promise<ChatRead> {
   return read;
 }
 
-/** One read. `force` skips the backoff, for the user turning the feature on. */
+/** The read in flight, so a forced read after a sync waits for it instead of being skipped. */
+let inflight: Promise<void> | null = null;
+
+/** One read. `force` skips the backoff, for the user turning the feature on or syncing now. */
 export async function refreshChat(force = false): Promise<void> {
+  if (force && inflight) await inflight;
   const { board, mode } = useBoard.getState();
   const s = useChat.getState();
   if (!board || mode !== 'local' || !board.settings.chat || !bridge.getToken() || s.capability === 'off' || s.reading) return;
   if (!force && Date.now() < retryAt) return;
   set({ reading: true });
+  const run = read();
+  inflight = run;
   try {
-    const { commitments, serviceName } = await getChatCommitments(new Date());
+    await run;
+  } finally {
+    if (inflight === run) inflight = null;
+  }
+}
+
+async function read(): Promise<void> {
+  try {
+    const { commitments, serviceName, fetchedAt } = await getChatCommitments(new Date());
     retryAt = 0;
-    set({ capability: 'ready', commitments, serviceName, connectUrl: null, readAt: Date.now(), reading: false, failures: 0 });
+    set({ capability: 'ready', commitments, serviceName, connectUrl: null, readAt: Date.now(), fetchedAt, reading: false, failures: 0 });
     noteReached();
   } catch (err) {
     noteNetwork(err);
@@ -82,14 +104,53 @@ function watch(): void {
     const on = state.board?.settings.chat === true;
     if (on === (prev.board?.settings.chat === true)) return;
     if (on) void refreshChat(true);
-    else set({ commitments: NONE, readAt: null });
+    else set({ commitments: NONE, readAt: null, fetchedAt: null, sync: IDLE });
   });
 }
 
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** The bridge's errors that end a sync, in the status line's words. */
+const FAILURES: Partial<Record<string, ChatSyncFailure>> = { needs_network: 'needs_network', rate_limited: 'rate_limited', offline: 'offline', timeout: 'timeout' };
+
+/**
+ * "Sync {service} now": asks the bridge to check at once, asks again while it's still running, then reads what it
+ * found. A bridge without the route (404) hides the button; access problems show as they do for a read.
+ */
+export async function syncChatNow(): Promise<void> {
+  const s = useChat.getState();
+  if (s.sync.phase === 'checking' || !s.canSync || s.capability === 'off') return;
+  set({ sync: { phase: 'checking' } });
+  try {
+    let answer: ChatRefresh | null = null;
+    for (let ask = 0; ask < CHAT_SYNC_MAX_ASKS && (answer === null || answer.running); ask++) {
+      if (ask > 0) await sleep(CHAT_SYNC_POLL_MS);
+      answer = readChatRefresh(await bridge.chatRefresh());
+      if (!answer) throw new BridgeError('error');
+    }
+    const result = syncResult(answer!, Date.now());
+    if (result.phase === 'failed' && result.reason === 'needs_network') {
+      // Off the network a read says nothing new; the feature's off-network line says why.
+      noteNetwork(new BridgeError('needs_network'));
+    } else {
+      noteReached();
+      await refreshChat(true);
+    }
+    set({ sync: result });
+  } catch (err) {
+    noteNetwork(err);
+    const kind = err instanceof BridgeError ? err.kind : 'error';
+    if (kind === 'not_found') set({ canSync: false, sync: IDLE });
+    else if (kind === 'needs_connect') set({ capability: 'needs_connect', connectUrl: (err as BridgeError).connectUrl, sync: IDLE });
+    else if (kind === 'needs_login') set({ capability: 'needs_login', sync: IDLE });
+    else set({ sync: { phase: 'failed', at: Date.now(), reason: FAILURES[kind] ?? 'error' } });
+  }
+}
+
 /** Called with every /health answer. */
-export function onChatHealth(capability: Capability): void {
+export function onChatHealth(capability: Capability, canSync = false): void {
   watch();
-  set({ capability });
+  set({ capability, canSync });
   if (capability === 'off') set({ commitments: NONE });
   else void refreshChat();
 }

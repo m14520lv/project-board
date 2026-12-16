@@ -19,7 +19,7 @@ import {
 } from './chat';
 import { planContext } from './plan';
 import type { BoardData, CalendarEvent, Project } from './schema';
-import { addChatItem, cardSuggestion, chatTarget, dayWord, dismissSuggestion, markChatDone, railSuggestions, setKindOff, suggestions, type Suggestion } from './suggest';
+import { addChatItem, cardSuggestion, chatTarget, dayWord, dismissSuggestion, markChatDone, railSuggestions, setKindOff, suggestions, UNCLEAR_QUOTE_MAX, unclearNote, type Suggestion } from './suggest';
 
 // Wed Dec 2 2026, 9:30 Pacific. Next workday Thu Dec 3. All messages, links, and names are made up.
 const NOW = d(2026, 12, 2);
@@ -50,7 +50,7 @@ describe('readChat (§18.9)', () => {
     expect(r).toEqual({
       fetchedAt: NOW.toISOString(),
       serviceName: null,
-      commitments: [{ ...raw(), status: 'open', sourceSnippet: 'I’ll send the deck before the review' }],
+      commitments: [{ ...raw(), status: 'open', sourceSnippet: 'I’ll send the deck before the review', vague: false }],
     });
   });
 
@@ -110,6 +110,28 @@ describe('readChat (§18.9)', () => {
       ['c', 'Sam'],
       ['d', null],
     ]);
+  });
+
+  it('keeps a vague one only open, with its quote, and as a commitment, whatever its confidence', () => {
+    const vague = { vague: true, text: 'Try it out', sourceSnippet: 'will try it out', confidence: 0.4 };
+    const list = read([
+      raw({ id: 'kept', ...vague }),
+      raw({ id: 'named', ...vague, text: 'Try the new pricing calculator', sentAt: d(2026, 12, 1, 15).toISOString() }),
+      raw({ id: 'marked', ...vague, source: 'reacted', confidence: null, text: 'Follow up on this message', sentAt: d(2026, 12, 1, 14).toISOString() }),
+      raw({ id: 'no-quote', ...vague, sourceSnippet: null }),
+      raw({ id: 'empty-quote', ...vague, sourceSnippet: '   ' }),
+      raw({ id: 'resolved', ...vague, status: 'resolved' }),
+      raw({ id: 'thanks', ...vague, text: 'Thanks so much' }),
+      raw({ id: 'question', ...vague, text: 'Can you try it?' }),
+      raw({ id: 'done', ...vague, text: 'Tried it, works' }),
+      raw({ id: 'not-flagged', ...vague, vague: 'yes' }),
+    ]);
+    expect(list.map((c) => [c.id, c.vague])).toEqual([
+      ['kept', true],
+      ['named', true],
+      ['marked', true],
+    ]);
+    expect(one({ confidence: 0.9 }).vague).toBe(false);
   });
 
   it('caps open and resolved ones separately, so resolved ones never crowd out open ones', () => {
@@ -323,6 +345,19 @@ describe('chat suggestions', () => {
     const later = suggestions(board([launch()]), ctx, opts([one({ id: 'e', text: 'Send the pricing recap', due: '2026-12-18' }), one({ id: 'f', text: 'Share the pricing notes', due: '2026-12-02' })]));
     expect(later.map((x) => x.detail)).toEqual(['Due\u00a0Dec\u00a018', 'Due\u00a0today']);
     expect(railSuggestions([dated!, plain!])).toEqual([plain]);
+  });
+
+  it('marks an unclear one with my own words, clipped, on a line of its own; Add still takes the to-do, never the quote', () => {
+    const c = one({ vague: true, text: 'Try it out', sourceSnippet: 'will try it out', confidence: 0.4, due: '2026-12-03' });
+    const [s] = suggestions(board([launch()]), ctx, opts([c]));
+    expect(s).toMatchObject({ text: 'Try it out', detail: 'Due\u00a0tomorrow', note: 'Unclear · “will try it out”', action: { text: 'Try it out', context: '“will try it out”' } });
+    const long = 'sure, I can take a look at that later today once the other thing is done and the build is green again';
+    const [l] = suggestions(board([launch()]), ctx, opts([one({ vague: true, text: 'Take a look', sourceSnippet: long, confidence: 0.4 })]));
+    expect(l!.note).toBe(`Unclear · “${long.slice(0, UNCLEAR_QUOTE_MAX - 1).replace(/\s+\S*$/, '')}…”`);
+    expect(l!.note!.length).toBeLessThan(UNCLEAR_QUOTE_MAX + 14);
+    expect(unclearNote('ok then')).toBe('Unclear · “ok then”');
+    expect('note' in one(), 'a clear one has no note').toBe(false);
+    expect('note' in suggestions(board([launch()]), ctx, opts([one()]))[0]!).toBe(false);
   });
 
   it('needs the setting on, and reads nothing by default', () => {

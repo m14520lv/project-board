@@ -27,9 +27,16 @@ export interface FakeCommitment {
   context?: string | null;
   topics?: string[];
   inThread?: boolean;
+  vague?: boolean;
 }
 
-const V2_FIELDS = ['status', 'resolvedPermalink', 'resolvedAt', 'context', 'topics', 'inThread'] as const;
+const V2_FIELDS = ['status', 'resolvedPermalink', 'resolvedAt', 'context', 'topics', 'inThread', 'vague'] as const;
+
+/** One answer of `POST /chat/refresh`: a finished check (adding these to-dos), one still running, or an error. */
+export type FakeRefresh =
+  | { kind: 'done'; add?: FakeCommitment[]; outcome?: string }
+  | { kind: 'running' }
+  | { kind: 'error'; status: number; error: string };
 
 export interface FakeChat {
   /** What /health says; 'absent' leaves `chat` out, like a bridge from before §18.9. */
@@ -43,9 +50,17 @@ export interface FakeChat {
   readonly reads: string[];
   /** The `v` of every read, in order. */
   readonly versionsAsked: string[];
+  /** Whether it has `POST /chat/refresh`; without it, /health says nothing and the route is a 404, like an older bridge. */
+  refresh: boolean;
+  /** What each refresh answers, in order; the last one repeats. */
+  refreshAnswers: FakeRefresh[];
+  /** While set, each refresh waits for it before answering. */
+  hold: Promise<void> | null;
+  /** How many refreshes were asked. */
+  refreshes: number;
 }
 
-type Options = Partial<Pick<FakeChat, 'capability' | 'commitments' | 'versions' | 'serviceName'>>;
+type Options = Partial<Pick<FakeChat, 'capability' | 'commitments' | 'versions' | 'serviceName' | 'refresh' | 'refreshAnswers'>>;
 
 export function installChat(bridge: FakeBridge, opts: Options = {}): FakeChat {
   const chat: FakeChat = {
@@ -55,10 +70,33 @@ export function installChat(bridge: FakeBridge, opts: Options = {}): FakeChat {
     serviceName: opts.serviceName === undefined ? 'Slack' : opts.serviceName,
     reads: [],
     versionsAsked: [],
+    refresh: opts.refresh ?? true,
+    refreshAnswers: opts.refreshAnswers ?? [{ kind: 'done' }],
+    hold: null,
+    refreshes: 0,
+  };
+  let lastRun: string | null = null;
+  const refresh = async () => {
+    const answer = chat.refreshAnswers[Math.min(chat.refreshes, chat.refreshAnswers.length - 1)]!;
+    chat.refreshes++;
+    if (chat.hold) await chat.hold;
+    if (answer.kind === 'error') return { status: answer.status, body: { error: answer.error } };
+    const startedAt = new Date().toISOString();
+    if (answer.kind === 'running') return { status: 200, body: { accepted: true, running: true, startedAt, finishedAt: null, outcome: null, added: null, fetchedAt: lastRun } };
+    chat.commitments = [...(answer.add ?? []), ...chat.commitments];
+    const outcome = answer.outcome ?? 'ok';
+    if (outcome === 'ok') lastRun = new Date().toISOString();
+    return { status: 200, body: { accepted: true, running: false, startedAt, finishedAt: new Date().toISOString(), outcome, added: outcome === 'ok' ? (answer.add?.length ?? 0) : 0, fetchedAt: lastRun } };
   };
   bridge.extensions.push({
     capabilities: (): Record<string, string> => (chat.capability === 'absent' ? {} : { chat: chat.capability }),
+    health: (): Record<string, unknown> => (chat.refresh && chat.capability !== 'absent' && chat.capability !== 'off' ? { chatRefresh: true } : {}),
     handle: (method, url) => {
+      if (url.pathname === '/chat/refresh' && method === 'POST') {
+        if (!chat.refresh || chat.capability === 'absent' || chat.capability === 'off') return { status: 404, body: { error: 'not_found' } };
+        if (chat.capability === 'needs_connect') return { status: 409, body: { error: 'needs_connect', connectUrl: CHAT_CONNECT_URL } };
+        return refresh();
+      }
       if (url.pathname !== '/chat/commitments' || method !== 'GET') return null;
       chat.reads.push(url.searchParams.get('since') ?? '');
       const v = url.searchParams.get('v') ?? '1';

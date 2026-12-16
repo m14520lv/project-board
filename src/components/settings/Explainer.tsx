@@ -39,8 +39,9 @@ const EXPLAINERS: Record<ExplainerTopic, Explainer> = {
   },
   chat: {
     title: 'Chat to-dos',
-    summary: 'The bridge spots promises in messages you sent, reading the thread to make each one clear, and the board offers it on the card it matches. Done ones go away, or ask to be marked done.',
-    reads: 'Messages you sent or reacted to in the last 14 days, their thread (or nearby channel and topic if still unclear), and your later messages, through the bridge on your Mac.',
+    summary:
+      'The bridge spots promises in messages you sent, from “I’ll send the deck” to “will try it out”, and reads the thread to make each one clear; one it can’t name shows as Unclear, with your words. Done ones go away, or ask to be marked done.',
+    reads: 'Every message you sent or marked with a reaction in the last 14 days, with its thread (or nearby channel if still unclear), every 10–15 minutes or when you sync.',
     never: 'Keeps message text on disk, sends your board off this device, or adds or checks off a to-do without your click.',
     Scene: ChatScene,
   },

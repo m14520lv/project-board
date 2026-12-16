@@ -90,6 +90,7 @@ function SuggestionRow({ s }: { s: Suggestion }) {
             {s.detail}
           </span>
         )}
+        {s.note && <span className={styles.suggestionDetail}>{s.note}</span>}
       </span>
       <span className={styles.suggestionActions}>
         <span className={styles.suggestionMore}>

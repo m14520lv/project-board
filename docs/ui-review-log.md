@@ -4,6 +4,28 @@ Screenshot review loop (SPEC §14.4), run after every milestone with at least 2 
 
 ---
 
+## Chat to-dos and Sync now (2026-12-16, D-178)
+
+### Pass 1
+States: Settings → Assist with chat on (Checked just now, Checking Slack…, each failure line, the Sync Slack now button busy and idle), an unclear suggestion on a card and in the rail, and the chat ⓘ explainer. Light and dark, 1440 and 390, Chromium and WebKit.
+
+| # | Checklist item | Finding | Fix |
+|---|---|---|---|
+| 1 | Intentional details | On an unclear suggestion, "Unclear · “will try it out”" shared the source line, leaving a dangling " ·" after the message link. | The unclear quote takes a gray line of its own under the source line, on cards and in the rail. |
+| 2 | Gray by default | Checked status kept the gray ramp; the check icon is gray, not green. | Kept. |
+
+### Pass 2
+390 px and dark mode re-shot: the button wraps under the status without clipping, the busy state reads in words, and the live region speaks each step once. No issues.
+
+### End of session: the three weakest details on the demo
+| # | Finding | Fix |
+|---|---|---|
+| 1 | The chat explainer ran to eleven lines at 390 px, and its colored ✅ emoji was the loudest thing in the card. | Shorter copy: "messages you sent or marked with a reaction", no emoji. |
+| 2 | The demo's Assist section showed "Needs a Mac…", a requirement on a board that never connects. | Settled by the calm audit (D-175), which removed the line from Assist everywhere. |
+| 3 | The unclear row's dangling separator (pass 1, #1). | Its own line. |
+
+---
+
 ## Bridge updates (2026-12-16, D-177)
 
 ### Pass 1

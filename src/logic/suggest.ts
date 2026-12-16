@@ -52,6 +52,8 @@ export interface Suggestion {
   projectId: string | null;
   text: string;
   detail: string;
+  /** A line of its own under the detail: an unclear chat to-do's "Unclear · “will try it out”". */
+  note?: string;
   action: SuggestionAction;
   /** When a dismissal can be forgotten: the situation is over by then. */
   expires: string;
@@ -266,6 +268,15 @@ function chatDetail(meeting: ChatTarget['meeting'], due: string | null, ctx: Pla
   return word ? together(`Due ${word}`) : '';
 }
 
+/** The longest quote an unclear suggestion's detail shows; the full one is the link's tooltip. */
+export const UNCLEAR_QUOTE_MAX = 90;
+
+/** "Unclear · “will try it out”": a commitment the bridge couldn't name, recognizable by my own words. */
+export function unclearNote(quote: string): string {
+  const clipped = quote.length > UNCLEAR_QUOTE_MAX ? `${quote.slice(0, UNCLEAR_QUOTE_MAX - 1).replace(/\s+\S*$/, '')}…` : quote;
+  return `Unclear · “${clipped}”`;
+}
+
 /** True once the message's link is in a live item anywhere, so an added commitment never comes back. */
 const added = (board: BoardData, permalink: string) =>
   liveProjects(board).some((p) => p.items.some((i) => !i.deletedAt && i.text.includes(permalink)));
@@ -306,6 +317,8 @@ function chat(board: BoardData, ctx: PlanContext, list: readonly ChatCommitment[
       projectId,
       text: c.text,
       detail: chatDetail(meeting, due, ctx),
+      // readChat keeps a vague one only with its quote.
+      ...(c.vague && c.sourceSnippet ? { note: unclearNote(c.sourceSnippet) } : {}),
       action: { type: 'chat', projectId, text: c.text, due, permalink: c.permalink, source: chatSourceLabel(service, c), context: c.context || quote, guessId: guess?.id ?? null },
       expires: chatExpires(c),
     });
