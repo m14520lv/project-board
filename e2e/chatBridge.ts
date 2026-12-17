@@ -114,3 +114,98 @@ export function installChat(bridge: FakeBridge, opts: Options = {}): FakeChat {
   });
   return chat;
 }
+
+/** A channel the fake bridge has seen my messages in. Made up. */
+export interface FakeChannel {
+  id: string;
+  name: string;
+  private: boolean | null;
+}
+
+/** The fake bridge's chat privacy (D-183): what's left out, the pause, the channel list, and the last run. */
+export interface FakeChatPrivacy {
+  excludeDms: boolean;
+  excludeGroupDms: boolean;
+  excludePrivate: boolean;
+  channels: string[];
+  pause: { until: string | null } | null;
+  known: FakeChannel[];
+  audit: Record<string, unknown> | null;
+  /** Every `PUT /chat/privacy` body, parsed, in order. */
+  readonly puts: unknown[];
+  /** Every `POST /chat/pause` body's `for`, in order. */
+  readonly pauses: string[];
+}
+
+type PrivacyOptions = Partial<Pick<FakeChatPrivacy, 'excludeDms' | 'excludeGroupDms' | 'excludePrivate' | 'channels' | 'pause' | 'known' | 'audit'>>;
+
+const channelOf = (link: string) => /\/archives\/([A-Z0-9]+)\//.exec(link)?.[1] ?? '';
+
+/**
+ * Adds the privacy routes to a fake chat bridge, like a bridge with D-183. Saving drops the to-dos from what's now left
+ * out, and while paused `POST /chat/refresh` is a 409, as the real one does.
+ */
+/** `now` is the page's clock (the tests install one), so a timed pause reads like it would on the day. */
+export function installChatPrivacy(bridge: FakeBridge, chat: FakeChat, opts: PrivacyOptions = {}, now: () => number = Date.now): FakeChatPrivacy {
+  const p: FakeChatPrivacy = {
+    excludeDms: opts.excludeDms ?? false,
+    excludeGroupDms: opts.excludeGroupDms ?? false,
+    excludePrivate: opts.excludePrivate ?? false,
+    channels: opts.channels ?? [],
+    pause: opts.pause ?? null,
+    known: opts.known ?? [],
+    audit: opts.audit ?? null,
+    puts: [],
+    pauses: [],
+  };
+  const view = () => ({
+    readable: true,
+    excludeDms: p.excludeDms,
+    excludeGroupDms: p.excludeGroupDms,
+    excludePrivate: p.excludePrivate,
+    channels: p.channels.map((id) => ({ id, name: p.known.find((c) => c.id === id)?.name ?? null })),
+    pause: p.pause,
+  });
+  const leftOut = (c: FakeCommitment) => {
+    const id = channelOf(c.permalink);
+    if (p.channels.includes(id)) return true;
+    if (id.startsWith('D')) return p.excludeDms;
+    if (!c.channelName) return p.excludeGroupDms;
+    return p.excludePrivate && p.known.find((k) => k.id === id)?.private !== false;
+  };
+  // Ahead of the chat extension, so a paused refresh is answered here.
+  bridge.extensions.unshift({
+    health: (): Record<string, unknown> => (chat.capability === 'absent' || chat.capability === 'off' ? {} : { chatPrivacy: true, chatPause: p.pause }),
+    handle: (method, url, body) => {
+      if (url.pathname === '/chat/refresh' && method === 'POST' && p.pause) return { status: 409, body: { error: 'paused', pause: p.pause } };
+      if (!['/chat/privacy', '/chat/channels', '/chat/pause', '/chat/audit'].includes(url.pathname)) return null;
+      if (url.pathname === '/chat/privacy' && method === 'GET') return { status: 200, body: view() };
+      if (url.pathname === '/chat/privacy' && method === 'PUT') {
+        const next = JSON.parse(body ?? '{}') as Pick<FakeChatPrivacy, 'excludeDms' | 'excludeGroupDms' | 'excludePrivate' | 'channels'>;
+        p.puts.push(next);
+        Object.assign(p, { excludeDms: next.excludeDms, excludeGroupDms: next.excludeGroupDms, excludePrivate: next.excludePrivate, channels: next.channels });
+        const before = chat.commitments.length;
+        chat.commitments = chat.commitments.filter((c) => !leftOut(c));
+        return { status: 200, body: { ...view(), dropped: before - chat.commitments.length } };
+      }
+      if (url.pathname === '/chat/pause' && method === 'POST') {
+        const choice = (JSON.parse(body ?? '{}') as { for?: string }).for ?? '';
+        p.pauses.push(choice);
+        if (choice === 'resume') p.pause = null;
+        else if (choice === '1h') p.pause = { until: new Date(now() + 3_600_000).toISOString() };
+        else if (choice === 'tomorrow') {
+          const d = new Date(now());
+          p.pause = { until: new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1, 8).toISOString() };
+        } else if (choice === 'indefinite') p.pause = { until: null };
+        else return { status: 400, body: { error: 'bad_request' } };
+        return { status: 200, body: { pause: p.pause } };
+      }
+      if (url.pathname === '/chat/channels' && method === 'GET') {
+        return { status: 200, body: { channels: p.known.map((c) => ({ ...c, excluded: p.channels.includes(c.id) })), paused: p.pause !== null } };
+      }
+      if (url.pathname === '/chat/audit' && method === 'GET') return { status: 200, body: { run: p.audit, paused: p.pause !== null } };
+      return { status: 404, body: { error: 'not_found' } };
+    },
+  });
+  return p;
+}

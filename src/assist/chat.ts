@@ -4,7 +4,7 @@ import { CHAT_SYNC_MAX_ASKS, CHAT_SYNC_POLL_MS, readChatRefresh, syncResult, typ
 import { backoffMs } from '../logic/tracker';
 import { useBoard } from '../store/board';
 import * as bridge from '../tracker/bridge';
-import { BridgeError, type Capability } from '../tracker/bridge';
+import { BridgeError, readChatPause, type BridgeInfo, type Capability, type ChatPause } from '../tracker/bridge';
 import { noteNetwork, noteReached } from './network';
 
 /**
@@ -30,11 +30,15 @@ interface ChatState {
   canSync: boolean;
   /** "Sync {service} now": what the last one did. Device-local and memory-only. */
   sync: ChatSync;
+  /** The bridge has the privacy controls (D-183), from its /health. */
+  canPrivacy: boolean;
+  /** The bridge's pause, from /health and the privacy answers. While paused, nothing syncs. */
+  pause: ChatPause | null;
 }
 
 const NONE: ChatCommitment[] = [];
 const IDLE: ChatSync = { phase: 'idle' };
-const initial: ChatState = { capability: 'off', commitments: NONE, serviceName: null, connectUrl: null, readAt: null, fetchedAt: null, reading: false, failures: 0, canSync: false, sync: IDLE };
+const initial: ChatState = { capability: 'off', commitments: NONE, serviceName: null, connectUrl: null, readAt: null, fetchedAt: null, reading: false, failures: 0, canSync: false, sync: IDLE, canPrivacy: false, pause: null };
 
 export const useChat = create<ChatState>(() => initial);
 const set = useChat.setState;
@@ -119,7 +123,7 @@ const FAILURES: Partial<Record<string, ChatSyncFailure>> = { needs_network: 'nee
  */
 export async function syncChatNow(): Promise<void> {
   const s = useChat.getState();
-  if (s.sync.phase === 'checking' || !s.canSync || s.capability === 'off') return;
+  if (s.sync.phase === 'checking' || !s.canSync || s.capability === 'off' || s.pause) return;
   set({ sync: { phase: 'checking' } });
   try {
     let answer: ChatRefresh | null = null;
@@ -143,14 +147,19 @@ export async function syncChatNow(): Promise<void> {
     if (kind === 'not_found') set({ canSync: false, sync: IDLE });
     else if (kind === 'needs_connect') set({ capability: 'needs_connect', connectUrl: (err as BridgeError).connectUrl, sync: IDLE });
     else if (kind === 'needs_login') set({ capability: 'needs_login', sync: IDLE });
-    else set({ sync: { phase: 'failed', at: Date.now(), reason: FAILURES[kind] ?? 'error' } });
+    else if (kind === 'paused') {
+      // Paused from the Mac meanwhile: the privacy answer says until when.
+      set({ sync: IDLE, pause: { until: null } });
+      void bridge.call('/chat/privacy').then((r) => set({ pause: readChatPause((r as { pause?: unknown } | null)?.pause) }), () => undefined);
+    } else set({ sync: { phase: 'failed', at: Date.now(), reason: FAILURES[kind] ?? 'error' } });
   }
 }
 
 /** Called with every /health answer. */
-export function onChatHealth(capability: Capability, canSync = false): void {
+export function onChatHealth(info: Pick<BridgeInfo, 'capabilities' | 'chatRefresh' | 'chatPrivacy' | 'chatPause'>): void {
+  const capability = info.capabilities.chat;
   watch();
-  set({ capability, canSync });
+  set({ capability, canSync: info.chatRefresh, canPrivacy: info.chatPrivacy, pause: info.chatPause });
   if (capability === 'off') set({ commitments: NONE });
   else void refreshChat();
 }

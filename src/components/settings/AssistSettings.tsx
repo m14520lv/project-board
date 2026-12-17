@@ -5,6 +5,7 @@ import { useOffNetworkText } from '../../assist/network';
 import { useNow } from '../../hooks/useNow';
 import { deviceUnavailableText } from '../../lib/platform';
 import { clock } from '../../logic/calendar';
+import { pausedText } from '../../logic/chatPrivacy';
 import { chatCheckedText, chatSyncText } from '../../logic/chatSync';
 import { reachReason } from '../../logic/reach';
 import { formatSynced } from '../../logic/tracker';
@@ -15,6 +16,7 @@ import { useTracker } from '../../tracker/engine';
 import trackerStyles from '../tracker/Tracker.module.css';
 import assist from '../assist/Assist.module.css';
 import styles from '../SettingsPanel.module.css';
+import { ChatPrivacyControls } from './ChatPrivacy';
 import { ExplainedToggle } from './Explainer';
 
 /**
@@ -164,6 +166,8 @@ export function ChatToggle({ checked, onChange }: ChatToggleProps = {}) {
   const service = serviceName ?? 'chat';
   const canSync = useChat((s) => s.canSync);
   const sync = useChat((s) => s.sync);
+  const canPrivacy = useChat((s) => s.canPrivacy);
+  const pause = useChat((s) => s.pause);
   const offNetwork = useOffNetworkText('chat');
   const unavailable = useUnavailable();
   if (!settings) return null;
@@ -196,7 +200,9 @@ export function ChatToggle({ checked, onChange }: ChatToggleProps = {}) {
         ? 'Needs chat access, one time.'
         : chat === 'needs_login'
           ? 'The bridge needs you to sign in again.'
-          : (chatSyncText(sync, service, now) ??
+          : pause
+            ? pausedText(pause, now)
+            : (chatSyncText(sync, service, now) ??
             offNetwork ??
             (chatFetchedAt && serviceName
               ? chatCheckedText(chatFetchedAt, serviceName, now)
@@ -206,6 +212,8 @@ export function ChatToggle({ checked, onChange }: ChatToggleProps = {}) {
   const chatDisabled = !on && chatBlocked !== null && checked === undefined;
   // Settings only (the tour passes `checked`), and only from a bridge that has the route.
   const showSync = checked === undefined && settings.chat && chatBlocked === null && chat === 'ready' && canSync;
+  // D-183 Pause and Privacy: Settings only, from a bridge that has them, and not on the demo (chatBlocked says so).
+  const showPrivacy = checked === undefined && settings.chat && chatBlocked === null && canPrivacy;
   const checking = sync.phase === 'checking';
 
   return (
@@ -232,12 +240,15 @@ export function ChatToggle({ checked, onChange }: ChatToggleProps = {}) {
           </a>
         </div>
       )}
-      {showSync && (
+      {(showSync || showPrivacy) && (
         <div className={`${styles.buttons} ${assist.indent}`}>
-          <button type="button" className={styles.button} onClick={() => void syncChatNow()} disabled={checking} aria-busy={checking}>
-            <RefreshCw size={14} strokeWidth={1.75} aria-hidden="true" />
-            {`Sync ${service} now`}
-          </button>
+          {showSync && (
+            <button type="button" className={styles.button} onClick={() => void syncChatNow()} disabled={checking || pause !== null} aria-busy={checking}>
+              <RefreshCw size={14} strokeWidth={1.75} aria-hidden="true" />
+              {`Sync ${service} now`}
+            </button>
+          )}
+          {showPrivacy && <ChatPrivacyControls service={service} />}
           {/* The visible line ticks every minute; this says each step once. */}
           <span className="sr-only" aria-live="polite">
             {sync.phase === 'checked' ? `Checked ${service} · ${sync.added > 0 ? `${sync.added} new` : 'nothing new'}` : sync.phase === 'idle' ? '' : chatSyncText(sync, service, now)}

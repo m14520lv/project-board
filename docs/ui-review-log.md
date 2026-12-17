@@ -4,6 +4,31 @@ Screenshot review loop (SPEC §14.4), run after every milestone with at least 2 
 
 ---
 
+## Chat privacy: Pause, Privacy, and What it read (2026-12-16, D-183)
+
+### Pass 1
+States, each with FakeBridge: Settings → Assist with chat on and the Privacy panel open (summary, the three switches, the channel checklist with one left out and a private tag, What it read open), the Pause choices, and the paused row with Resume. Light and dark, 1440 and 390, Chromium.
+
+| # | Checklist item | Finding | Fix |
+|---|---|---|---|
+| 1 | Clear words | What it read said "Channels: 6 messages in 2 conversations" and then "Channels: #eng-web, #launch-team", the same label for a count and a list. | The list reads "Read in #eng-web, #launch-team". |
+| 2 | Rhythm / grouping | The open panel's last line ("Counts and names only…") sat 12 px above the Suggestions switch, the same gap as between the panel's own rows, so the panel ran into the next setting. | The panel ends with `--space-3` of its own, and What it read's lines get `--space-2` between groups. |
+| 3 | Gray by default | Every new line (summary, hints, status, audit lines, the paused hint) is `--text-3`; the audit heading and "Leave out channels" are `--text-2` semibold labels. Nothing is ink, and the buttons are the existing white ones. | None needed. |
+
+### Pass 2
+Re-shot every state.
+
+| # | Checklist item | Finding | Fix |
+|---|---|---|---|
+| 1 | Unambiguous times | "Last check 9:21 AM" didn't say which day, and the bridge keeps the last run across a day. | "Last check 9m ago", the same words as the row's "Checked Slack 9m ago". |
+| 2 | Wrapping at 390 and in the narrow panel | Sync Slack now and Pause share a row and Privacy wraps under them; the panel opens below all three. Nothing clips, and touch targets are 40 px. | None needed. |
+| 3 | Paused row | The gray "Paused until you turn it back on." with Resume beside a disabled Sync Slack now reads calm. It's no louder than the other Assist hints, and DO TODAY / DO TMRW / ADDRESS stay the loudest things on screen. | None needed. |
+
+Checked and kept: no colored backgrounds (the checklist is a ringed box on the panel's surface, like the inputs), chevrons turn with `transform` only, nothing animates layout, and under reduced motion the turn is instant. axe passes with the panels open in light and dark in Chromium and WebKit.
+
+### End of session: the demo board
+Fresh shots of `?demo=1` in light and dark at 1440 and 390. The demo board is unchanged by this work (Pause and Privacy never show on the demo), so the three weakest details were in the new pieces: the repeated "Channels" label, the panel running into Suggestions, and the dayless "Last check" time. All three are fixed above.
+
 ## The Mac app's first open, and Bring your board (2026-12-16, D-182)
 
 ### Pass 1

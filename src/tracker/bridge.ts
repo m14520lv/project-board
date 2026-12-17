@@ -52,6 +52,7 @@ export type BridgeErrorKind =
   | 'signed_out'
   | 'busy'
   | 'blocked'
+  | 'paused'
   | 'error';
 
 export class BridgeError extends Error {
@@ -92,7 +93,19 @@ export interface BridgeInfo {
   build: BridgeBuild;
   /** `POST /chat/refresh` exists ("Sync {service} now"). Older bridges don't say so, and the button stays hidden. */
   chatRefresh: boolean;
+  /** The chat privacy routes exist (D-183); older bridges don't say so, and the controls stay hidden. */
+  chatPrivacy: boolean;
+  /** Chat to-dos are paused: until when, or `until: null` until resumed. Told to a paired app only. */
+  chatPause: ChatPause | null;
 }
+
+export interface ChatPause {
+  until: string | null;
+}
+
+/** The bridge's pause, from /health or a privacy answer. An `until` it can't read means until resumed. */
+export const readChatPause = (v: unknown): ChatPause | null =>
+  v && typeof v === 'object' ? { until: typeof (v as ChatPause).until === 'string' && Date.parse((v as ChatPause).until!) ? (v as ChatPause).until : null } : null;
 
 export function getToken(): string | null {
   try {
@@ -137,6 +150,8 @@ export function readInfo(raw: unknown): BridgeInfo | null {
     github: readSignInInfo((r.capabilities as Record<string, unknown> | undefined)?.github, r.github),
     build: readBuild(r),
     chatRefresh: r.chatRefresh === true,
+    chatPrivacy: r.chatPrivacy === true,
+    chatPause: readChatPause(r.chatPause),
   };
 }
 
@@ -166,6 +181,7 @@ const KINDS: Record<string, BridgeErrorKind> = {
   signed_out: 'signed_out',
   busy: 'busy',
   blocked: 'blocked',
+  paused: 'paused',
 };
 
 export async function call(path: string, init: RequestInit = {}, timeoutMs = READ_TIMEOUT_MS, signal?: AbortSignal): Promise<unknown> {

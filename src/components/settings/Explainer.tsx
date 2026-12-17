@@ -41,8 +41,8 @@ const EXPLAINERS: Record<ExplainerTopic, Explainer> = {
     title: 'Chat to-dos',
     summary:
       'The bridge spots promises in messages you sent, from “I’ll send the deck” to “will try it out”, and reads the thread to make each one clear; one it can’t name shows as Unclear, with your words. Done ones go away, or ask to be marked done.',
-    reads: 'Every message you sent or marked with a reaction in the last 14 days, with its thread (or nearby channel if still unclear), every 10–15 minutes or when you sync.',
-    never: 'Keeps message text on disk, sends your board off this device, or adds or checks off a to-do without your click.',
+    reads: 'Every message you sent or marked with a reaction in the last 14 days, with its thread (or nearby channel if still unclear), every 10–15 minutes or when you sync. Not while paused.',
+    never: 'Reads DMs or channels you leave out under Privacy, keeps message text on disk, sends your board off this device, or adds or checks off a to-do without your click.',
     Scene: ChatScene,
   },
   suggestions: {

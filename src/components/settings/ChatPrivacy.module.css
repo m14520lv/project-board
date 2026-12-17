@@ -1,0 +1,120 @@
+/* §18.9 Chat to-dos' Pause and Privacy (D-183): inline under the switch, gray by default, no card of its own. */
+
+.panel {
+  display: flex;
+  flex: 1 0 100%;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-1) 0 var(--space-3);
+}
+
+.hint {
+  color: var(--text-3);
+  font: var(--font-meta);
+  text-wrap: pretty;
+}
+
+.hint:empty {
+  display: none;
+}
+
+.flags {
+  display: flex;
+  flex-direction: column;
+}
+
+.flags > label:first-child {
+  margin-top: 0;
+}
+
+.picker {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.list {
+  max-height: 220px;
+  margin: 0;
+  padding: var(--space-1) 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+  border-radius: var(--r-button);
+  box-shadow: inset 0 0 0 1px var(--ring);
+}
+
+.channel {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 32px;
+  padding: 0 var(--space-3);
+  color: var(--text-2);
+  font: var(--font-control);
+  cursor: pointer;
+}
+
+.channel:hover {
+  background-color: var(--hover);
+}
+
+.channel > input {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  accent-color: var(--text-2);
+}
+
+.channel > input:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tag {
+  flex: none;
+  margin-left: auto;
+  color: var(--text-3);
+  font: var(--font-meta);
+}
+
+.audit {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.auditBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.auditHeading {
+  color: var(--text-2);
+  font: var(--font-meta);
+  font-weight: var(--fw-semibold);
+}
+
+.lines {
+  margin: 0;
+  padding: 0;
+  color: var(--text-3);
+  font: var(--font-meta);
+  list-style: none;
+}
+
+.flipped {
+  transform: rotate(180deg);
+}

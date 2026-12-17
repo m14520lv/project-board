@@ -33,7 +33,7 @@ export function onHealth(info: BridgeInfo): void {
   set({ ai: info.capabilities.ai, calendar: info.capabilities.calendar, statusDraft: info.statusDraft });
   noteHealth(info.network.reachable);
   if (info.capabilities.calendar !== 'off') void refreshCalendar();
-  onChatHealth(info.capabilities.chat, info.chatRefresh);
+  onChatHealth(info);
 }
 
 export function onDisconnect(): void {
