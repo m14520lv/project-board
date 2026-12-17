@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds "Project Board.app" (D-172) with the Command Line Tools alone: no Xcode project, no signing identity.
+# Builds "Project Board.app" (D-172, voice D-187) with the Command Line Tools alone: no Xcode project, no signing identity.
 # Usage: npm run mac:build   (or: sh mac/build.sh)
 #   PB_APP_URL  the hosted board the app opens (default: this repo's Pages site). A fork sets its own.
 #   PB_REPO     owner/repo for the Help menu (default: m14520lv/project-board)
@@ -32,10 +32,14 @@ app="$out/Project Board.app"
 rm -rf "$app" "$out/Project-Board-mac.zip" "$out/obj"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$out/obj"
 
+# Every Swift file under Sources/ (main.swift, the voice files, VoicePanel/, Logic/; D-187), in a stable order.
+sources=$(find "$here/Sources" -name '*.swift' | LC_ALL=C sort)
 for arch in arm64 x86_64; do
-  xcrun swiftc -O -swift-version 5 -target "$arch-apple-macos13.0" \
-    -framework Cocoa -framework WebKit \
-    -o "$out/obj/ProjectBoard-$arch" "$here/Sources/main.swift"
+  # shellcheck disable=SC2086
+  xcrun swiftc -Osize -swift-version 5 -target "$arch-apple-macos13.0" \
+    -framework Cocoa -framework WebKit -framework SwiftUI -framework AVFoundation -framework Speech \
+    -framework ServiceManagement -framework Carbon -framework Security \
+    -o "$out/obj/ProjectBoard-$arch" $sources
 done
 lipo -create -output "$app/Contents/MacOS/ProjectBoard" "$out/obj/ProjectBoard-arm64" "$out/obj/ProjectBoard-x86_64"
 strip -x "$app/Contents/MacOS/ProjectBoard"

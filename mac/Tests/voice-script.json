@@ -1,0 +1,49 @@
+{
+  "interval": 0.22,
+  "status": {
+    "slack": { "canSend": true },
+    "live": { "apple": true, "speechify": { "connected": false, "wordsUsed": 0, "wordLimit": 500000 } },
+    "accurate": { "state": "ready", "source": "own", "loaded": true },
+    "labels": { "speechify": "Cloud live", "accurate": "Accurate" }
+  },
+  "cards": [
+    { "id": "c-launch", "title": "Launch checklist" },
+    { "id": "c-hiring", "title": "Hiring loop" }
+  ],
+  "final": "Tell Sam the launch deck is ready for review, and add a to-do on the launch checklist to book the demo room for Friday.",
+  "actions": [
+    { "type": "slack_message", "to": { "kind": "user", "ids": ["U100"], "labels": ["Sam Lee"] }, "text": "The launch deck is ready for review." },
+    { "type": "todo", "cardId": "c-launch", "text": "Book the demo room", "due": "2026-12-18" }
+  ],
+  "steps": [
+    { "do": "listen", "level": 0.2 },
+    { "live": "Tell", "level": 0.55 },
+    { "live": "Tell Sam", "level": 0.7 },
+    { "live": "Tell Sam the", "level": 0.5 },
+    { "live": "Tell Sam the lunch", "level": 0.8 },
+    { "live": "Tell Sam the lunch deck is", "level": 0.6 },
+    { "live": "Tell Sam the lunch deck is ready for", "level": 0.75 },
+    { "live": "Tell Sam the lunch deck is ready for review and", "level": 0.65 },
+    { "live": "Tell Sam the lunch deck is ready for review and add a to do on the", "level": 0.7 },
+    { "live": "Tell Sam the lunch deck is ready for review and add a to do on the launch checklist to book", "level": 0.6 },
+    { "live": "Tell Sam the lunch deck is ready for review and add a to do on the launch checklist to book the demo room for Friday", "level": 0.85 },
+    { "snap": "1-listening" },
+    { "do": "stop" },
+    { "wait": 0.35 },
+    { "snap": "2-refining" },
+    { "wait": 2.2 },
+    { "snap": "3-actions" },
+    { "send": 0, "wait": 0.6 },
+    { "snap": "4-sent-check" },
+    { "wait": 0.9 },
+    { "snap": "5-undo-toast" },
+    { "apply": 0, "wait": 0.4 },
+    { "snap": "6-added" },
+    { "wait": 1.5 },
+    { "do": "close", "wait": 0.6 },
+    { "do": "onboarding", "wait": 0.6 },
+    { "snap": "7-onboarding" },
+    { "do": "close", "wait": 0.4 },
+    { "do": "quit" }
+  ]
+}

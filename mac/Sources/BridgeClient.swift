@@ -1,0 +1,298 @@
+// The Mac app's own connection to the bridge (D-187), for voice. It pairs the way the board does (D-135): the bridge's
+// Allow page with a one-time challenge (`/pair?client=mac&challenge=…`, which the bridge shows as "Project Board for
+// Mac"), then `POST /pair/claim` with the verifier. Its requests carry no Origin header: that's how the bridge tells
+// the Mac app from a browser, and it binds the token to the app alone. The token lives in this Mac's keychain, goes
+// only in the Authorization header (or the WebSocket's subprotocol), and is never logged or shown. The cloud key is
+// passed straight through to the bridge and never kept here.
+import AppKit
+import CryptoKit
+import Foundation
+import Security
+import WebKit
+
+enum BridgeError: Error, Equatable {
+    case unpaired
+    case notReady
+    case unreachable
+    case http(Int, String?)
+
+    var words: String {
+        switch self {
+        case .unpaired: return "Connect Project Board to the bridge first."
+        case .notReady: return "Accurate transcription isn’t ready yet."
+        case .unreachable: return "Can’t reach the bridge on this Mac."
+        case .http(_, let reason): return reason.map { "The bridge said: \($0)" } ?? "The bridge couldn’t do that."
+        }
+    }
+}
+
+enum ModelOp { case download, pause, remove }
+
+protocol VoiceBridge: AnyObject {
+    var isPaired: Bool { get }
+    func status() async throws -> VoiceStatus
+    func transcribe(_ samples: [Int16], terms: [String]) async throws -> String
+    /// The request for `WS /voice/live`, or nil when unpaired.
+    func liveRequest() -> URLRequest?
+    func intent(transcript: String, cards: [BoardCard]) async throws -> [VoiceAction]
+    func people(_ query: String) async throws -> [Person]
+    func send(to: Recipient, text: String, clientId: String) async throws -> SlackSendResult
+    func unsend(channel: String, ts: String) async throws
+    func model(_ op: ModelOp) async throws
+    func setCloudKey(_ key: String) async throws
+    func removeCloudKey() async throws
+    func setCloudLimit(words: Int) async throws
+}
+
+enum Keychain {
+    private static var service: String { (Bundle.main.bundleIdentifier ?? "project-board") + ".bridge" }
+
+    static func read(_ account: String) -> String? {
+        let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
+                                    kSecAttrAccount as String: account, kSecReturnData as String: true, kSecMatchLimit as String: kSecMatchLimitOne]
+        var out: CFTypeRef?
+        guard SecItemCopyMatching(query as CFDictionary, &out) == errSecSuccess, let data = out as? Data else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+
+    static func write(_ account: String, _ value: String?) {
+        let base: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
+                                   kSecAttrAccount as String: account]
+        SecItemDelete(base as CFDictionary)
+        guard let value else { return }
+        var add = base
+        add[kSecValueData as String] = Data(value.utf8)
+        add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        add[kSecAttrLabel as String] = "Project Board bridge connection"
+        SecItemAdd(add as CFDictionary, nil)
+    }
+}
+
+final class BridgeClient: VoiceBridge {
+    static let clientName = "Project Board for Mac"
+    let base: URL
+    private let session: URLSession
+    private var cachedToken: String?
+    private var loaded = false
+
+    init(base: URL) {
+        self.base = base
+        let config = URLSessionConfiguration.ephemeral
+        config.timeoutIntervalForRequest = 20
+        config.httpCookieAcceptPolicy = .never
+        config.urlCache = nil
+        session = URLSession(configuration: config)
+    }
+
+    private var token: String? {
+        get {
+            if !loaded {
+                cachedToken = Keychain.read("token")
+                loaded = true
+            }
+            return cachedToken
+        }
+        set {
+            cachedToken = newValue
+            loaded = true
+            Keychain.write("token", newValue)
+        }
+    }
+
+    var isPaired: Bool { token != nil }
+
+    private func request(_ method: String, _ path: String, query: [URLQueryItem] = [], auth: Bool = true) -> URLRequest? {
+        var comps = URLComponents(url: base.appendingPathComponent(path), resolvingAgainstBaseURL: false)!
+        if !query.isEmpty { comps.queryItems = query }
+        var req = URLRequest(url: comps.url!)
+        req.httpMethod = method
+        req.setValue(Self.clientName, forHTTPHeaderField: "X-PB-Client")
+        req.setValue("ProjectBoardMac/\(Config.version) (Macintosh; Mac OS X)", forHTTPHeaderField: "User-Agent")
+        if auth {
+            guard let token else { return nil }
+            req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
+        return req
+    }
+
+    private func call(_ method: String, _ path: String, query: [URLQueryItem] = [], json: Any? = nil, body: Data? = nil,
+                      headers: [String: String] = [:], auth: Bool = true, timeout: TimeInterval = 20) async throws -> Data
+    {
+        guard var req = request(method, path, query: query, auth: auth) else { throw BridgeError.unpaired }
+        req.timeoutInterval = timeout
+        if let json {
+            req.httpBody = try JSONSerialization.data(withJSONObject: json)
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        } else if let body {
+            req.httpBody = body
+        }
+        headers.forEach { req.setValue($1, forHTTPHeaderField: $0) }
+        let data: Data
+        let response: URLResponse
+        do { (data, response) = try await session.data(for: req) } catch { throw BridgeError.unreachable }
+        let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+        switch code {
+        case 200..<300: return data
+        case 401:
+            if auth { token = nil }
+            throw BridgeError.unpaired
+        case 409: throw BridgeError.notReady
+        default:
+            let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+            throw BridgeError.http(code, json?["reason"] as? String ?? json?["error"] as? String)
+        }
+    }
+
+    func status() async throws -> VoiceStatus {
+        try JSONDecoder().decode(VoiceStatus.self, from: try await call("GET", "/voice/status", timeout: 5))
+    }
+
+    func transcribe(_ samples: [Int16], terms: [String]) async throws -> String {
+        let pcm = samples.withUnsafeBufferPointer { Data(buffer: $0) }
+        let context = String(data: try JSONSerialization.data(withJSONObject: ["terms": Array(terms.prefix(200))]), encoding: .utf8) ?? "{}"
+        let data = try await call("POST", "/voice/transcribe", body: pcm,
+                                  headers: ["Content-Type": "audio/L16; rate=16000", "X-Voice-Context": context], timeout: 60)
+        let json = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+        return json?["text"] as? String ?? ""
+    }
+
+    func liveRequest() -> URLRequest? {
+        guard let token, var req = request("GET", "/voice/live", auth: false) else { return nil }
+        var comps = URLComponents(url: req.url!, resolvingAgainstBaseURL: false)!
+        comps.scheme = base.scheme == "https" ? "wss" : "ws"
+        req.url = comps.url
+        req.setValue("pb-voice, \(token)", forHTTPHeaderField: "Sec-WebSocket-Protocol")
+        return req
+    }
+
+    func intent(transcript: String, cards: [BoardCard]) async throws -> [VoiceAction] {
+        let data = try await call("POST", "/voice/intent", json: ["transcript": transcript, "cards": cards.map { ["id": $0.id, "title": $0.title] }],
+                                  timeout: 30)
+        return try JSONDecoder().decode(IntentAnswer.self, from: data).actions
+    }
+
+    func people(_ query: String) async throws -> [Person] {
+        Person.decodeList(try await call("GET", "/slack/people", query: [URLQueryItem(name: "q", value: query)], timeout: 8))
+    }
+
+    func send(to: Recipient, text: String, clientId: String) async throws -> SlackSendResult {
+        let data = try await call("POST", "/slack/send",
+                                  json: ["to": ["kind": to.kind, "ids": to.ids, "labels": to.labels], "text": text, "clientId": clientId])
+        return try JSONDecoder().decode(SlackSendResult.self, from: data)
+    }
+
+    func unsend(channel: String, ts: String) async throws {
+        _ = try await call("POST", "/slack/unsend", json: ["channel": channel, "ts": ts])
+    }
+
+    func model(_ op: ModelOp) async throws {
+        switch op {
+        case .download: _ = try await call("POST", "/voice/model/download", json: [String: Any]())
+        case .pause: _ = try await call("POST", "/voice/model/pause", json: [String: Any]())
+        case .remove: _ = try await call("DELETE", "/voice/model")
+        }
+    }
+
+    func setCloudKey(_ key: String) async throws {
+        let data = try await call("POST", "/voice/speechify/key", json: ["key": key])
+        let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+        if json?["ok"] as? Bool == false { throw BridgeError.http(400, json?["reason"] as? String ?? "The key didn’t work.") }
+    }
+
+    func removeCloudKey() async throws {
+        _ = try await call("DELETE", "/voice/speechify/key")
+    }
+
+    func setCloudLimit(words: Int) async throws {
+        _ = try await call("PUT", "/voice/speechify/limit", json: ["words": words])
+    }
+
+    // MARK: Pairing
+
+    /// The Allow page for a fresh challenge, and the claim loop: every 1.5 s for up to 5 minutes, counting `expired`
+    /// only once a claim has answered `waiting` (the bridge learns the challenge when its page loads).
+    func pair(open: (URL) -> Void) async throws {
+        var bytes = [UInt8](repeating: 0, count: 32)
+        guard SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes) == errSecSuccess else { throw BridgeError.unreachable }
+        let verifier = Data(bytes).base64URL
+        let challenge = Data(SHA256.hash(data: Data(verifier.utf8))).base64URL
+        var comps = URLComponents(url: base.appendingPathComponent("/pair"), resolvingAgainstBaseURL: false)!
+        comps.queryItems = [URLQueryItem(name: "client", value: "mac"), URLQueryItem(name: "challenge", value: challenge)]
+        open(comps.url!)
+        let deadline = Date().addingTimeInterval(300)
+        var seenWaiting = false
+        while Date() < deadline {
+            try await Task.sleep(nanoseconds: 1_500_000_000)
+            guard let data = try? await call("POST", "/pair/claim", json: ["verifier": verifier], auth: false, timeout: 4),
+                  let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+            else { continue }
+            switch json["status"] as? String {
+            case "paired":
+                guard let token = json["token"] as? String else { throw BridgeError.http(200, "no token") }
+                self.token = token
+                return
+            case "cancelled": throw CancellationError()
+            case "expired": if seenWaiting { throw BridgeError.http(410, "The Allow page timed out.") }
+            default: seenWaiting = true
+            }
+        }
+        throw BridgeError.http(410, "The Allow page timed out.")
+    }
+
+    func disconnect() async {
+        _ = try? await call("DELETE", "/pair", timeout: 4)
+        token = nil
+    }
+}
+
+extension Data {
+    var base64URL: String {
+        base64EncodedString().replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "=", with: "")
+    }
+}
+
+/// The bridge's Allow page in a small window of this app. Its pages are same-origin to the bridge, so a throwaway
+/// website data store is enough; `window.close()` after Allow closes it.
+final class AllowWindow: NSObject, WKUIDelegate, WKNavigationDelegate, NSWindowDelegate {
+    private var window: NSWindow?
+    private var onClose: (() -> Void)?
+
+    func show(_ url: URL, onClose: @escaping () -> Void) {
+        self.onClose = onClose
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .nonPersistent()
+        let web = WKWebView(frame: NSRect(x: 0, y: 0, width: 460, height: 600), configuration: config)
+        web.uiDelegate = self
+        web.navigationDelegate = self
+        let win = NSWindow(contentRect: web.frame, styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        win.title = "Connect \(BridgeClient.clientName)"
+        win.isReleasedWhenClosed = false
+        win.contentView = web
+        win.delegate = self
+        win.center()
+        window = win
+        web.load(URLRequest(url: url))
+        NSApp.activate(ignoringOtherApps: true)
+        win.makeKeyAndOrderFront(nil)
+    }
+
+    func close() { window?.close() }
+
+    func webViewDidClose(_ webView: WKWebView) { close() }
+
+    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        // "Return to Project Board" leaves the bridge: just close this window.
+        if let url = action.request.url, !isLoopback(url), !isBlankOrLocal(url) {
+            close()
+            return decisionHandler(.cancel)
+        }
+        decisionHandler(.allow)
+    }
+
+    func windowWillClose(_ note: Notification) {
+        window = nil
+        onClose?()
+        onClose = nil
+    }
+}

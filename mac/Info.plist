@@ -37,6 +37,10 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Project Board listens only while you hold or tap the voice shortcut, to turn what you say into messages and to-dos.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Project Board shows your words as you speak, using speech recognition on this Mac.</string>
 	<key>NSHumanReadableCopyright</key>
 	<string>Opens @START_URL@ in its own window.</string>
 	<key>PBStartURL</key>

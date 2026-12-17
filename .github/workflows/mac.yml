@@ -1,8 +1,9 @@
 name: Mac app
 
-# The downloadable Mac app (D-172). Every push and pull request builds it with the runner's Command Line Tools (no
-# signing secrets exist or are needed), runs mac/test-build.sh, and launches it on a local build of the board to check
-# the board renders inside it. A `mac-v<version>` tag also builds the zip for this repo's own Pages site and attaches it
+# The downloadable Mac app (D-172, voice D-187). Every push and pull request runs the voice logic's unit tests
+# (mac/test-unit.sh), builds it with the runner's Command Line Tools (no signing secrets exist or are needed), runs
+# mac/test-build.sh, and launches it on a local build of the board to check the board renders inside it, then as a
+# login launch and through a scripted voice session. A `mac-v<version>` tag also builds the zip for this repo's own Pages site and attaches it
 # to that tag's GitHub Release, which the app's "Get the Mac app" link downloads from (always the latest release).
 
 on:
@@ -37,6 +38,16 @@ jobs:
         with:
           node-version: 24
           cache: npm
+
+      - name: Use the newest Xcode 26 the runner has (the voice panel's Liquid Glass and SpeechAnalyzer need the macOS 26 SDK)
+        run: |
+          xcode=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | grep -vi beta | sort -V | tail -1 || true)
+          if [ -n "$xcode" ]; then sudo xcode-select -s "$xcode"; fi
+          xcrun swiftc --version
+          echo "SDK $(xcrun --show-sdk-version)"
+
+      - name: Voice logic unit tests (word diff, settle to final, shortcut state machine, engine fallback)
+        run: sh mac/test-unit.sh
 
       - run: npm ci
       - run: npx vite build

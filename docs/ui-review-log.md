@@ -30,6 +30,32 @@ Checked and kept: the progress bar and words meter scale a full-width fill (`tra
 ### End of session: the demo board
 Fresh shots of `?demo=1` in light and dark at 1440 and 390. The demo gains only the gray mic at 1440 (hidden at 390, where the header has no room), and its cards have no notes, so they look as before. The three weakest details were in the new pieces and are fixed above: the unnumbered steps, the full-width offer, and the ambiguous Open.
 
+---
+
+## Mac app: the voice panel (2026-12-16, D-187)
+
+Shots come from the scripted test mode, not `scripts/screens.mjs`: `PB_VOICE_SCRIPT=<script>.json` plays the session in `mac/Tests/voice-script.json` through the real panel with a fake bridge and board, and its `snap` steps write PNGs (light and dark, set by the script's `appearance`). The agent's sandbox blocks `screencapture` and returns empty window images without Screen Recording, so the snaps render the panel's own layer tree with `"surface": "solid"`, the Reduce Transparency surface; Liquid Glass itself can't be captured this way. States: 1 listening (live words, level), 2 refining, 3 two action cards (Slack to Sam Lee, a to-do on Launch checklist due Friday), 4 the sent check, 5 the Undo toast, 6 the to-do added, 7 onboarding; plus a quick transcript, the "Want more accurate text?" nudge, and a failed send.
+
+### Pass 1
+| # | Checklist item | Finding | Fix |
+|---|---|---|---|
+| 1 | The primary action is the most noticeable | Send and Add rendered gray: `.borderedProminent` draws its accent only in a key window, and the panel is non-activating, so it never is. | A `PrimaryButtonStyle` (accent capsule, white semibold, 28 pt) and a matching `SecondaryButtonStyle` (gray capsule) that don't depend on the window's key state. |
+| 2 | Clear words | The to-do's date chip showed the bridge's raw `2026-12-18`. | Formatted as "Fri, Dec 18" (`Format.day`, the system's locale). |
+| 3 | Rhythm / no wasted space | The date and repeat chips took a row of their own above the buttons, making the to-do card a row taller for one small chip. | The chips sit at the leading end of the button row. Onboarding's title icon became `waveform.circle`, matching the menu bar's voice. |
+
+### Pass 2
+Re-shot all seven states in both modes, plus the quick transcript, the nudge, and a failed send.
+| # | Checklist item | Finding | Fix |
+|---|---|---|---|
+| 1 | Shape consistency | The toast's corners and height didn't match the 22 pt cards above it, so it read as a different family, with hard edges at its ends. | A 44 pt capsule (radius 22) with the same surface and edge as the cards. |
+| 2 | Every disabled control says why | Onboarding's Done was disabled with no reason given. | "Allow the microphone to finish." in gray beside the buttons until it's allowed. |
+| 3 | Consistency | The Allow buttons were default bordered buttons, unlike every other button in the panel. | `SecondaryButtonStyle`. |
+
+### Pass 3
+Re-shot all states in light and dark. The toast matches the cards, Done explains itself, and the Allow buttons match the rest. The faint vertical slivers at a short card's ends come from the layer render's shadow, not the panel (the live window has none). No further issues.
+
+---
+
 ## Chat privacy: Pause, Privacy, and What it read (2026-12-16, D-183)
 
 ### Pass 1

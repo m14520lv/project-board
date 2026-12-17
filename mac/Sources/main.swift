@@ -1,6 +1,8 @@
 // Project Board for the Mac (D-172): one native window around the hosted board. WKWebView is Safari's own engine, and the
 // page keeps the site's origin, so storage, GitHub sync, and the bridge's exact-origin allowlist work as in Safari.
 // Generic on purpose: it only loads the public site named in Info.plist (`PBStartURL`), which a fork sets at build time.
+// Voice (D-187) lives in VoiceController.swift and VoicePanel/; this file keeps the board window, the menu bar mode, and
+// the page's side of voice (`window.projectBoardMac`, the `pbVoice` message handler, `window.__pbVoice`).
 import Cocoa
 import WebKit
 
@@ -22,7 +24,26 @@ enum Config {
     static let testDownloads = env["PB_TEST_DOWNLOADS"]
     static let testStore = env["PB_TEST_STORE"].flatMap(UUID.init(uuidString:))
     static let testNoExternal = env["PB_TEST_NO_EXTERNAL"] == "1"
-    static var testing: Bool { testScript != nil || smoke }
+    /// Plays a scripted voice session (TestMode.swift) instead of using the mic, the bridge, and the board.
+    static let voiceScript = env["PB_VOICE_SCRIPT"]
+    static var voiceScripted: Bool { voiceScript != nil }
+    /// Starts as a login launch would: menu bar only, no window, board not loaded.
+    static let menuBarLaunch = env["PB_MENUBAR"] == "1"
+    static var testing: Bool { testScript != nil || smoke || voiceScripted || menuBarLaunch }
+
+    static let bridgeURL = URL(string: env["PB_BRIDGE_URL"] ?? "http://127.0.0.1:47321")!
+    /// Voice settings; a scripted run gets a throwaway set so it never touches the person's own.
+    static let voiceDefaults: UserDefaults = {
+        if voiceScripted || testStore != nil, let d = UserDefaults(suiteName: "pb-voice-test-\(UUID().uuidString)") { return d }
+        return .standard
+    }()
+
+    /// Set before the page's own scripts run, so the board knows it's inside the Mac app with voice (D-187).
+    static var pageFlagScript: String {
+        let version = version.replacingOccurrences(of: "\\", with: "").replacingOccurrences(of: "\"", with: "")
+        return "Object.defineProperty(window, 'projectBoardMac', { value: Object.freeze({ version: \"\(version)\", voice: true }), "
+            + "configurable: false, writable: false });"
+    }
 
     /// The version of the Safari on this Mac, so the page reads this window as Safari (its engine is the same one).
     static let safariVersion: String = {
@@ -64,7 +85,7 @@ let ivory = NSColor(name: nil) { appearance in
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate,
-    WKScriptMessageHandler
+    WKScriptMessageHandler, BoardAccess
 {
     var window: NSWindow!
     var webView: WKWebView!
@@ -73,10 +94,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     var quitting = false
     var launchedAt = Date()
     var backgroundObservation: NSKeyValueObservation?
+    var voice: VoiceController!
+    var statusMenu: StatusMenu!
+    var script: VoiceScript?
+    /// The board page has been asked to load (at launch, or later in menu bar mode).
+    var boardRequested = false
+    var boardLoaded = false
 
     func applicationDidFinishLaunching(_ note: Notification) {
         launchedAt = Date()
         NSApp.mainMenu = buildMenu()
+        let quiet = LoginItem.launchedAtLogin || Config.menuBarLaunch || Config.voiceScripted
+        setUpVoice()
+        if Config.voiceScripted { return }
 
         let config = WKWebViewConfiguration()
         if let id = Config.testStore, #available(macOS 14.0, *) {
@@ -89,6 +119,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             config.userContentController.addUserScript(WKUserScript(source: source, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
             config.userContentController.add(self, name: "pbTest")
         }
+        config.userContentController.addUserScript(WKUserScript(source: Config.pageFlagScript, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        config.userContentController.add(self, name: "pbVoice")
 
         webView = WKWebView(frame: NSRect(x: 0, y: 0, width: 1280, height: 820), configuration: config)
         webView.navigationDelegate = self
@@ -110,17 +142,119 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         window.delegate = self
         window.center()
         window.setFrameAutosaveName("ProjectBoardWindow")
-        window.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
+        if quiet {
+            // Login launch: the menu bar icon only. The board loads when it's opened or voice needs its cards.
+            NSApp.setActivationPolicy(.accessory)
+            log("menubar: no window")
+        } else {
+            window.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+        }
         // The title bar takes the page's own background, so a board set to light or dark in Settings (not following the
         // system) still gets a matching title bar.
         backgroundObservation = webView.observe(\.underPageBackgroundColor) { [weak self] wv, _ in
             if !wv.isHidden { self?.window.backgroundColor = wv.underPageBackgroundColor }
         }
 
-        load(Config.startURL)
+        if !quiet { requestBoard() }
         if Config.smoke {
             DispatchQueue.main.asyncAfter(deadline: .now() + 45) { self.finishSmoke(error: "timed out") }
+        }
+    }
+
+    func requestBoard() {
+        guard !boardRequested else { return }
+        boardRequested = true
+        load(Config.startURL)
+    }
+
+    // MARK: Voice
+
+    func setUpVoice() {
+        let bridge: VoiceBridge
+        if Config.voiceScripted {
+            bridge = FakeBridge()
+        } else {
+            bridge = BridgeClient(base: Config.bridgeURL)
+        }
+        voice = VoiceController(bridge: bridge)
+        voice.log = { log($0) }
+        statusMenu = StatusMenu()
+        statusMenu.startVoice = { [weak self] in self?.voice.startFromButton() }
+        statusMenu.openBoard = { [weak self] in self?.showMain() }
+        statusMenu.openSettings = { [weak self] in self?.voice.openSettings() }
+        statusMenu.shortcutTitle = { [weak self] in self?.voice.shortcutTitle ?? "" }
+        voice.statusMenu = statusMenu
+        if let path = Config.voiceScript, let fake = bridge as? FakeBridge {
+            NSApp.setActivationPolicy(.accessory)
+            script = VoiceScript(path: path, controller: voice, bridge: fake)
+            script?.run()
+            return
+        }
+        voice.board = self
+        voice.installShortcut()
+        if Config.testing {
+            statusMenu.build()
+            log("status menu: \(statusMenu.titles.joined(separator: ","))")
+        }
+    }
+
+    /// The page's cards, for matching to-dos and notes; loads the board first if it isn't yet (menu bar mode).
+    func boardCards() async -> [BoardCard] {
+        guard await waitForBoardVoice() else { return [] }
+        let value = await callPage("return await window.__pbVoice.cards();", [:])
+        guard let list = value as? [[String: Any]] else { return [] }
+        return list.compactMap { d in
+            guard let id = d["id"] as? String, let title = d["title"] as? String else { return nil }
+            return BoardCard(id: id, title: title)
+        }
+    }
+
+    func boardApply(_ action: [String: Any]) async -> (ok: Bool, cardTitle: String?) {
+        guard await waitForBoardVoice() else { return (false, nil) }
+        let value = await callPage("return await window.__pbVoice.apply(action);", ["action": action]) as? [String: Any]
+        return ((value?["ok"] as? Bool) == true || (value?["ok"] as? NSNumber)?.boolValue == true, value?["cardTitle"] as? String)
+    }
+
+    func showBoard() { showMain() }
+
+    func boardVoiceReady() async -> Bool { await waitForBoardVoice() }
+
+    /// True once the page exposes `window.__pbVoice` (within 10 s of asking).
+    private func waitForBoardVoice() async -> Bool {
+        await MainActor.run { requestBoard() }
+        for _ in 0..<50 {
+            if await callPage("return typeof window.__pbVoice === 'object' && window.__pbVoice !== null;", [:]) as? Bool == true { return true }
+            try? await Task.sleep(nanoseconds: 200_000_000)
+        }
+        return false
+    }
+
+    @MainActor
+    private func callPage(_ body: String, _ args: [String: Any]) async -> Any? {
+        guard let webView, let url = webView.url, inScope(url) else { return nil }
+        return await withCheckedContinuation { cont in
+            webView.callAsyncJavaScript(body, arguments: args, in: nil, in: .page) { result in
+                switch result {
+                case .success(let value): cont.resume(returning: value)
+                case .failure: cont.resume(returning: nil)
+                }
+            }
+        }
+    }
+
+    /// Messages from the board: its header mic button and Settings → Voice. Only the board's own page counts.
+    func voiceMessage(_ message: WKScriptMessage) {
+        guard message.frameInfo.isMainFrame, let url = message.frameInfo.request.url ?? webView.url, inScope(url),
+              let body = message.body as? [String: Any], let type = body["type"] as? String else { return }
+        log("pbVoice: \(type)")
+        switch type {
+        case "open": voice.startFromButton()
+        case "settings": voice.openSettings()
+        case "download-model": voice.downloadModel()
+        case "add-speechify-key": voice.openSettings()
+        case "prefs": if let prefs = body["prefs"] as? [String: Any] { voice.applyBoardPrefs(prefs) }
+        default: break
         }
     }
 
@@ -133,7 +267,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
-        if !hasVisibleWindows { window.makeKeyAndOrderFront(nil) }
+        if !hasVisibleWindows { showMain() }
         return true
     }
 
@@ -142,7 +276,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     /// The board saves on `visibilitychange` and `pagehide` (a browser tab gets those when it closes); quitting a window
     /// gives neither, so hide the window and send `pagehide` first, then give the save a moment to land.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        if quitting || webView == nil { return .terminateNow }
+        if quitting || webView == nil || !boardRequested { return .terminateNow }
         quitting = true
         window.orderOut(nil)
         var done = false
@@ -239,7 +373,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         webView.evaluateJavaScript("document.querySelector('[data-settings-trigger]')?.click()")
     }
 
-    @objc func showMain() { window.makeKeyAndOrderFront(nil) }
+    /// Brings the board back, from the menu bar too: a Dock icon and menus again while the window is open.
+    @objc func showMain() {
+        guard window != nil else { return }
+        requestBoard()
+        if NSApp.activationPolicy() != .regular { NSApp.setActivationPolicy(.regular) }
+        window.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+    }
 
     @objc func openInBrowser() {
         let url = webView.url.flatMap { inScope($0) ? $0 : nil } ?? Config.startURL
@@ -387,7 +528,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     }
 
     func windowWillClose(_ note: Notification) {
-        guard let win = note.object as? NSWindow, win !== window else { return }
+        guard let win = note.object as? NSWindow else { return }
+        guard win !== window else {
+            // Closing the board keeps voice running from the menu bar; Quit (⌘Q or the menu bar menu) quits.
+            DispatchQueue.main.async {
+                if !self.quitting && !self.window.isVisible { NSApp.setActivationPolicy(.accessory) }
+            }
+            return
+        }
         popups[win] = nil
     }
 
@@ -460,6 +608,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     // MARK: Test hooks
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        if message.name == "pbVoice" { return voiceMessage(message) }
         guard let text = message.body as? String else { return }
         if text.hasPrefix("snap:"), let dir = Config.testOut {
             let name = String(text.dropFirst(5))
@@ -493,7 +642,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     }
 
     func pollSmoke(tries: Int) {
-        let check = "JSON.stringify({ title: document.title, ua: navigator.userAgent, ready: !!document.querySelector('[data-settings-trigger]') })"
+        let check = "JSON.stringify({ title: document.title, ua: navigator.userAgent, ready: !!document.querySelector('[data-settings-trigger]'), mac: window.projectBoardMac || null })"
         webView.evaluateJavaScript(check) { result, _ in
             let json = result as? String ?? "{}"
             if json.contains("\"ready\":true") {
@@ -501,7 +650,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
                 log("smoke: \(json)")
                 log("menus: \(menus)")
                 log("frameAutosave: \(self.window.frameAutosaveName)")
-                exit(0)
+                Task {
+                    let cards = await self.boardVoiceReady() ? await self.boardCards() : nil
+                    log("smoke voice: \(cards.map { "__pbVoice cards \($0.count)" } ?? "no __pbVoice")")
+                    exit(0)
+                }
             }
             if tries >= 60 { return self.finishSmoke(error: "board never rendered: \(json)") }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.pollSmoke(tries: tries + 1) }

@@ -2,7 +2,8 @@
 # Tests mac/build.sh (D-172): builds into a temp folder and checks the bundle, its Info.plist, both architectures, the
 # ad-hoc signature, the zip (the app and "Read me first.txt" in a "Project Board" folder), the size, a fork's URL, and
 # bad input. With PB_SMOKE_URL it also launches the app on that
-# page and waits for the board to render.
+# page and waits for the board to render, then (D-187) launches it as a login launch would (menu bar only) and plays
+# the scripted voice session (mac/Tests/voice-script.json) through the real panel with no mic, bridge, or network.
 # Usage: npm run mac:test   (CI: the macOS job)
 set -eu
 
@@ -24,6 +25,8 @@ app="$tmp/up/Project Board.app"
 [ "$(plist "$app" PBHelpURL)" = "https://github.com/m14520lv/project-board#get-the-mac-app" ] || fail "help URL"
 plist "$app" CFBundleVersion | grep -Eq '^[0-9]+$' || fail "build number"
 if grep -q '@[A-Z_]*@' "$app/Contents/Info.plist"; then fail "unfilled placeholder in Info.plist"; fi
+plist "$app" NSMicrophoneUsageDescription | grep -q 'voice shortcut' || fail "no microphone usage string"
+plist "$app" NSSpeechRecognitionUsageDescription | grep -q 'on this Mac' || fail "no speech recognition usage string"
 
 archs=$(lipo -archs "$app/Contents/MacOS/ProjectBoard")
 case "$archs" in *arm64*) ;; *) fail "no arm64 slice ($archs)" ;; esac
@@ -65,5 +68,28 @@ if [ -n "${PB_SMOKE_URL:-}" ]; then
   grep -q '"ready":true' "$tmp/smoke.log" || fail "smoke: the board did not render"
   grep -q 'ProjectBoardMac/' "$tmp/smoke.log" || fail "smoke: no Mac app token in the user agent"
   grep -q 'menus: Project Board,File,Edit,View,Window,Help' "$tmp/smoke.log" || fail "smoke: menus"
+  grep -q '"mac":{"version":"[0-9.]*","voice":true}' "$tmp/smoke.log" || fail "smoke: window.projectBoardMac before the page's scripts"
+  grep -q 'status menu: Start Voice,Open Board,Voice Settings…,Open at Login,Quit Project Board' "$tmp/smoke.log" || fail "smoke: menu bar menu"
+  grep -q 'smoke voice: __pbVoice cards [0-9]' "$tmp/smoke.log" || fail "smoke: the board never offered window.__pbVoice to the app"
+
+  # A login launch: the menu bar icon only, no window, the board not loaded.
+  PB_START_URL="$PB_SMOKE_URL" PB_TEST_STORE=$(uuidgen) PB_MENUBAR=1 "$app/Contents/MacOS/ProjectBoard" > "$tmp/menubar.log" 2>&1 &
+  pid=$!
+  sleep 4
+  kill "$pid" 2>/dev/null || true
+  wait "$pid" 2>/dev/null || true
+  grep -q 'menubar: no window' "$tmp/menubar.log" || fail "menu bar launch: $(cat "$tmp/menubar.log")"
+  grep -q 'status menu: Start Voice' "$tmp/menubar.log" || fail "menu bar launch: no status menu"
+
+  # The scripted voice session: live words, refining, two actions, Send, Undo toast, Add, onboarding.
+  PB_VOICE_SCRIPT="$here/Tests/voice-script.json" "$app/Contents/MacOS/ProjectBoard" > "$tmp/voice.log" 2>&1 &
+  pid=$!
+  for _ in $(seq 1 60); do grep -q 'voice script: done' "$tmp/voice.log" && break; sleep 0.5; done
+  kill "$pid" 2>/dev/null || true
+  wait "$pid" 2>/dev/null || true
+  for line in 'voice: listening' 'voice: phase listening words 25' 'voice: refining' 'voice: review 2' 'voice: sent' \
+    'voice: phase review words 24 items 1' 'voice: phase onboarding' 'voice script: done'; do
+    grep -q "$line" "$tmp/voice.log" || { cat "$tmp/voice.log"; fail "voice script: no '$line'"; }
+  done
 fi
 echo "mac/test-build.sh: all checks passed ($((size / 1024)) KB zip, $archs)"
