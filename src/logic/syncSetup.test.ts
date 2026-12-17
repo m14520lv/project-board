@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { SYNC_STEPS } from './syncSetup';
 import {
+  bringStart,
   checkMessage,
   DEFAULT_REPO_NAME,
   isOwner,
@@ -100,5 +101,12 @@ describe('checkMessage', () => {
     expect(checkMessage('notFound').fix).toMatch(/Only select repositories/);
     expect(checkMessage('forbidden').fix).toMatch(/Contents to Read and write/);
     expect(PUBLIC_REPO_WARNING).toMatch(/private/);
+  });
+});
+
+describe('bringStart (§19.1)', () => {
+  it('signs in when the bridge offers it, else starts the token cards at the repository', () => {
+    expect(bringStart(true)).toBe('bring');
+    expect(bringStart(false)).toBe('repo');
   });
 });

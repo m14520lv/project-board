@@ -5,7 +5,8 @@
 #   PB_REPO     owner/repo for the Help menu (default: m14520lv/project-board)
 #   PB_OUT      output folder (default: mac/build)
 # Output: $PB_OUT/Project Board.app and $PB_OUT/Project-Board-mac.zip, a universal (Apple silicon + Intel) app,
-# ad-hoc signed, so macOS asks once before the first open (README: "Get the Mac app").
+# ad-hoc signed, so macOS asks once before the first open (README: "Get the Mac app"). The zip holds a "Project Board"
+# folder with the app and "Read me first.txt", the first-open steps.
 set -eu
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -61,6 +62,13 @@ codesign --force --sign - --timestamp=none "$app"
 codesign --verify --strict "$app"
 
 rm -rf "$out/obj"
-(cd "$out" && ditto -c -k --sequesterRsrc --keepParent "Project Board.app" "Project-Board-mac.zip")
+help_url="https://github.com/$repo#get-the-mac-app"
+stage="$out/zip/Project Board"
+rm -rf "$out/zip" && mkdir -p "$stage"
+ditto "$app" "$stage/Project Board.app"
+sed "s|@HELP_URL@|$(esc "$help_url")|g" "$here/Read me first.txt" > "$stage/Read me first.txt"
+if grep -q '@[A-Z_]*@' "$stage/Read me first.txt"; then echo "mac/build.sh: unfilled placeholder in Read me first.txt" >&2; exit 1; fi
+(cd "$out/zip" && ditto -c -k --sequesterRsrc --keepParent "Project Board" "../Project-Board-mac.zip")
+rm -rf "$out/zip"
 echo "Built $app ($bundle_id, $version) for $url"
 du -sh "$app" "$out/Project-Board-mac.zip"

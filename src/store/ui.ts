@@ -8,6 +8,15 @@ export type JumpTarget = { projectId: string } & ({ itemId: string } | { part: '
 /** Settings sections that can be asked for, e.g. by the sync dot's error state. */
 export type SettingsSection = 'sync' | 'tracker' | 'assist' | 'history' | 'data' | null;
 
+/** Why Settings opened, when it changes what a section starts with: `bring` (§19.1) starts Sync at an existing repository. */
+export type SettingsIntent = 'bring' | null;
+
+/** A backup file chosen on the welcome board (§19.1), for Settings → Backup to check and confirm. */
+export interface RestoreFile {
+  name: string;
+  text: string;
+}
+
 /** §18 assist sheets. One at a time; each is a floating glass layer over the board. */
 export type AssistSheet =
   | { kind: 'capture'; mode: CaptureMode; projectId?: string | null; eventTitle?: string }
@@ -20,6 +29,8 @@ interface UiState {
   view: MobileView;
   settingsOpen: boolean;
   settingsSection: SettingsSection;
+  settingsIntent: SettingsIntent;
+  restoreFile: RestoreFile | null;
   paletteOpen: boolean;
   archivedOpen: boolean;
   /** A request to show something on the board (§8, §9); `seq` makes each request new. */
@@ -36,7 +47,10 @@ interface UiState {
   quickAddOpen: boolean;
   setQuickAddOpen: (open: boolean) => void;
   setView: (view: MobileView) => void;
-  setSettingsOpen: (open: boolean, section?: SettingsSection) => void;
+  setSettingsOpen: (open: boolean, section?: SettingsSection, intent?: SettingsIntent) => void;
+  /** Opens Settings → Backup with this file waiting to be checked and confirmed there. */
+  restoreFrom: (file: RestoreFile) => void;
+  takeRestoreFile: () => RestoreFile | null;
   setPaletteOpen: (open: boolean) => void;
   setArchivedOpen: (open: boolean) => void;
   jumpTo: (target: JumpTarget) => void;
@@ -48,10 +62,12 @@ interface UiState {
 
 let seq = 0;
 
-export const useUi = create<UiState>((set) => ({
+export const useUi = create<UiState>((set, get) => ({
   view: 'board',
   settingsOpen: false,
   settingsSection: null,
+  settingsIntent: null,
+  restoreFile: null,
   paletteOpen: false,
   archivedOpen: false,
   jump: null,
@@ -63,7 +79,13 @@ export const useUi = create<UiState>((set) => ({
   quickAddOpen: false,
   setQuickAddOpen: (quickAddOpen) => set({ quickAddOpen }),
   setView: (view) => set({ view }),
-  setSettingsOpen: (settingsOpen, settingsSection = null) => set({ settingsOpen, settingsSection }),
+  setSettingsOpen: (settingsOpen, settingsSection = null, settingsIntent = null) => set({ settingsOpen, settingsSection, settingsIntent }),
+  restoreFrom: (restoreFile) => set({ restoreFile, settingsOpen: true, settingsSection: 'data', settingsIntent: null }),
+  takeRestoreFile: () => {
+    const file = get().restoreFile;
+    if (file) set({ restoreFile: null });
+    return file;
+  },
   setPaletteOpen: (paletteOpen) => set({ paletteOpen }),
   setArchivedOpen: (archivedOpen) => set({ archivedOpen }),
   jumpTo: (target) => set({ jump: { ...target, seq: ++seq } }),

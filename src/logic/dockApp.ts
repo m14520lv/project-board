@@ -37,6 +37,12 @@ export function showDockNudge(env: DockEnv, dismissed: boolean, demo: boolean): 
 }
 
 export const MAC_APP_ASSET = 'Project-Board-mac.zip';
+
+/**
+ * System Settings → Privacy & Security, where Open Anyway is (macOS 13 and later). A browser asks before it opens
+ * System Settings, or ignores the link, so the path is always written out beside it.
+ */
+export const PRIVACY_SETTINGS_URL = 'x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension';
 const UPSTREAM_REPO = 'm14520lv/project-board';
 
 /**

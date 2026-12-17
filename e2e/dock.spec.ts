@@ -127,7 +127,7 @@ test.describe('the nudge in Settings (D-169)', () => {
       await expect(link).toHaveAttribute('href', 'https://github.com/m14520lv/project-board/releases/latest/download/Project-Board-mac.zip');
       await expect(link).toHaveAttribute('target', '_blank');
       await expect(link).toHaveAttribute('rel', /noopener/);
-      await expect(section.getByText('macOS asks once, since it isn’t from the App Store: open it, then click Open Anyway in System Settings → Privacy & Security.')).toBeVisible();
+      await expect(section.getByText('macOS asks once, since it isn’t signed by Apple yet: open it, then click Open Anyway in System Settings → Privacy & Security.')).toBeVisible();
       // Gray by default: the option's words step down the ramp; only the button's label is ink.
       const colors = await section.evaluate((el) => {
         const probe = document.createElement('span');
@@ -210,6 +210,115 @@ test.describe('the nudge in Settings (D-169)', () => {
       await openSettings(page);
       await expect(settings(page).getByRole('heading', { name: 'Sync', exact: true })).toBeVisible();
       await expect(nudge(page)).toHaveCount(0);
+    });
+  });
+});
+
+test.describe('the first-open sheet (§19.6)', () => {
+  test.use({ userAgent: MAC_SAFARI });
+
+  const sheet = (page: Page) => page.getByRole('dialog', { name: 'Open the Mac app the first time' });
+
+  /** Get the Mac app opens GitHub's download in a tab of its own; here GitHub answers with nothing. */
+  async function getTheApp(page: Page, context: BrowserContext) {
+    const asked: string[] = [];
+    // Only the download's tab: axe opens pages of its own in this context.
+    context.on('page', (tab) => void tab.opener().then((from) => (from === page ? tab.close() : undefined)).catch(() => undefined));
+    await context.route('https://github.com/**', (r) => {
+      asked.push(r.request().url());
+      return r.fulfill({ status: 204 });
+    });
+    await openBoard(page, '');
+    await importBoard(page, local);
+    await openSettings(page);
+    const link = settings(page).getByRole('link', { name: 'Get the Mac app' });
+    await link.scrollIntoViewIfNeeded();
+    await link.click();
+    await expect.poll(() => asked).toEqual(['https://github.com/m14520lv/project-board/releases/latest/download/Project-Board-mac.zip']);
+    await expect(sheet(page)).toBeVisible();
+    return link;
+  }
+
+  test('starts the download and shows the three steps, with the drawings, the Settings link, and why', async ({ page, context }) => {
+    await getTheApp(page, context);
+    const d = sheet(page);
+    await expect(d).toHaveAccessibleDescription('The app isn’t signed by Apple yet, so macOS asks once.');
+    const steps = d.getByRole('listitem');
+    await expect(steps).toHaveCount(3);
+    await expect(steps.nth(0)).toContainText('When macOS says “Not Opened”, click Done, not Move to Trash.');
+    await expect(steps.nth(1)).toContainText('Open System Settings → Privacy & Security, scroll down to Security, and click Open Anyway next to Project Board.');
+    await expect(steps.nth(2)).toContainText('Open Project Board again and click Open Anyway to confirm. From then on it opens like any other app.');
+    // Drawings, not screenshots: each is one image to assistive tech, and the button to click is the highlighted one.
+    await expect(d.getByRole('img', { name: 'The macOS message “Project Board” Not Opened, with Done highlighted' })).toBeVisible();
+    await expect(d.locator('[data-on]').first()).toHaveText('Done');
+    await expect(d.getByRole('img', { name: /Open Anyway highlighted/ })).toHaveCount(2);
+    const privacy = d.getByRole('link', { name: 'Open Privacy & Security' });
+    await expect(privacy).toHaveAttribute('href', 'x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension');
+    await expect(privacy).not.toHaveAttribute('target', /.+/);
+    await expect(d.getByText('If nothing opens, choose Apple menu → System Settings, then Privacy & Security.')).toBeVisible();
+    await expect(d.getByText('On macOS 14 or earlier: Control-click Project Board in Applications, choose Open, then click Open.')).toBeVisible();
+    await expect(d.getByRole('link', { name: 'Download again' })).toHaveAttribute('href', /\/releases\/latest\/download\/Project-Board-mac\.zip$/);
+    await expect(d.getByRole('button', { name: 'Close' })).toBeFocused();
+
+    // A solid card, not glass; gray words, with only the bold button names in ink.
+    const look = await d.evaluate((el) => {
+      const card = el.querySelector('h2')!.closest('div')!.parentElement!;
+      const probe = document.createElement('span');
+      el.append(probe);
+      probe.style.color = 'var(--text-3)';
+      const text3 = getComputedStyle(probe).color;
+      probe.style.backgroundColor = 'var(--surface)';
+      const surface = getComputedStyle(probe).backgroundColor;
+      probe.remove();
+      const why = el.querySelector('[id$="-why"]')!;
+      return { bg: getComputedStyle(card).backgroundColor, blur: getComputedStyle(card).backdropFilter, surface, why: getComputedStyle(why).color, text3 };
+    });
+    expect(look.bg).toBe(look.surface);
+    expect(look.blur === 'none' || look.blur === '').toBe(true);
+    expect(look.why).toBe(look.text3);
+    await expectNoSeriousA11yViolations(page);
+  });
+
+  test('Esc closes only the sheet, Settings stays, and focus goes back to the link; Tab stays inside', async ({ page, context }) => {
+    const link = await getTheApp(page, context);
+    const d = sheet(page);
+    for (let i = 0; i < 8; i++) {
+      await page.keyboard.press('Tab');
+      expect(await d.evaluate((el) => el.contains(document.activeElement))).toBe(true);
+    }
+    await page.keyboard.press('Escape');
+    await expect(d).toHaveCount(0);
+    await expect(settings(page)).toBeVisible();
+    await expect(link).toBeFocused();
+  });
+
+  test('Got it and the scrim close it', async ({ page, context }) => {
+    await getTheApp(page, context);
+    await sheet(page).getByRole('button', { name: 'Got it' }).click();
+    await expect(sheet(page)).toHaveCount(0);
+    await settings(page).getByRole('link', { name: 'Get the Mac app' }).click();
+    await expect(sheet(page)).toBeVisible();
+    await page.mouse.click(8, 8);
+    await expect(sheet(page)).toHaveCount(0);
+    await expect(settings(page)).toBeVisible();
+  });
+
+  test.describe('reduced motion', () => {
+    test.use({ reducedMotion: 'reduce' });
+
+    test('the card fades without moving or scaling', async ({ page, context }) => {
+      await getTheApp(page, context);
+      const transform = await sheet(page).evaluate((el) => getComputedStyle(el.querySelector('h2')!.closest('div')!.parentElement!).transform);
+      expect(transform === 'none' || transform === 'matrix(1, 0, 0, 1, 0, 0)').toBe(true);
+    });
+  });
+
+  test.describe('dark', () => {
+    test.use({ colorScheme: 'dark' });
+
+    test('no serious axe violations', async ({ page, context }) => {
+      await getTheApp(page, context);
+      await expectNoSeriousA11yViolations(page);
     });
   });
 });

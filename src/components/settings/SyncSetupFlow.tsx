@@ -29,9 +29,16 @@ const slide = {
   exit: (d: 1 | -1) => ({ opacity: 0, x: -12 * d, transition: { duration: dur.fast, ease: easeOut } }),
 };
 
+type FlowStep = SyncStep | 'github' | 'bring';
+
 interface SyncSetupFlowProps {
-  /** Where to start: the intro for a first setup, `repo` for Change, `paste` for a new token, `github` to sign in. */
-  start?: SyncStep | 'github';
+  /**
+   * Where to start: the intro for a first setup, `repo` for Change, `paste` for a new token, `github` to sign in, `bring`
+   * for Bring your board's sign-in card (§19.1).
+   */
+  start?: FlowStep;
+  /** The board is already in a repository (Bring your board): the repository step asks for it, sign-in preselects one. */
+  existing?: boolean;
   /** Leaves the flow: "Not now" on the intro, Cancel while changing, Done at the end. */
   onExit: (reason: 'later' | 'cancel' | 'done') => void;
   /** Cancel instead of "Not now" on the intro, for Change. */
@@ -46,10 +53,10 @@ interface SyncSetupFlowProps {
  * §2.3 Settings → Sync when sync isn't set up yet: five short cards, one thing each, in plain words. Nothing is saved
  * until the last check passes; the token is typed into a password field and never shown again.
  */
-export function SyncSetupFlow({ start = 'intro', onExit, changing = false, status, onStart }: SyncSetupFlowProps) {
+export function SyncSetupFlow({ start = 'intro', existing = false, onExit, changing = false, status, onStart }: SyncSetupFlowProps) {
   const saved = useSync();
   const id = useId();
-  const [step, setStep] = useState<SyncStep | 'github'>(start);
+  const [step, setStep] = useState<FlowStep>(start);
   const signIn = useSignInAvailable();
   const [dir, setDir] = useState<1 | -1>(1);
   const [repoText, setRepoText] = useState(saved.owner && saved.repo ? `${saved.owner}/${saved.repo}` : '');
@@ -70,10 +77,10 @@ export function SyncSetupFlow({ start = 'intro', onExit, changing = false, statu
   }, [step]);
 
   const go = (by: 1 | -1) => {
-    const next = step === 'github' ? 'repo' : moveSyncStep(step, by);
+    const next = step === 'github' || step === 'bring' ? 'repo' : step === 'repo' && by === -1 && start === 'bring' ? 'bring' : moveSyncStep(step, by);
     if (!next) return;
     moved.current = true;
-    if (step === 'intro') onStart?.();
+    if (step === 'intro' || step === start) onStart?.();
     setDir(by);
     setProblem(null);
     setStep(next);
@@ -108,12 +115,12 @@ export function SyncSetupFlow({ start = 'intro', onExit, changing = false, statu
   const toSignIn = () => {
     beginSignIn();
     moved.current = true;
-    if (step === 'intro') onStart?.();
+    if (step === 'intro' || step === start) onStart?.();
     setDir(1);
     setStep('github');
   };
 
-  const number = step === 'github' ? 0 : syncStepNumber(step);
+  const number = step === 'github' || step === 'bring' ? 0 : syncStepNumber(step);
   const back =
     step !== 'intro' && step !== 'done' && !(changing && step === start) ? (
       <button type="button" className={styles.cancel} onClick={() => go(-1)}>
@@ -129,11 +136,11 @@ export function SyncSetupFlow({ start = 'intro', onExit, changing = false, statu
     <div className={flow.card} role="group" aria-labelledby={`${id}-title`} data-sync-setup={step}>
       <div className={flow.top}>
         <span className={flow.progress} aria-hidden={step === 'intro' ? undefined : 'true'}>
-          {step === 'intro' ? 'Sync is off' : step === 'github' ? 'Sign in with GitHub' : `Step ${number} of ${SYNC_STEPS.length}`}
+          {step === 'intro' ? 'Sync is off' : step === 'github' ? 'Sign in with GitHub' : step === 'bring' ? 'Bring your board' : `Step ${number} of ${SYNC_STEPS.length}`}
         </span>
         {step === 'intro' && !changing && <RecommendedTag />}
         <span className="sr-only" aria-live="polite">
-          {step === 'intro' || step === 'github' ? '' : `Step ${number} of ${SYNC_STEPS.length}`}
+          {number === 0 || step === 'intro' ? '' : `Step ${number} of ${SYNC_STEPS.length}`}
         </span>
       </div>
       <AnimatePresence mode="wait" initial={false} custom={dir}>
@@ -185,14 +192,37 @@ export function SyncSetupFlow({ start = 'intro', onExit, changing = false, statu
             </>
           )}
 
+          {step === 'bring' && (
+            <>
+              <h4 id={`${id}-title`} className={flow.title}>
+                Sign in to bring your board
+              </h4>
+              <p className={flow.text}>
+                Your board is in the GitHub repository you sync with. Sign in, choose that repository, and it comes to this device.
+              </p>
+              <div className={flow.actions}>
+                <button type="button" className={styles.cancel} onClick={() => onExit('later')}>
+                  Not now
+                </button>
+                <button type="button" className={styles.primary} onClick={toSignIn} data-step-focus>
+                  Sign in with GitHub
+                </button>
+              </div>
+              <button type="button" className={styles.linkButton} onClick={() => go(1)}>
+                Use a token instead
+              </button>
+            </>
+          )}
+
           {step === 'github' && (
             <GitHubSignIn
+              existing={existing}
               onDone={(isPrivate) => {
                 setIsPublic(!isPrivate);
                 setDir(1);
                 setStep('done');
               }}
-              onCancel={() => (start === 'github' ? onExit('cancel') : (setDir(-1), setStep('intro')))}
+              onCancel={() => (start === 'github' ? onExit('cancel') : (setDir(-1), setStep(start === 'bring' ? 'bring' : 'intro')))}
               onUseToken={() => {
                 setDir(1);
                 setStep('repo');
@@ -202,36 +232,49 @@ export function SyncSetupFlow({ start = 'intro', onExit, changing = false, statu
 
           {step === 'repo' && (
             <form onSubmit={nextFromRepo} noValidate>
-              <h4 id={`${id}-title`} className={flow.title}>
-                Create a private repository
-              </h4>
-              <p className={flow.text}>
-                This opens GitHub with the name filled in. Keep it <strong className={flow.em}>Private</strong>, then click Create
-                repository. It can stay empty; the board adds its file.
-              </p>
-              <dl className={flow.mock} aria-label="What GitHub’s page should look like">
-                <div>
-                  <dt>Repository name</dt>
-                  <dd>{DEFAULT_REPO_NAME}</dd>
-                </div>
-                <div>
-                  <dt>Visibility</dt>
-                  <dd>
-                    <span className={flow.radio} aria-hidden="true" /> Public <span className={flow.radio} data-on="" aria-hidden="true" />{' '}
-                    <strong className={flow.em}>Private</strong>
-                  </dd>
-                </div>
-                <div>
-                  <dt>README, .gitignore, license</dt>
-                  <dd>Not needed</dd>
-                </div>
-              </dl>
-              <div className={styles.buttons}>
-                <a className={styles.button} href={newRepoUrl(ref?.repo ?? DEFAULT_REPO_NAME, ref?.owner)} target="_blank" rel="noopener noreferrer" data-step-focus>
-                  <ExternalLink size={14} strokeWidth={1.75} aria-hidden="true" />
-                  Open GitHub
-                </a>
-              </div>
+              {existing ? (
+                <>
+                  <h4 id={`${id}-title`} className={flow.title}>
+                    Your board’s repository
+                  </h4>
+                  <p className={flow.text}>
+                    Paste the link of the private repository your board already syncs to. Another device shows it in Settings → Sync.
+                  </p>
+                </>
+              ) : (
+                <>
+                  <h4 id={`${id}-title`} className={flow.title}>
+                    Create a private repository
+                  </h4>
+                  <p className={flow.text}>
+                    This opens GitHub with the name filled in. Keep it <strong className={flow.em}>Private</strong>, then click Create
+                    repository. It can stay empty; the board adds its file.
+                  </p>
+                  <dl className={flow.mock} aria-label="What GitHub’s page should look like">
+                    <div>
+                      <dt>Repository name</dt>
+                      <dd>{DEFAULT_REPO_NAME}</dd>
+                    </div>
+                    <div>
+                      <dt>Visibility</dt>
+                      <dd>
+                        <span className={flow.radio} aria-hidden="true" /> Public <span className={flow.radio} data-on="" aria-hidden="true" />{' '}
+                        <strong className={flow.em}>Private</strong>
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>README, .gitignore, license</dt>
+                      <dd>Not needed</dd>
+                    </div>
+                  </dl>
+                  <div className={styles.buttons}>
+                    <a className={styles.button} href={newRepoUrl(ref?.repo ?? DEFAULT_REPO_NAME, ref?.owner)} target="_blank" rel="noopener noreferrer" data-step-focus>
+                      <ExternalLink size={14} strokeWidth={1.75} aria-hidden="true" />
+                      Open GitHub
+                    </a>
+                  </div>
+                </>
+              )}
               <label className={`${styles.field} ${flow.gap}`}>
                 <span className={styles.label}>Your repository</span>
                 <input
@@ -246,6 +289,7 @@ export function SyncSetupFlow({ start = 'intro', onExit, changing = false, statu
                   autoCapitalize="none"
                   placeholder={`your-name/${DEFAULT_REPO_NAME}`}
                   aria-invalid={repoError || undefined}
+                  data-step-focus={existing ? '' : undefined}
                   aria-describedby={`${id}-repo-hint`}
                 />
                 <span id={`${id}-repo-hint`} className={repoError ? flow.fieldError : styles.fieldHint}>

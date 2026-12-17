@@ -226,6 +226,10 @@ describe('picker helpers', () => {
     expect(preselectRepo([repo('only')])?.repo).toBe('only');
     expect(preselectRepo([repo('a'), repo('b')])).toBeNull();
     expect(preselectRepo([])).toBeNull();
+    // Bring your board: someone who already syncs gets an existing repo chosen, never Create.
+    expect(preselectRepo([repo('a'), repo('b')], true)?.repo).toBe('a');
+    expect(preselectRepo([repo('a'), repo('project-board-data')], true)?.repo).toBe('project-board-data');
+    expect(preselectRepo([], true)).toBeNull();
   });
 });
 

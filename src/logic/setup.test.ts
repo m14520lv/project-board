@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { makeBoard, makeProject, T0 } from '../test/factories';
 import { parseBoard } from './schema';
-import { applyTourChat, bridgeInstallCommand, completeSetup, moveStop, needsSetup, resolveStop, TOUR_STOPS, tourStops, type SetupGate } from './setup';
+import { applyTourChat, bridgeInstallCommand, bringBoardLead, completeSetup, moveStop, needsSetup, resolveStop, TOUR_STOPS, tourStops, type SetupGate } from './setup';
 
 const fresh: SetupGate = { mode: 'local', setupDone: false, deviceDone: false, hasProjects: false, syncConfigured: false, bridgePaired: false };
 
@@ -103,5 +103,12 @@ describe('completeSetup', () => {
 describe('bridgeInstallCommand', () => {
   it('passes this app origin to the installer', () => {
     expect(bridgeInstallCommand('https://you.github.io')).toBe('npm run bridge:install -- --origin https://you.github.io');
+  });
+});
+
+describe('bringBoardLead (§19.1)', () => {
+  it('asks a browser visitor whether they already use the board, and tells the Mac app why it starts empty', () => {
+    expect(bringBoardLead(false)).toBe('Already use Project Board?');
+    expect(bringBoardLead(true)).toBe('This app keeps its own copy.');
   });
 });

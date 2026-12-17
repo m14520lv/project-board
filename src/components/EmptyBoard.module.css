@@ -117,6 +117,37 @@
   font: var(--font-meta);
 }
 
+/* §19.1 for someone whose board already lives in their sync repository: quieter than the start, a step apart from it. */
+.bring {
+  margin-top: var(--space-6);
+  color: var(--text-3);
+  font: var(--font-meta);
+  text-wrap: pretty;
+}
+
+.nowrap {
+  white-space: nowrap;
+}
+
+.restore {
+  color: var(--text-3);
+  font: var(--font-meta);
+}
+
+.quiet {
+  border-radius: var(--r-pill);
+  color: var(--text-3);
+  font: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--text-4);
+  text-underline-offset: 2px;
+  transition: color var(--dur-fast) var(--ease-out);
+}
+
+.quiet:hover {
+  color: var(--text-2);
+}
+
 .link {
   border-radius: var(--r-pill);
   color: var(--text-2);
@@ -134,7 +165,8 @@
 
 .button:focus-visible,
 .go:focus-visible,
-.link:focus-visible {
+.link:focus-visible,
+.quiet:focus-visible {
   outline: var(--focus-ring);
   outline-offset: var(--focus-offset);
 }
@@ -155,8 +187,14 @@
     font-size: 16px;
   }
 
-  .link {
+  .link,
+  .quiet {
     display: inline-block;
     padding: var(--space-2) var(--space-1);
+  }
+
+  /* Inside a sentence the 40 px target grows up and down only, so the words around it don't drift apart. */
+  .bring .link {
+    padding-inline: 0;
   }
 }

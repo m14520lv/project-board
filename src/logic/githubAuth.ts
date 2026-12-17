@@ -173,9 +173,13 @@ export function suggestRepoName(taken: readonly string[]): string {
   for (let n = 2; ; n++) if (!names.has(`${DEFAULT_REPO_NAME}-${n}`)) return `${DEFAULT_REPO_NAME}-${n}`;
 }
 
-/** The repo to preselect: the one with the default name, else the only one. */
-export function preselectRepo(list: readonly PickRepo[]): PickRepo | null {
-  return list.find((r) => r.repo.toLowerCase() === DEFAULT_REPO_NAME) ?? (list.length === 1 ? list[0]! : null);
+/**
+ * The repo to preselect: the one with the default name, else the only one. `existing` (Bring your board, §19.1): the
+ * person already has a board repo, so the first of the sorted list (board-like names, then the latest push) instead of
+ * Create.
+ */
+export function preselectRepo(list: readonly PickRepo[], existing = false): PickRepo | null {
+  return list.find((r) => r.repo.toLowerCase() === DEFAULT_REPO_NAME) ?? (list.length === 1 || existing ? (list[0] ?? null) : null);
 }
 
 /**

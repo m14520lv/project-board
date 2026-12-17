@@ -104,13 +104,23 @@ function Panel() {
     nodes[next]?.focus();
   };
 
+  const load = (name: string, text: string) => {
+    const result = readImport(text);
+    setPending(result.kind === 'ok' ? { kind: 'confirm', data: result.data, summary: result.summary, name } : result);
+  };
+
   const onFile = async (e: ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
     e.target.value = '';
     if (!f) return;
-    const result = readImport(await f.text());
-    setPending(result.kind === 'ok' ? { kind: 'confirm', data: result.data, summary: result.summary, name: f.name } : result);
+    load(f.name, await f.text());
   };
+
+  // A file chosen on the welcome board (§19.1) gets the same check and confirm as one chosen here.
+  useEffect(() => {
+    const f = useUi.getState().takeRestoreFile();
+    if (f) load(f.name, f.text);
+  }, []);
 
   const confirmImport = () => {
     if (pending?.kind !== 'confirm') return;

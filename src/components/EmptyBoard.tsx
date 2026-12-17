@@ -1,6 +1,7 @@
 import { ArrowRight, Plus } from 'lucide-react';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { needsSetup } from '../logic/setup';
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type MouseEvent } from 'react';
+import { isMacApp } from '../logic/dockApp';
+import { bringBoardLead, needsSetup } from '../logic/setup';
 import { startProject } from '../store/actions';
 import { useBoard } from '../store/board';
 import { setupDoneOnDevice } from '../store/setup';
@@ -61,6 +62,17 @@ function Welcome() {
     if (window.matchMedia('(pointer: fine)').matches) field.current?.focus({ preventScroll: true });
   }, []);
 
+  const restoreFile = useRef<HTMLInputElement>(null);
+
+  // Safari doesn't focus a clicked button, and Settings and the tour hand focus back to whatever had it.
+  const keepFocus = (e: MouseEvent<HTMLButtonElement>) => e.currentTarget.focus();
+
+  const onRestoreFile = async (e: ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0];
+    e.target.value = '';
+    if (f) useUi.getState().restoreFrom({ name: f.name, text: await f.text() });
+  };
+
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (name.trim()) startProject(name);
@@ -94,8 +106,7 @@ function Welcome() {
           type="button"
           className={styles.link}
           onClick={(e) => {
-            // Safari doesn't focus a clicked button, and the tour hands focus back to whatever had it.
-            e.currentTarget.focus();
+            keepFocus(e);
             useUi.getState().setSetupOpen(true, false);
           }}
         >
@@ -105,6 +116,35 @@ function Welcome() {
         <a className={styles.link} href="./?demo=1">
           Try the demo
         </a>
+      </p>
+      <p className={styles.bring} data-bring-board="">
+        {bringBoardLead(isMacApp(navigator.userAgent))}{' '}
+        <span className={styles.nowrap}>
+          <button
+            type="button"
+            className={styles.link}
+            onClick={(e) => {
+              keepFocus(e);
+              useUi.getState().setSettingsOpen(true, 'sync', 'bring');
+            }}
+          >
+            Bring your board
+          </button>
+          : sign in to sync.
+        </span>
+      </p>
+      <p className={styles.restore}>
+        <button
+          type="button"
+          className={styles.quiet}
+          onClick={(e) => {
+            keepFocus(e);
+            restoreFile.current?.click();
+          }}
+        >
+          Restore from a backup file…
+        </button>
+        <input ref={restoreFile} type="file" accept="application/json,.json" className="sr-only" tabIndex={-1} aria-hidden="true" onChange={(e) => void onRestoreFile(e)} />
       </p>
     </div>
   );

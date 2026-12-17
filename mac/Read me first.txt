@@ -1,0 +1,26 @@
+Project Board for Mac: open it the first time
+=============================================
+
+The app isn't signed by Apple yet, so macOS asks once before it opens.
+After that it opens like any other app.
+
+1. Drag "Project Board" into your Applications folder, then double-click it.
+   macOS says: "Project Board" Not Opened.
+   Click Done. (Not Move to Trash: nothing is wrong with the app.)
+
+2. Open System Settings > Privacy & Security, and scroll down to Security.
+   Next to "Project Board was blocked to protect your Mac", click Open Anyway.
+   Enter your Mac password if it asks.
+   (The button is there for about an hour after step 1. If it's gone, do step 1 again.)
+
+3. Open Project Board again. When macOS asks once more, click Open Anyway.
+   From then on it opens normally.
+
+On macOS 14 or earlier: Control-click Project Board in Applications, choose Open,
+then click Open.
+
+Already use Project Board in a browser or on another Mac?
+The app keeps its own copy of the board. Open Settings > Sync in the app and sign in
+to sync (or use your token) with the same repository, and your board comes along.
+
+More help: @HELP_URL@

@@ -4,6 +4,37 @@ Screenshot review loop (SPEC §14.4), run after every milestone with at least 2 
 
 ---
 
+## The Mac app's first open, and Bring your board (2026-12-16, D-182)
+
+### Pass 1
+States: the welcome board in a Mac browser and in the Mac app (its user agent), and Settings with the first-open sheet open over it. Light and dark, 1440 and 390, Chromium.
+
+| # | Checklist item | Finding | Fix |
+|---|---|---|---|
+| 1 | Popovers stay inside the viewport | At 1440 × 900 the sheet ran past the bottom of the window: three drawings stacked under their steps made it about 1,100 px tall, so Got it needed a scroll. | At 600 px and wider each drawing sits beside its step (a two-column grid, the drawing spanning the step's rows), the card widens to 600 px, and the drawings' padding steps down to `--space-2`. The sheet is now about 520 px tall. |
+| 2 | No text breaks awkwardly | At 390 the Mac app's welcome line broke as "Bring your board : sign / in to sync.": the phone's 40 px link padding pushed the colon away from the link and split the sentence. | "Bring your board: sign in to sync." is one unbreakable run, and inside a sentence the link's touch padding grows up and down only. |
+| 3 | Intentional details | The drawings' app icon at 28 px was a pale smudge. | 32 px (see Pass 3 for the rest). |
+
+### Pass 2
+Re-shot every state.
+
+| # | Checklist item | Finding | Fix |
+|---|---|---|---|
+| 1 | Gray hierarchy | Step text is `--text-2`, the why and the fallback lines `--text-3`; only the title, the bold button names, the highlighted mock button, and Got it are ink. The clay rings are the only color, and each sits beside the bold word it marks. | None needed. |
+| 2 | Nothing competes with the plan pills | The welcome's new line is meta size in `--text-3`, a step below Take the tour · Try the demo; Restore is unbolded. | None needed. |
+| 3 | Glass only on floating layers | The sheet is a solid card (asked for) on the tour's scrim; nothing behind it changes. | None needed. |
+
+### Pass 3, end of session
+Fresh shots of `?demo=1` in light and dark at 1440 and 390: the demo board is unchanged by this work, and nothing on it regressed. The three weakest details of what people see this session, fixed:
+
+| # | Weak detail | Fix |
+|---|---|---|
+| 1 | The first drawing cut Apple's sentence off mid-word ("may harm you…"), which read as a broken quote. | Three lines and a 232 px dialog: the whole sentence shows. |
+| 2 | Step 2's drawing squeezed "“Project Board” was blocked to protect your Mac." beside its button. | The drawing column is 256 px. |
+| 3 | The app icon is ivory on white, so in light mode the drawings' icon nearly vanished. | 36 px with a hairline `--ring` edge on its tile. |
+
+---
+
 ## Repeating items, copy as text, and quick add on a phone (2026-12-16, D-179, D-180, D-181)
 
 ### Pass 1

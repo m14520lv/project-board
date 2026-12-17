@@ -61,6 +61,8 @@ interface Props {
   onDone: (isPrivate: boolean) => void;
   onCancel: () => void;
   onUseToken: () => void;
+  /** Bring your board (§19.1): an existing repository is preselected instead of Create. */
+  existing?: boolean;
 }
 
 function problemOf(e: unknown): SignInProblem {
@@ -73,7 +75,7 @@ function problemOf(e: unknown): SignInProblem {
  * then sets up the repo: create a private one, or pick one the app may use. The tokens stay in this component's memory
  * until the repo checks out, then go where a pasted token goes. Nothing here renders, logs, or sends them elsewhere.
  */
-export function GitHubSignIn({ onDone, onCancel, onUseToken }: Props) {
+export function GitHubSignIn({ onDone, onCancel, onUseToken, existing = false }: Props) {
   const id = useId();
   const paired = useTracker((t) => t.connection !== 'unpaired');
   const pairingUrl = useTracker((t) => t.pairingUrl);
@@ -147,7 +149,7 @@ export function GitHubSignIn({ onDone, onCancel, onUseToken }: Props) {
       const lists = await Promise.all(installs.map((i) => listInstallationRepos(held.tokens.accessToken, i.id)));
       if (!alive.current) return;
       const repos = sortRepos(lists.flat());
-      const pre = preselectRepo(repos);
+      const pre = preselectRepo(repos, existing);
       setChoice(pre ? `${pre.owner}/${pre.repo}` : CREATE);
       setName((n) => n || suggestRepoName(repos.filter((r) => r.owner.toLowerCase() === held.login.toLowerCase()).map((r) => r.repo)));
       setPhase({ at: 'pick', repos });
@@ -162,7 +164,7 @@ export function GitHubSignIn({ onDone, onCancel, onUseToken }: Props) {
       }
       setPhase({ at: 'problem', problem: 'github' });
     }
-  }, [start]);
+  }, [start, existing]);
 
   // Pairing first, when this browser isn't paired with the bridge yet: the Allow window opened with the click.
   useEffect(() => {

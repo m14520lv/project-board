@@ -1,13 +1,14 @@
 import { AlertTriangle, CloudOff, KeyRound, LogOut, RefreshCw, UserRound } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { defaultDeviceName, errorMessage, needsUser, settingsSyncLine, syncIndicator } from '../../logic/sync';
-import { repoPageUrl, type SyncStep } from '../../logic/syncSetup';
+import { bringStart, repoPageUrl, type SyncStep } from '../../logic/syncSetup';
 import type { BoardCounts } from '../../logic/merge';
 import { forgetToken, resolveChoice, setDeviceName, syncNow, useSync } from '../../sync/engine';
 import { useNow } from '../../hooks/useNow';
 import { formatShortDate } from '../../logic/format';
 import { leaveDemo } from '../../store/actions';
 import { useBoard } from '../../store/board';
+import { useUi } from '../../store/ui';
 import styles from '../SettingsPanel.module.css';
 import flow from './SyncSetup.module.css';
 import { AUTHORIZATIONS_URL } from '../../logic/githubAuth';
@@ -32,9 +33,16 @@ export function SyncSettings({ embedded = false, onActive }: { embedded?: boolea
   const now = useNow();
   const id = useId();
   const [device, setDevice] = useState(s.deviceName);
-  // null: the status card (or the intro when nothing is saved); a step: the cards, from there.
-  const [flowAt, setFlowAt] = useState<SyncStep | 'github' | null>(null);
   const signIn = useSignInAvailable();
+  // Bring your board (§19.1): opened from the welcome board for a board that's already in a repository.
+  const [bring] = useState(() => !embedded && useUi.getState().settingsIntent === 'bring' && s.tokenHint === null);
+  // null: the status card (or the intro when nothing is saved); a step: the cards, from there.
+  const [flowAt, setFlowAt] = useState<SyncStep | 'github' | 'bring' | null>(() => (bring ? bringStart(signIn) : null));
+  // Until the person moves past the first card, Bring your board follows the bridge's sign-in as it's found.
+  const bringMoved = useRef(false);
+  useEffect(() => {
+    if (bring && !bringMoved.current) setFlowAt(bringStart(signIn));
+  }, [bring, signIn]);
   const toSignIn = () => {
     beginSignIn();
     setFlowAt('github');
@@ -47,7 +55,7 @@ export function SyncSettings({ embedded = false, onActive }: { embedded?: boolea
   // Turned off (or cancelled at the connect choice): back to the first card, not a stale "Sync is on".
   useEffect(() => {
     if (!s.tokenHint) {
-      setFlowAt(null);
+      if (!bring || bringMoved.current) setFlowAt(null);
       setLater(false);
     }
   }, [s.tokenHint]);
@@ -103,6 +111,7 @@ export function SyncSettings({ embedded = false, onActive }: { embedded?: boolea
 
   const section = useRef<HTMLElement>(null);
   const exit = (reason: 'later' | 'cancel' | 'done') => {
+    bringMoved.current = true;
     setFlowAt(null);
     if (reason === 'later') setLater(true);
     // The cards' button goes away with them: keep focus here, on a pending connect choice first.
@@ -143,9 +152,13 @@ export function SyncSettings({ embedded = false, onActive }: { embedded?: boolea
         <SyncSetupFlow
           key={flowAt ?? 'intro'}
           start={flowAt ?? 'intro'}
+          existing={bring}
           changing={(configured || embedded) && flowAt !== null && flowAt !== 'intro' && flowAt !== 'done'}
           onExit={exit}
-          onStart={() => setFlowAt((f) => f ?? 'intro')}
+          onStart={() => {
+            bringMoved.current = true;
+            setFlowAt((f) => f ?? 'intro');
+          }}
           status={statusLine}
         />
       ) : configured ? (

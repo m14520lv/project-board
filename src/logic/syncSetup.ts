@@ -9,6 +9,15 @@ export type SyncStep = (typeof SYNC_STEPS)[number];
 
 export const DEFAULT_REPO_NAME = 'project-board-data';
 
+/**
+ * Bring your board (§19.1): where Settings → Sync starts for someone whose board is already in a repository. With the
+ * bridge's sign-in, a card whose one button signs in (pairing needs that click, D-149); otherwise the token cards at
+ * the repository step, worded for one that exists.
+ */
+export function bringStart(signIn: boolean): 'bring' | 'repo' {
+  return signIn ? 'bring' : 'repo';
+}
+
 export function syncStepNumber(step: SyncStep): number {
   return SYNC_STEPS.indexOf(step) + 1;
 }

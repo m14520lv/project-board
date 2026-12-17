@@ -67,6 +67,15 @@ export function needsSetup(g: SetupGate): boolean {
   return g.mode === 'local' && !g.setupDone && !g.deviceDone && !g.hasProjects && !g.syncConfigured && !g.bridgePaired;
 }
 
+/**
+ * §19.1 the welcome's quiet line for someone who already uses the board elsewhere: it lives in their sync repository, not
+ * here. Inside the Mac app it says why the app starts empty: it keeps its own copy (D-172). Rendered as
+ * "{lead} Bring your board: sign in to sync."
+ */
+export function bringBoardLead(macApp: boolean): string {
+  return macApp ? 'This app keeps its own copy.' : 'Already use Project Board?';
+}
+
 /** Marks setup done. Returns the same board when it already is, so a background apply records nothing. */
 export function completeSetup(board: BoardData, now: string): BoardData {
   if (board.settings.setupDone) return board;

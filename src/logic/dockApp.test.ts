@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAC_APP_ASSET, dockBrowser, dockLine, isMac, isMacApp, macAppDownloadUrl, showDockNudge } from './dockApp';
+import { MAC_APP_ASSET, PRIVACY_SETTINGS_URL, dockBrowser, dockLine, isMac, isMacApp, macAppDownloadUrl, showDockNudge } from './dockApp';
 
 const SAFARI = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.1 Safari/605.1.15';
 const CHROME = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36';
@@ -80,5 +80,11 @@ describe('dockLine', () => {
 
   it('sends Firefox and unknown browsers to Safari', () => {
     for (const b of ['firefox', 'other'] as const) expect(dockLine(b)).toBe('Or, without a download: open this page in Safari and choose File → Add to Dock…');
+  });
+});
+
+describe('PRIVACY_SETTINGS_URL', () => {
+  it('opens Privacy & Security in System Settings (macOS 13 and later)', () => {
+    expect(PRIVACY_SETTINGS_URL).toBe('x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension');
   });
 });

@@ -1,0 +1,293 @@
+/* §19.6 Get the Mac app's first-open sheet: a solid card over a light scrim, gray by default. Only the step numbers'
+   words, the bold button names, and the highlighted button in each drawing stand out. */
+.dialog {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  padding: var(--space-4);
+  overflow: auto;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+}
+
+.dialog::backdrop {
+  background: transparent;
+}
+
+.scrim {
+  position: fixed;
+  inset: 0;
+  background: var(--scrim);
+}
+
+.card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: min(600px, 100%);
+  padding: var(--space-4) var(--space-5) var(--space-5);
+  border-radius: var(--r-card);
+  background-color: var(--surface);
+  box-shadow: var(--shadow-popover);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.title {
+  margin: 0;
+  color: var(--text);
+  font: var(--font-heading);
+  letter-spacing: var(--tracking-heading);
+}
+
+.close {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin-right: calc(-1 * var(--space-2));
+  border-radius: var(--r-button);
+  color: var(--text-3);
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+
+.close:hover {
+  background-color: var(--hover);
+  color: var(--text);
+}
+
+.lead {
+  color: var(--text-2);
+  font: var(--font-control);
+  text-wrap: pretty;
+}
+
+.why,
+.later {
+  color: var(--text-3);
+  font: var(--font-meta);
+  text-wrap: pretty;
+}
+
+.em {
+  color: var(--text);
+  font-weight: var(--fw-semibold);
+}
+
+.steps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin: var(--space-2) 0;
+  padding: 0;
+  list-style: none;
+}
+
+.step {
+  display: flex;
+  gap: var(--space-3);
+}
+
+.number {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: var(--r-round);
+  background-color: var(--surface-2);
+  box-shadow: inset 0 0 0 1px var(--ring);
+  color: var(--text-2);
+  font: var(--font-badge);
+  font-variant-numeric: tabular-nums;
+}
+
+.stepBody {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+/* Wide enough: the words and button on the left, the drawing beside them, so all three steps fit one screen. */
+@media (min-width: 600px) {
+  .stepBody {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 256px;
+    grid-auto-flow: dense;
+    align-content: start;
+    column-gap: var(--space-4);
+  }
+
+  .stepBody > * {
+    grid-column: 1;
+  }
+
+  .stepBody > .figure {
+    grid-row: 1 / span 4;
+    grid-column: 2;
+    align-self: start;
+  }
+}
+
+.stepText {
+  color: var(--text-2);
+  font: var(--font-control);
+  text-wrap: pretty;
+}
+
+/* The drawings: an inset well holding a miniature of what macOS shows. Never interactive. */
+.figure {
+  display: flex;
+  justify-content: center;
+  margin: 0;
+  padding: var(--space-2);
+  border-radius: var(--r-popover);
+  background-color: var(--surface-2);
+  pointer-events: none;
+  user-select: none;
+}
+
+.alert {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  width: min(232px, 100%);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--r-popover);
+  background-color: var(--surface);
+  box-shadow: var(--shadow-popover);
+  text-align: center;
+}
+
+.icon {
+  display: block;
+  width: 36px;
+  height: 36px;
+  /* The icon is ivory on white: a hairline keeps its tile visible in light mode. */
+  border-radius: 9px;
+  box-shadow: 0 0 0 1px var(--ring);
+}
+
+.alertTitle {
+  color: var(--text);
+  font: var(--font-meta);
+  font-weight: var(--fw-semibold);
+}
+
+.alertText {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--text-3);
+  font: var(--font-badge);
+  font-weight: var(--fw-regular);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.alertButtons {
+  display: flex;
+  gap: var(--space-1);
+  width: 100%;
+  margin-top: var(--space-1);
+}
+
+.mockButton {
+  flex: 1;
+  padding: 2px var(--space-2);
+  border-radius: 6px;
+  background-color: var(--surface-2);
+  box-shadow: inset 0 0 0 1px var(--ring);
+  color: var(--text-2);
+  font: var(--font-badge);
+  white-space: nowrap;
+}
+
+/* The button to click: the focus ring's clay around it, and its word in ink. */
+.mockButton[data-on] {
+  background-color: var(--surface);
+  box-shadow: 0 0 0 2px var(--accent);
+  color: var(--text);
+}
+
+.pane {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  width: min(300px, 100%);
+  min-height: 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--r-popover);
+  background-color: var(--surface);
+  box-shadow: var(--shadow-popover);
+}
+
+.paneLabel {
+  color: var(--text-2);
+  font: var(--font-badge);
+}
+
+.paneRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.paneText {
+  flex: 1;
+  min-width: 0;
+  color: var(--text-3);
+  font: var(--font-badge);
+  font-weight: var(--fw-regular);
+}
+
+.pane .mockButton {
+  flex: none;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.close:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+@media (max-width: 599px) {
+  .dialog {
+    padding: var(--space-2);
+  }
+
+  .card {
+    padding: var(--space-3) var(--space-4) var(--space-4);
+  }
+
+  .close {
+    width: var(--touch-min);
+    height: var(--touch-min);
+  }
+}

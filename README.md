@@ -40,15 +40,22 @@ Project Board can open in its own window with a Dock icon, in two ways:
 To install the Mac app:
 
 1. Download **[Project-Board-mac.zip](https://github.com/m14520lv/project-board/releases/latest/download/Project-Board-mac.zip)**
-   (also in **Settings → Use it as a Mac app**). Safari unzips it into Downloads.
+   (also **Get the Mac app** in **Settings → Use it as a Mac app**, which shows these steps). Safari unzips it into a
+   **Project Board** folder in Downloads, with **Read me first.txt** beside the app.
 2. Drag **Project Board** into **Applications** and double-click it.
-3. The app isn't from the App Store or signed by an identified developer, so macOS says it can't check it. Click
-   **Done**, open **System Settings → Privacy & Security**, scroll down, click **Open Anyway** next to "Project Board",
-   then **Open**. On macOS 14 and earlier, Control-click the app and choose **Open** instead. macOS asks only this once.
 
-Either app keeps its own storage, separate from your browser. Turn on sync first, then sign in to sync in the app, and
-your board comes along. Links to other sites open in your default browser; **File → Open in Browser** (⇧⌘O) opens the
-board itself there.
+The app isn't signed by Apple yet, so macOS asks once:
+
+1. When macOS says **"Project Board" Not Opened**, click **Done** (not Move to Trash).
+2. Open **System Settings → Privacy & Security**, scroll down to **Security**, and click **Open Anyway** next to
+   "Project Board". Enter your Mac password if it asks. The button stays for about an hour after step 1.
+3. Open **Project Board** again and click **Open Anyway** to confirm. From then on it opens normally.
+
+On macOS 14 and earlier, Control-click the app in Applications, choose **Open**, then click **Open**.
+
+Either app keeps its own storage, separate from your browser. Turn on sync first, then, on the app's welcome board,
+click **Bring your board** and sign in to sync with the same repository, and your board comes along. Links to other
+sites open in your default browser; **File → Open in Browser** (⇧⌘O) opens the board itself there.
 
 A fork builds its own: `npm run mac:build` with `PB_APP_URL=https://<you>.github.io/<repo>/` (and `PB_REPO=<you>/<repo>`),
 or push a `mac-v<version>` tag matching `mac/VERSION`, and the **Mac app** workflow attaches the zip to that release.
@@ -60,6 +67,10 @@ You need a GitHub account. The app talks only to `api.github.com`, and only afte
 The easy way: open **Settings → Sync** (or the first-run tour's Sync stop) and click **Set up sync**. Five short cards
 open GitHub's pages with the name and permission already filled in, take the repo's link and the token, and test both
 before turning sync on. The steps below are the same thing by hand.
+
+Already syncing, and opening the board on a new Mac, a new browser, or in the Mac app? Its welcome board has
+**Bring your board**: it goes straight to signing in with the repository you already have (or **Restore from a backup
+file…**).
 
 ### 1. Create the private data repo
 
