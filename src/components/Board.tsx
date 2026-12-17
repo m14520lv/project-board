@@ -125,7 +125,10 @@ function gripHint(title: string) {
   if (!toasts.update(hintToast, message)) hintToast = toasts.show(message);
 }
 
-export function Board({ settings, now }: BoardProps) {
+/** Memoized: App re-renders on every overlay, and a Board render re-renders each card's AnimatePresence below it. */
+export const Board = memo(BoardView);
+
+function BoardView({ settings, now }: BoardProps) {
   const ids = useBoard(useShallow((s) => (s.board ? liveProjects(s.board).map((p) => p.id) : [])));
   const isMobile = useMediaQuery(MOBILE_QUERY);
   const container = useRef<HTMLDivElement>(null);
