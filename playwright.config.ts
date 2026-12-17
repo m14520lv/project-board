@@ -13,7 +13,9 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: isCI,
   retries: 0,
-  workers: isCI ? 2 : undefined,
+  // Most of a test's time is spent waiting on real animations and timers, not CPU, so locally more workers than
+  // Playwright's default (half the cores) finish sooner. CI stays at 2 per job (D-106).
+  workers: isCI ? 2 : '80%',
   reporter: isCI ? [['github'], ['html', { open: 'never' }]] : [['list']],
   snapshotPathTemplate: '{testDir}/__screenshots__/{testFilePath}/{arg}-{projectName}{ext}',
   expect: {

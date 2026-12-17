@@ -122,7 +122,7 @@ Choices the spec didn't cover, or where two parts of the spec (or `SPEC.md` and 
 | [D-103](#d-103) | Every-control test | 2026-12-07 | Active |
 | [D-104](#d-104) | Demo Settings | 2026-12-07 | Active |
 | [D-105](#d-105) | Masonry before the stylesheet applies | 2026-12-07 | Active |
-| [D-106](#d-106) | Faster CI | 2026-12-07 | Active |
+| [D-106](#d-106) | Faster CI | 2026-12-07 | Updated by D-189 |
 | [D-107](#d-107) | Card drop reads the latest target | 2026-12-07 | Active |
 | [D-108](#d-108) | Generic app, private bridge | 2026-12-07 | Updated by D-148 |
 | [D-109](#d-109) | Background refreshes, deterministic imports | 2026-12-07 | Active |
@@ -202,6 +202,7 @@ Choices the spec didn't cover, or where two parts of the spec (or `SPEC.md` and 
 | [D-186](#d-186) | First-load budget 240 → 244 kB | 2026-12-17 | Active |
 | [D-187](#d-187) | The Mac app gets push-to-talk voice: a global shortcut, a floating Liquid Glass panel with live words and action cards, login launch to the menu bar, and the bridge as a native client (§19.6) | 2026-12-17 | Updated by D-188 |
 | [D-188](#d-188) | Voice contract fixes between the bridge, the board, and the Mac app, and the Mac app 1.1.0 | 2026-12-17 | Active |
+| [D-189](#d-189) | Faster test runs without changing what any test checks: per-folder isolation in Vitest, more local Playwright workers, and CI shards sized per browser (updates D-106) | 2026-12-17 | Active |
 
 ---
 
@@ -1235,7 +1236,7 @@ On a WebKit reload, the board can lay out before the CSS size tokens resolve. Th
 
 ### D-106 · Faster CI
 
-*Recorded 2026-12-07 · Active · supersedes or updates [D-44](#d-44)*
+*Recorded 2026-12-07 · Active · updated by [D-189](#d-189) (shards per browser) · supersedes or updates [D-44](#d-44)*
 
 *User, 2026-12-07:* cut CI time as much as possible. E2E took 10 of the 11.5 minutes on one runner with 2 workers. It now runs as 12 parallel jobs (Chromium and WebKit, each split 6 ways with `--shard`), and each job installs only its own browser. The checks job (registry guard, secret scan, typecheck, unit tests, Pages build) runs alongside them. Deploy still waits for every job. Retries stay at 0 and workers per job stay at 2, so the gate is as strict as before. The shared axe helper now waits for toasts to finish fading before it scans, because a different shard mix caught one mid-fade. E2E jobs run in the official Playwright image (`mcr.microsoft.com/playwright`, pinned to the repo's Playwright version, with a check that fails if they drift), so there's no apt or browser download. Two jobs once sat 15 minutes on a slow Ubuntu package mirror. Each E2E job has a 10-minute timeout.
 
@@ -2308,3 +2309,21 @@ Voice and notes add 2.8 kB gzipped to the first load (239.8 → 242.6 kB, measur
 - **The flaky Chromium perf test wasn't voice.** It failed the same way on commits before voice. Opening Settings re-rendered the whole board: `App` re-renders on every overlay, and `Board` wasn't memoized, so its `AnimatePresence` re-rendered every card's presence and every row's layout measurer (9,676 components; 176 after `memo`). The largest task on opening Settings at 4× CPU throttling went from 126–219 ms to 89–95 ms. CI then still caught one 305 ms task in the first ⌘K search: `fold` normalized every character of every item and status on each keystroke (millions of tiny strings on that board). Plain ASCII now takes `toLowerCase()`, which folds identically (a unit test checks all 128 characters both ways); folding 50,000 strings went from 160 ms to 3 ms, and typing a search at 4× went from 17 long tasks (up to 118 ms) to 3–4 (up to 70 ms). The test is unchanged.
 - **A scripted run against a real local bridge.** `PB_VOICE_BRIDGE=live` with `PB_BRIDGE_URL` runs the Mac app's script against a test bridge: real pairing (the harness approves), status, a WAV clip to the accurate pass, and intent. It never sends: `send` steps are skipped, and the token isn't kept in the Keychain.
 - **Mac app 1.1.0.** The release notes and Read me first.txt name the four permissions (Microphone, Speech Recognition, Accessibility for Right Option, Open at login) and say that, being ad-hoc signed, an update may ask for them again.
+
+---
+
+## Test suite speed (2026-12-17)
+
+<a id="d-189"></a>
+
+### D-189 · Faster test runs without changing what any test checks: per-folder isolation in Vitest, more local Playwright workers, and CI shards sized per browser (updates D-106)
+
+*Recorded 2026-12-17 · Active · supersedes or updates [D-106](#d-106)*
+
+*Concern:* the suites had grown to 819 unit tests and 962 E2E runs across two engines. Measured first on this Mac (14 cores, shared with other work, so the E2E numbers are rough) and from CI's job timings. No test or assertion was removed or loosened; every guard (coverage at 100%, retries at 0, axe, the console guard, the perf gates) is unchanged. Choices made:
+
+- **Vitest: `src/logic` files share workers; the rest keep a fresh module registry per file.** About 85% of the run was module imports repeated for each of 57 files. `src/logic` is pure, and its one piece of module state (the date parser) is reset after each test by the file that sets it. The store and demo tests rely on fresh singletons, so they stay isolated (two Vitest projects). `npm run test`: 4.7 s → 2.7 s, the same 819 tests and coverage, and it passes with the file order shuffled. *Rejected:* `isolate: false` everywhere (the stores' module state would leak between files).
+- **Playwright locally: 80% of the cores** (11 on a 14-core Mac) instead of the default half. Most of a test's time is waiting on real animations, toasts, and timers, so the CPU sat at about a quarter busy. `npm run e2e` (Chromium and WebKit, visual included): 378 s → 311 s. The baseline run also had two WebKit failures under load; the run after had none.
+- **CI: WebKit is split 7 ways and Chromium 5, still 12 jobs.** The same tests take WebKit about half as long again: in the last runs its six shards took 135–250 s of test time against Chromium's 86–182 s, so the slowest WebKit shard set the wall time. Per-job workers stay at 2 and retries at 0, as D-106 set. *Rejected:* 3 workers per job (more load per runner than the timing guards were checked against), and more jobs (more of the account's concurrent runners for each push).
+- **Not changed:** the fixed waits in `e2e/perf.spec.ts` (they are the window in which nothing may happen), the production build before E2E (under 1 s), and the per-test fixtures (they are what keeps tests independent).
+- **A determinism fix:** the sync spec's "Change keeps the saved token" pressed Next twice in a row, and under load the second press could land on the card that was leaving, so the flow stayed on the token step. It now waits for that step's heading first, as the shared `connect` helper already does.

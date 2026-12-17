@@ -658,6 +658,7 @@ test.describe('setup cards (D-156)', () => {
 
     await s.getByRole('button', { name: 'Change' }).click();
     await s.getByRole('button', { name: 'Next' }).click();
+    await expect(s.getByRole('heading', { name: 'Make a token for it' })).toBeVisible();
     await s.getByRole('button', { name: 'Next' }).click();
     await expect(s.getByLabel('Token', { exact: true })).toHaveAttribute('placeholder', 'Keep ••••wxyz, or paste a new one');
     await s.getByRole('button', { name: 'Test & turn on sync' }).click();
