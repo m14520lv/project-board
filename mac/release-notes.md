@@ -1,5 +1,14 @@
 A small Mac app that opens the board in its own window, with a Dock icon, menus, and ⌘ shortcuts. It runs on Safari's engine and uses the same site, so sync and the bridge work as they do in Safari. Apple silicon and Intel, macOS 13 or later.
 
+**New in 1.2: more you can say**
+
+- **Ask about your board.** Hold the shortcut and ask, for example, "what's overdue?" or "what's on for tomorrow?". The panel answers from your board in a line or two, with links to the cards and items it names; click one to jump to it. Answers stay in the panel and are never stored.
+- **Reply in a thread.** Say "reply to Sam's last message: sounds good". The panel shows Sam's message above your reply, so you can check it's the right one. Nothing is sent until you click **Send** or say "send it", and Undo works as before.
+- **Dictate into the board.** Click into an item, a card title, a status, a note, or the search box, then hold the shortcut: your words are typed into that field. The panel says "Dictating into…" so you know where they go.
+- **Recent transcripts.** The last 20 things you said are kept on this Mac only, so you can copy one, use it again, or delete it. Open them with **⌘Y** while the panel is open, the clock button in the panel, or **Voice Settings…**. They're never synced or backed up, and turning off **Keep my last 20 transcripts on this Mac** in Voice Settings stops keeping them and deletes them.
+
+Asking about your board and thread replies need the latest Project Board Bridge. If the panel says the bridge needs an update, click **Update now** in Project Board's Settings.
+
 **New in 1.1: voice**
 
 Hold **Right Option** anywhere, say what you want, and let go. A small panel shows your words as you speak, then turns them into a Slack message, a to-do, a note, or a status draft. Nothing is sent or added until you click **Send** or **Add**, and a sent message can be undone for a few seconds. Voice needs the Project Board Bridge on this Mac: choose **Voice Settings…** in the app's menu bar icon and click **Connect**.
