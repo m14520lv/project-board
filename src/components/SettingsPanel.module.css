@@ -26,9 +26,16 @@
 }
 
 .head {
+  position: sticky;
+  z-index: 1;
+  top: calc(-1 * var(--space-4));
   display: flex;
+  flex-shrink: 0;
   align-items: center;
   justify-content: space-between;
+  margin: calc(-1 * var(--space-4)) calc(-1 * var(--space-5)) 0;
+  padding: var(--space-4) var(--space-5) var(--space-2);
+  background: var(--surface);
 }
 
 .title {
@@ -151,6 +158,11 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
+}
+
+.buttons .button {
+  flex: 1 1 auto;
+  justify-content: center;
 }
 
 .button {

@@ -4,6 +4,26 @@ Screenshot review loop (SPEC §14.4), run after every milestone with at least 2 
 
 ---
 
+## Voice extras: ask, thread replies, dictation, history (2026-12-17, D-190 to D-193)
+
+### Pass 1
+States: the Mac panel through `PB_VOICE_SCRIPT` against FakeBridge and FakeBoard: dictating into a focused board field, and the "Typed into" toast; an answer from the board with two refs, and the same question against an older bridge; a thread reply with the quoted original, and the "Replied to" toast; history with entries, empty, and turned off. Light and dark. Panel shots are drawn from the panel's own views (`"capture":"views"`), so nothing else on the screen ends up in them. On the web: the board after `__pbVoice.jump` flashes a row, and after `insertText` in a row being edited. Chromium and WebKit.
+
+| # | Checklist item | Finding | Fix |
+|---|---|---|---|
+| 1 | Nothing competes with DO TODAY / ADDRESS | The answer card's Copy was a full labeled button in the card header, louder than the answer itself. | A small icon button with a tooltip and a label for VoiceOver. |
+| 2 | Gray by default | History's Clear all was a filled button, as loud as Use again. | Plain gray text button; it still asks nothing, since entries live only on this Mac and the list says so. |
+| 3 | Clear words | A ref chip read "Send the beta invite listSpring launch ↗", with the item and its card run together. | "Send the beta invite list · Spring launch ↗", with the card in the quieter gray. |
+
+### Pass 2
+Re-shot every state. Clean in light and dark. Checked and kept: the thread quote is a gray bar and gray text, so the editable reply stays the ink element; "Reply not found" pairs the orange with the warning icon and the words; the history button sits beside ×, with ⌘Y in its tooltip; nothing animates layout. axe: no serious violations in the e2e accessibility checks (Chromium and WebKit).
+
+### End of session: the demo board
+`?demo=1` in light and dark at 1440 and 390, plus Settings (and Settings scrolled), the card menu, a tooltip, and a row hover. The three weakest details, all fixed:
+1. Settings' title and × scrolled away with a long sheet (noted at the end of the last session). The head now stays put at the top of the sheet on the sheet's own solid surface, so text scrolling under it doesn't show through.
+2. Backup's two buttons wrapped onto two lines of different widths at 380 px. In the Backup row they now share the line, and when they wrap each fills it, with its label centered.
+3. A collapsed card's "4 open" line is the only way to open the card again, but it didn't look clickable. A small gray chevron now follows the count.
+
 ## Voice: the three sides together (2026-12-17, D-188)
 
 ### Pass 1

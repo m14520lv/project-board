@@ -1,4 +1,4 @@
-import { AlertTriangle, Clock, GripHorizontal } from 'lucide-react';
+import { AlertTriangle, ChevronDown, Clock, GripHorizontal } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { memo, useContext, useEffect, useRef, type CSSProperties } from 'react';
 import { usePlanContext } from '../../hooks/usePlan';
@@ -94,6 +94,7 @@ export const Card = memo(function Card({ project, settings, now }: CardProps) {
           onClick={() => useBoard.getState().commit((b, t) => setCollapsed(b, project.id, false, t))}
         >
           {projectSummary(project, ctx)}
+          <ChevronDown size={12} strokeWidth={1.75} aria-hidden="true" />
         </motion.button>
       ) : (
         <motion.div key="items" initial={fadeIn} animate={{ opacity: 1, transition: { duration: dur.fast, ease: easeOut } }}>

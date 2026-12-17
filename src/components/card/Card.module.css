@@ -211,7 +211,10 @@
 
 /* A collapsed card's summary reads as a subtitle of the header, so it has no divider (§5.6). */
 .summary {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  width: fit-content;
   margin-top: 2px;
   padding: 0;
   border: 0;
