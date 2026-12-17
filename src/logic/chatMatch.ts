@@ -32,8 +32,11 @@ function weigh(into: Map<string, number>, list: readonly string[], weight: numbe
   for (const w of list) into.set(w, Math.max(into.get(w) ?? 0, weight));
 }
 
+/** What the ranking reads from a to-do. A voice note or to-do (§20) has only its text. */
+export type RankInput = Pick<ChatCommitment, 'text'> & Partial<Pick<ChatCommitment, 'context' | 'channelName' | 'topics'>>;
+
 /** The to-do's words, weighted: topics name the thing, the text says it, the context and channel hint at it. */
-function commitmentWords(c: ChatCommitment): Map<string, number> {
+function commitmentWords(c: RankInput): Map<string, number> {
   const bag = new Map<string, number>();
   weigh(bag, stems(c.context ?? ''), 1);
   weigh(bag, stems((c.channelName ?? '').replace(/[-_]+/g, ' ')).filter((w) => !CHANNEL_FILLER.has(w)), 2);
@@ -56,7 +59,7 @@ export interface CardRank {
 }
 
 /** Cards that share words with the to-do, best first; ties keep board order. Each shared word scores its lower weight. */
-export function rankCards(projects: readonly Project[], c: ChatCommitment): CardRank[] {
+export function rankCards(projects: readonly Project[], c: RankInput): CardRank[] {
   const bag = commitmentWords(c);
   const out: CardRank[] = [];
   for (const project of projects) {
@@ -68,7 +71,7 @@ export function rankCards(projects: readonly Project[], c: ChatCommitment): Card
   return out.sort((a, b) => b.score - a.score);
 }
 
-const leads = (ranked: readonly CardRank[], min: number, lead: number) =>
+export const leads = (ranked: readonly CardRank[], min: number, lead: number) =>
   ranked[0] && ranked[0].score >= min && ranked[0].score - (ranked[1]?.score ?? 0) >= lead ? ranked[0].project : null;
 
 /** The card to show the suggestion on without asking: a clear winner only. */

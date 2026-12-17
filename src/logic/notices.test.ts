@@ -25,4 +25,10 @@ describe('pickNotice (§9.1 notice budget)', () => {
     expect(pickNotice({ backup: true, 'bridge-too-old': true, 'bridge-login': true })).toBe('backup');
     expect(pickNotice({ 'bridge-too-old': true, 'bridge-login': true })).toBe('bridge-too-old');
   });
+
+  it('puts the voice offer last, behind every fault', () => {
+    expect(pickNotice({ 'voice-model': true })).toBe('voice-model');
+    expect(pickNotice({ 'voice-model': true, 'bridge-login': true })).toBe('bridge-login');
+    expect(NOTICE_PRIORITY.at(-1)).toBe('voice-model');
+  });
 });

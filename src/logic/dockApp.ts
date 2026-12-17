@@ -57,6 +57,10 @@ export function macAppDownloadUrl(location: { hostname: string; pathname: string
   return `https://github.com/${repo}/releases/latest/download/${MAC_APP_ASSET}`;
 }
 
+/** The release page behind that download, whose notes walk through the first open (D-182). */
+export const macAppReleaseUrl = (location: { hostname: string; pathname: string }): string =>
+  macAppDownloadUrl(location).replace(`/download/${MAC_APP_ASSET}`, '');
+
 /**
  * The Mac app is the recommended way (§19.6, §9.1); the browser's own Dock app is the one secondary line under it, in
  * the words of the browser this page is open in.

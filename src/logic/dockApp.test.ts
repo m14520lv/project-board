@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAC_APP_ASSET, PRIVACY_SETTINGS_URL, dockBrowser, dockLine, isMac, isMacApp, macAppDownloadUrl, showDockNudge } from './dockApp';
+import { MAC_APP_ASSET, PRIVACY_SETTINGS_URL, dockBrowser, dockLine, isMac, isMacApp, macAppDownloadUrl, macAppReleaseUrl, showDockNudge } from './dockApp';
 
 const SAFARI = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.1 Safari/605.1.15';
 const CHROME = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36';
@@ -37,6 +37,12 @@ describe('isMacApp', () => {
     expect(dockBrowser(MAC_APP)).toBe('safari');
     expect(isMac({ userAgent: MAC_APP, maxTouchPoints: 0 })).toBe(true);
     for (const ua of [SAFARI, CHROME, FIREFOX, 'Mozilla/5.0 NotProjectBoardMac/1.0']) expect(isMacApp(ua)).toBe(false);
+  });
+});
+
+describe('macAppReleaseUrl', () => {
+  it('is the latest release page of the same repo', () => {
+    expect(macAppReleaseUrl({ hostname: 'm14520lv.github.io', pathname: '/project-board/' })).toBe('https://github.com/m14520lv/project-board/releases/latest');
   });
 });
 
