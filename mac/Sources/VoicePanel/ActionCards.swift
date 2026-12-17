@@ -27,10 +27,11 @@ struct ActionCardView: View {
 
     private var kind: (icon: String, title: String) {
         switch item.action {
-        case .slack: return ("paperplane", "Slack message")
+        case .slack: return item.thread == nil ? ("paperplane", "Slack message") : ("arrowshape.turn.up.left", "Reply in thread")
         case .todo: return ("checklist", "To-do")
         case .note: return ("note.text", "Note")
         case .statusDraft: return ("doc.text", "Status draft")
+        case .question: return ("text.bubble", "Question")
         }
     }
 
@@ -77,7 +78,17 @@ struct ActionCardView: View {
 
     @ViewBuilder private var content: some View {
         switch item.action {
+        case .slack where item.thread != nil:
+            if let thread = item.thread { ThreadQuote(thread: thread, place: item.to.labels.first) }
+            messageField(placeholder: "Reply")
         case .slack:
+            if let name = item.replyNotFound {
+                Label("Couldn’t find a message from \(name) to reply to. This sends as a new message.", systemImage: "exclamationmark.triangle.fill")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                    .labelStyle(WarningLabelStyle())
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             RecipientsField(item: $item, model: model)
             messageField(placeholder: "Message")
         case .todo:
@@ -88,6 +99,8 @@ struct ActionCardView: View {
             Text("Draft an update from what’s done since the last one. It opens on the card for you to check.")
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+        case .question:
+            EmptyView()
         }
         if case .failed(let reason, _) = item.state {
             Text(reason).font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
@@ -246,6 +259,37 @@ struct RecipientsField: View {
             let people = await actions.people(q)
             if !Task.isCancelled { found = people }
         }
+    }
+}
+
+/// The message a thread reply answers: who wrote it and where, then its first words, set off by a quiet bar.
+struct ThreadQuote: View {
+    var thread: SlackThread
+    var place: String?
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 9) {
+            RoundedRectangle(cornerRadius: 1.5, style: .continuous)
+                .fill(Color.secondary.opacity(0.35))
+                .frame(width: 3)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 4) {
+                    Text(thread.from ?? "Original message").font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
+                    if let place, place != thread.from {
+                        Text("·").foregroundStyle(.tertiary)
+                        Text(place).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                }
+                Text(thread.preview)
+                    .font(.system(size: 13))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(3)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Replying to \(thread.from ?? "a message"): \(thread.preview)")
     }
 }
 

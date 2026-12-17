@@ -71,6 +71,7 @@ if [ -n "${PB_SMOKE_URL:-}" ]; then
   grep -q '"mac":{"version":"[0-9.]*","voice":true}' "$tmp/smoke.log" || fail "smoke: window.projectBoardMac before the page's scripts"
   grep -q 'status menu: Start Voice,Open Board,Voice Settings…,Open at Login,Quit Project Board' "$tmp/smoke.log" || fail "smoke: menu bar menu"
   grep -q 'smoke voice: __pbVoice cards [0-9]' "$tmp/smoke.log" || fail "smoke: the board never offered window.__pbVoice to the app"
+  grep -q 'smoke voice: snapshot cards field yes' "$tmp/smoke.log" || fail "smoke: the board doesn't offer snapshot, focusedField, and insertText (§20.6, §20.7)"
 
   # A login launch: the menu bar icon only, no window, the board not loaded.
   PB_START_URL="$PB_SMOKE_URL" PB_TEST_STORE=$(uuidgen) PB_MENUBAR=1 "$app/Contents/MacOS/ProjectBoard" > "$tmp/menubar.log" 2>&1 &
@@ -91,5 +92,21 @@ if [ -n "${PB_SMOKE_URL:-}" ]; then
     'voice: phase review words 24 items 1' 'voice: phase onboarding' 'voice script: done'; do
     grep -q "$line" "$tmp/voice.log" || { cat "$tmp/voice.log"; fail "voice script: no '$line'"; }
   done
+
+  # §20.6–§20.9: dictation into a board field, an answer and its jump, an older bridge's 404, a thread reply, and the
+  # history file (0600, out of backups, gone when cleared).
+  PB_VOICE_SCRIPT="$here/Tests/voice-extras.json" "$app/Contents/MacOS/ProjectBoard" > "$tmp/extras.log" 2>&1 &
+  pid=$!
+  for _ in $(seq 1 120); do grep -q 'voice script: done' "$tmp/extras.log" && break; sleep 0.5; done
+  kill "$pid" 2>/dev/null || true
+  wait "$pid" 2>/dev/null || true
+  for line in 'voice: dictating item' 'voice: typed' 'voice: answer 2' 'voice: jump c-launch' \
+    'voice: notice Asking about your board needs a newer bridge' 'voice: card slack thread in #launch' \
+    'voice: card slack to Pat Kim reply not found' 'voice: sent thread' 'voice: history 4' \
+    'voice: history file 600 no-backup entries 4 typed 1' 'voice: history file 600 no-backup entries 3 typed 1' 'voice: reuse' \
+    'voice: history cleared' 'voice: history file none' 'voice: history 0' 'voice script: done'; do
+    grep -q "$line" "$tmp/extras.log" || { cat "$tmp/extras.log"; fail "voice extras script: no '$line'"; }
+  done
+  if grep -q 'Sounds good\|receipt email\|due today' "$tmp/extras.log"; then fail "voice extras script: a transcript or message reached the log"; fi
 fi
 echo "mac/test-build.sh: all checks passed ($((size / 1024)) KB zip, $archs)"

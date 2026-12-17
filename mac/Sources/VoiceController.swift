@@ -12,6 +12,12 @@ protocol BoardAccess: AnyObject {
     func boardCards() async -> [BoardCard]
     func boardApply(_ action: [String: Any]) async -> (ok: Bool, cardTitle: String?)
     func showBoard()
+    /// A compact board for one question, built when asked and never kept (§20.6).
+    func boardSnapshot() async -> [String: Any]?
+    func boardJump(_ ref: [String: Any]) async -> Bool
+    /// The board text field with focus, only while the board window is the one you're typing in (§20.7).
+    func focusedField() async -> DictationField?
+    func insertText(_ text: String) async -> Bool
 }
 
 /// Audio-queue state: the silence detector lives with the samples.
@@ -50,11 +56,26 @@ final class VoiceController: PanelActions {
     private let settingsState = SettingsState()
     private let allowWindow = AllowWindow()
     private var pairTask: Task<Void, Never>?
+    var fieldTask: Task<DictationField?, Never>?
+    private let historyStore: HistoryStore
+    private var history = TranscriptHistory()
 
     init(bridge: VoiceBridge) {
         self.bridge = bridge
         machine = HotKeyMachine(mode: VoiceSettings.shared.mode)
+        // A scripted run keeps its history in a throwaway folder, never the person's own.
+        historyStore = Config.voiceScripted
+            ? HistoryStore(folder: FileManager.default.temporaryDirectory.appendingPathComponent("pb-voice-test-\(UUID().uuidString)/Voice"))
+            : .standard(bundleID: Bundle.main.bundleIdentifier ?? "project-board")
         model.actions = self
+        if settings.keepHistory { history = historyStore.load() }
+        model.history = history.entries
+        model.historyOn = settings.keepHistory
+        settings.$keepHistory.dropFirst().sink { [weak self] on in
+            guard let self else { return }
+            if !on { self.clearHistory() }
+            self.model.historyOn = on
+        }.store(in: &subscriptions)
     }
 
     private var now: TimeInterval { ProcessInfo.processInfo.systemUptime }
@@ -66,6 +87,7 @@ final class VoiceController: PanelActions {
         hotkeys.onUp = { [weak self] in self?.key(.up(self?.now ?? 0)) }
         hotkeys.onOtherKey = { [weak self] in self?.key(.otherKey(self?.now ?? 0)) }
         hotkeys.onEscape = { [weak self] in self?.escape() }
+        hotkeys.onHistory = { [weak self] in self?.toggleHistory() }
         hotkeys.install(settings.shortcut)
         settings.$shortcut.dropFirst().sink { [weak self] s in self?.hotkeys.install(s) }.store(in: &subscriptions)
         settings.$mode.dropFirst().sink { [weak self] m in
@@ -130,9 +152,10 @@ final class VoiceController: PanelActions {
             model.reset()
             model.phase = .listening
             cardsTask = Task { [weak self] in await self?.board?.boardCards() ?? [] }
+            watchForField()
         }
         panel.show()
-        hotkeys.setEscape(true)
+        hotkeys.setPanelKeys(true)
         statusMenu?.setRecording(true)
         if !command { PanelController.announce("Listening") }
         Task { await refreshStatus() }
@@ -183,6 +206,19 @@ final class VoiceController: PanelActions {
         }
     }
 
+    /// A board text field with focus when the shortcut went down: the words are typed there instead of becoming
+    /// actions, and the cloud engine hears which field it is.
+    func watchForField() {
+        fieldTask = Task { [weak self] in await self?.board?.focusedField() }
+        Task { [weak self] in
+            guard let field = await self?.fieldTask?.value, let self, self.model.phase == .listening else { return }
+            self.model.dictation = field
+            if let session = self.session { self.audioQueue.async { session.setField(field.context) } }
+            PanelController.announce("Dictating into \(field.label)")
+            self.log("voice: dictating \(field.kind)")
+        }
+    }
+
     private func stopAudio() {
         capture.stop()
         ticker?.invalidate()
@@ -216,6 +252,7 @@ final class VoiceController: PanelActions {
         Task {
             let cards = await cardsTask?.value ?? []
             self.cards = cards
+            if self.model.dictation == nil, let field = await self.fieldTask?.value { self.model.dictation = field }
             let accurate: FinalEngine? = settings.accurateFinal && bridge.isPaired && (status?.accurate.map { $0.state == "ready" } ?? true)
                 ? BridgeAccurateEngine(bridge: bridge) : nil
             let final = await session.finishTranscript(accurate: accurate, terms: cards.map(\.title))
@@ -259,8 +296,57 @@ final class VoiceController: PanelActions {
             showNotice("Didn’t catch that. Try again.", isError: false)
             return scheduleHide(after: 1.6)
         }
+        remember(final.text)
+        if let field = model.dictation {
+            Task { await self.type(final.text, into: field) }
+            return
+        }
         PanelController.announce(final.text)
-        Task { await self.intent(final.text) }
+        Task { await self.route(final.text) }
+    }
+
+    /// A clear question goes to ask; anything else to intent, which can still mark it a question.
+    private func route(_ text: String) async {
+        if Question.isQuestion(text) { await ask(text) } else { await intent(text) }
+    }
+
+    private func type(_ text: String, into field: DictationField) async {
+        if await board?.insertText(text) == true {
+            log("voice: typed")
+            PanelController.announce("Typed into \(field.label)")
+            withAnimation(Motion.fade) { showToast(Toast(text: "Typed into \(field.label)", undo: nil, until: Date().addingTimeInterval(1.4))) }
+        } else {
+            showNotice("Couldn’t type into \(field.label). Click into it and try again, or copy the text.", isError: true, copy: text)
+        }
+    }
+
+    private func ask(_ text: String) async {
+        guard bridge.isPaired else {
+            return showNotice("Connect the bridge in Voice Settings to ask about your board.", isError: false, copy: text)
+        }
+        withAnimation(Motion.fade) { model.asking = true }
+        PanelController.announce("Looking at your board")
+        log("voice: asking")
+        guard let snapshot = await board?.boardSnapshot() else {
+            model.asking = false
+            return showNotice("Couldn’t read the board. Open it and try again.", isError: true, copy: text)
+        }
+        do {
+            let answer = try await bridge.ask(question: text, board: snapshot)
+            withAnimation(Motion.pick(NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)) {
+                model.asking = false
+                model.answer = answer
+            }
+            PanelController.announce(answer.answer)
+            log("voice: answer \(answer.refs.count)")
+        } catch let error as BridgeError {
+            model.asking = false
+            let words = error == .http(404, "not_found") ? "Asking about your board needs a newer bridge. Update it from Project Board’s Settings." : error.words
+            showNotice(words, isError: true, copy: text)
+        } catch {
+            model.asking = false
+            showNotice("Couldn’t get an answer from that.", isError: true, copy: text)
+        }
     }
 
     private func intent(_ text: String) async {
@@ -268,8 +354,11 @@ final class VoiceController: PanelActions {
             return showNotice("Connect the bridge in Voice Settings to turn this into actions.", isError: false, copy: text)
         }
         do {
-            let actions = try await bridge.intent(transcript: text, cards: cards)
-            show(actions: actions, transcript: text)
+            let all = try await bridge.intent(transcript: text, cards: cards)
+            let actions = all.filter { $0 != .question }
+            guard actions.count < all.count else { return show(actions: actions, transcript: text) }
+            if !actions.isEmpty { show(actions: actions, transcript: text) }
+            await ask(text)
         } catch let error as BridgeError {
             showNotice(error.words, isError: true, copy: text)
         } catch {
@@ -292,9 +381,12 @@ final class VoiceController: PanelActions {
         PanelController.announce(words)
         log("voice: review \(actions.count)")
         for item in actions.map({ ActionItem($0, cards: cards) }) {
-            if item.isSlack {
+            if item.thread != nil {
+                log("voice: card slack thread in \(item.to.labels.joined(separator: ", "))")
+            } else if item.isSlack {
                 let blocked = item.to.blocker(text: item.text).map { " blocked: \($0)" } ?? ""
-                log("voice: card slack to \(item.to.labels.joined(separator: ", "))\(blocked)")
+                let missing = item.replyNotFound == nil ? "" : " reply not found"
+                log("voice: card slack to \(item.to.labels.joined(separator: ", "))\(blocked)\(missing)")
             } else {
                 log("voice: card \(item.action.json["type"] as? String ?? "") on \(item.cardTitle ?? "Inbox")")
             }
@@ -361,7 +453,7 @@ final class VoiceController: PanelActions {
     func send(_ id: UUID) {
         guard let i = model.index(id), case .slack = model.items[i].action, model.items[i].state == .pending || isFailed(i) else { return }
         let item = model.items[i]
-        guard case .slack(let to, let text) = item.edited else { return }
+        guard case .slack(let to, let text, let thread, _) = item.edited else { return }
         if let blocker = item.to.blocker(text: text) {
             // "Send it" while a name is unmatched: say why instead of sending to fewer people than were asked for.
             withAnimation(Motion.fade) { model.items[i].askedToSend = true }
@@ -372,18 +464,19 @@ final class VoiceController: PanelActions {
         model.items[i].state = .working
         Task {
             do {
-                let result = try await bridge.send(to: to, text: text, clientId: item.id.uuidString)
+                let result = try await bridge.send(to: to, text: text, clientId: item.id.uuidString, threadTs: thread?.ts)
                 guard let j = model.index(id) else { return }
                 if result.ok, let channel = result.channel, let ts = result.ts {
                     let until = max(result.undoUntil ?? Date().addingTimeInterval(8), Date().addingTimeInterval(2))
                     model.items[j].state = .sent(channel: channel, ts: ts, until: until)
                     PanelController.announce("Sent")
-                    log("voice: sent")
+                    log(thread == nil ? "voice: sent" : "voice: sent thread")
                     try? await Task.sleep(nanoseconds: 900_000_000)
                     let names = to.labels.joined(separator: ", ")
+                    let words = thread.map { "Replied to \($0.from ?? names)" } ?? (names.isEmpty ? "Sent" : "Sent to \(names)")
                     withAnimation(Motion.pick(NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)) {
                         model.items.removeAll { $0.id == id }
-                        showToast(Toast(text: names.isEmpty ? "Sent" : "Sent to \(names)", undo: (channel, ts), until: until))
+                        showToast(Toast(text: words, undo: (channel, ts), until: until))
                     }
                 } else {
                     model.items[j].state = .failed(VoiceWords.sendFailure(result.reason), link: result.fallback?.deepLink)
@@ -478,6 +571,8 @@ final class VoiceController: PanelActions {
 
     private func checkDone() {
         guard model.phase == .review || model.phase == .notice else { return }
+        // An answer, or one still coming, stays until it's closed.
+        if model.answer != nil || model.asking { return }
         if model.items.contains(where: { $0.state == .pending || $0.state == .working }) || model.toast != nil { return }
         if model.items.contains(where: { if case .failed = $0.state { return true } else { return false } }) { return }
         scheduleHide(after: 1.0)
@@ -500,6 +595,8 @@ final class VoiceController: PanelActions {
             machine = HotKeyMachine(mode: settings.mode)
         }
         commandMode = false
+        fieldTask?.cancel()
+        fieldTask = nil
         permissionTimer?.invalidate()
         permissionTimer = nil
         pollTask?.cancel()
@@ -508,7 +605,7 @@ final class VoiceController: PanelActions {
         model.toast = nil
         model.phase = .hidden
         model.reset()
-        hotkeys.setEscape(false)
+        hotkeys.setPanelKeys(false)
         panel.hide()
         log("voice: closed")
     }
@@ -519,10 +616,85 @@ final class VoiceController: PanelActions {
         }
         withAnimation(Motion.fade) { model.notice = Notice(text: text, isError: isError, copy: copy) }
         panel.show()
-        hotkeys.setEscape(true)
+        hotkeys.setPanelKeys(true)
         PanelController.announce(text)
         log("voice: notice \(text)")
     }
+
+    // MARK: Answers and history
+
+    func jump(_ ref: AskRef) {
+        Task {
+            if await board?.boardJump(ref.json) == true {
+                log("voice: jump \(ref.cardId)")
+                board?.showBoard()
+            } else {
+                showNotice("That isn’t on the board anymore.", isError: false)
+            }
+        }
+    }
+
+    private func remember(_ text: String) {
+        guard settings.keepHistory else { return }
+        history.add(text)
+        historyStore.save(history)
+        model.history = history.entries
+    }
+
+    private func toggleHistory() {
+        if model.phase == .history { close() } else { showHistory() }
+    }
+
+    func showHistory() {
+        guard !machine.isRecording, model.phase != .onboarding else { return }
+        hideTask?.cancel()
+        toastTask?.cancel()
+        model.toast = nil
+        model.reset()
+        model.history = history.entries
+        model.historyOn = settings.keepHistory
+        model.phase = .history
+        panel.show()
+        hotkeys.setPanelKeys(true)
+        PanelController.announce("Recent transcripts")
+        log("voice: history \(history.entries.count)")
+    }
+
+    /// Runs an earlier transcript again, as if it had just been said: actions, an answer, never a dictation.
+    func reuse(_ id: UUID) {
+        guard let entry = history.entries.first(where: { $0.id == id }) else { return }
+        model.reset()
+        model.transcript.settle(final: entry.text)
+        model.words = model.transcript.words
+        model.source = .accurate
+        model.phase = .review
+        model.toast = nil
+        hideTask?.cancel()
+        panel.show()
+        hotkeys.setPanelKeys(true)
+        log("voice: reuse")
+        Task {
+            if cards.isEmpty { cards = await board?.boardCards() ?? [] }
+            await route(entry.text)
+        }
+    }
+
+    func deleteHistory(_ id: UUID) {
+        history.remove(id)
+        historyStore.save(history)
+        withAnimation(Motion.pick(NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)) { model.history = history.entries }
+        log("voice: history deleted")
+    }
+
+    func clearHistory() {
+        history.clear()
+        historyStore.delete()
+        withAnimation(Motion.fade) { model.history = [] }
+        log("voice: history cleared")
+    }
+
+    /// Where the file is, for scripted runs to check it stays private. Never the contents.
+    var historyFile: URL { historyStore.file }
 
     // MARK: Status and footer
 
@@ -596,7 +768,7 @@ final class VoiceController: PanelActions {
         model.phase = .onboarding
         panel.show()
         panel.makeKey()
-        hotkeys.setEscape(true)
+        hotkeys.setPanelKeys(true)
         permissionTimer?.invalidate()
         permissionTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.refreshPermissions() }

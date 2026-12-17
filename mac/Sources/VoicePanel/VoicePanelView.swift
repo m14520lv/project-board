@@ -19,9 +19,18 @@ struct VoicePanelView: View {
                     OnboardingView(model: model)
                         .panelSurface(radius: PanelMetrics.outerRadius, id: "main", in: glass)
                         .transition(.opacity)
+                } else if model.phase == .history {
+                    HistoryView(model: model)
+                        .panelSurface(radius: PanelMetrics.outerRadius, id: "main", in: glass)
+                        .transition(.opacity)
                 } else {
                     TranscriptBubble(model: model)
                         .panelSurface(radius: PanelMetrics.outerRadius, id: "main", in: glass)
+                    if let answer = model.answer {
+                        AnswerCardView(answer: answer, model: model)
+                            .panelSurface(radius: PanelMetrics.cardRadius, id: "answer", in: glass)
+                            .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: -8)).combined(with: .scale(scale: 0.98, anchor: .top)))
+                    }
                     ForEach($model.items) { $item in
                         ActionCardView(item: $item, model: model)
                             .panelSurface(radius: PanelMetrics.cardRadius, id: item.id.uuidString, in: glass)
@@ -54,6 +63,15 @@ struct TranscriptBubble: View {
         VStack(alignment: .leading, spacing: 10) {
             StatusRow(model: model)
             LiveWordsView(model: model)
+            if model.asking {
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small).scaleEffect(0.7).frame(width: 14, height: 14)
+                    Text("Looking at your board…")
+                }
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+                .transition(.opacity)
+            }
             if let notice = model.notice { NoticeRow(notice: notice, model: model) }
             if model.commandListening {
                 Label("Say “send it”, “cancel”, or “change to …”", systemImage: "mic.fill")
@@ -83,14 +101,8 @@ struct StatusRow: View {
             if model.phase == .listening {
                 KeyCap("esc").accessibilityLabel("Press Escape to cancel")
             } else if model.phase != .refining {
-                Button { model.actions?.close() } label: {
-                    Image(systemName: "xmark").font(.system(size: 11, weight: .semibold)).frame(width: 22, height: 22)
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(.secondary)
-                .background(Circle().fill(Color.primary.opacity(0.06)))
-                .help("Close")
-                .accessibilityLabel("Close")
+                IconButton(icon: "clock.arrow.circlepath", label: "Recent transcripts (⌘Y)") { model.actions?.showHistory() }
+                CloseButton(model: model)
             }
         }
     }
@@ -98,11 +110,21 @@ struct StatusRow: View {
     @ViewBuilder private var status: some View {
         switch model.phase {
         case .listening:
-            Label { Text("Listening") } icon: { PulsingDot(level: model.level) }
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(.primary)
+            if let field = model.dictation {
+                Label { Text("Dictating into \(field.label)").lineLimit(1) } icon: { PulsingDot(level: model.level) }
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.primary)
+            } else {
+                Label { Text("Listening") } icon: { PulsingDot(level: model.level) }
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.primary)
+            }
         case .refining:
             Label("Refining…", systemImage: "sparkles")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(.secondary)
+        case .review where model.dictation != nil:
+            Label("Dictation", systemImage: "character.cursor.ibeam")
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(.secondary)
         case .review:

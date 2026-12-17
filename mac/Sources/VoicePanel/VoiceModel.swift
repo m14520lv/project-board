@@ -4,6 +4,8 @@ import SwiftUI
 
 enum VoicePhase: Equatable {
     case hidden, onboarding, listening, refining, review, notice
+    /// The last transcripts on this Mac (⌘Y or the clock button).
+    case history
 }
 
 enum ActionState: Equatable {
@@ -25,6 +27,10 @@ struct ActionItem: Identifiable, Equatable {
     var state: ActionState = .pending
     /// Send was asked for while something blocked it; the card then says why until it's fixed.
     var askedToSend = false
+    /// A reply in this thread: the original shows above the reply, and the conversation can't be changed.
+    var thread: SlackThread?
+    /// A reply was asked for but there was no message to answer: this goes to that person as a new message.
+    var replyNotFound: String?
 
     var isSlack: Bool {
         if case .slack = action { return true }
@@ -34,22 +40,24 @@ struct ActionItem: Identifiable, Equatable {
     /// The action with the person's edits.
     var edited: VoiceAction {
         switch action {
-        case .slack: return .slack(to: to.recipient, text: text)
+        case .slack: return .slack(to: to.recipient, text: text, thread: thread, replyNotFound: replyNotFound)
         case .todo(let card, _, let due, let repeats): return .todo(cardId: card, text: text, due: due, repeats: repeats)
         case .note(let card, _): return .note(cardId: card, text: text)
-        case .statusDraft: return action
+        case .statusDraft, .question: return action
         }
     }
 
     init(_ action: VoiceAction, cards: [BoardCard]) {
         self.action = action
         switch action {
-        case .slack(let recipient, let text):
+        case .slack(let recipient, let text, let thread, let replyNotFound):
             self.text = text
             to = SlackDraft(recipient)
+            self.thread = thread
+            self.replyNotFound = replyNotFound
         case .todo(_, let text, _, _), .note(_, let text):
             self.text = text
-        case .statusDraft:
+        case .statusDraft, .question:
             text = ""
         }
         if let id = action.cardId { cardTitle = cards.first { $0.id == id }?.title }
@@ -101,6 +109,11 @@ protocol PanelActions: AnyObject {
     func requestMic()
     func requestSpeech()
     func openAccessibility()
+    func jump(_ ref: AskRef)
+    func showHistory()
+    func reuse(_ id: UUID)
+    func deleteHistory(_ id: UUID)
+    func clearHistory()
 }
 
 @MainActor
@@ -117,6 +130,13 @@ final class VoiceModel: ObservableObject {
     /// Listening again for "send it", "cancel", or "change to …" after the cards show.
     @Published var commandListening = false
     @Published var permissions = Permissions()
+    /// The board field the words go into instead of becoming actions (§20.7).
+    @Published var dictation: DictationField?
+    /// Waiting for the answer to a spoken question, then the answer (§20.6).
+    @Published var asking = false
+    @Published var answer: AskAnswer?
+    @Published var history: [HistoryEntry] = []
+    @Published var historyOn = true
     weak var actions: PanelActions?
     var onHeight: ((CGFloat) -> Void)?
 
@@ -141,5 +161,8 @@ final class VoiceModel: ObservableObject {
         notice = nil
         engineNote = nil
         commandListening = false
+        dictation = nil
+        asking = false
+        answer = nil
     }
 }

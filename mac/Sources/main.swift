@@ -223,6 +223,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
 
     func showBoard() { showMain() }
 
+    func boardSnapshot() async -> [String: Any]? {
+        guard await waitForBoardVoice() else { return nil }
+        return await callPage("return window.__pbVoice.snapshot ? await window.__pbVoice.snapshot() : null;", [:]) as? [String: Any]
+    }
+
+    func boardJump(_ ref: [String: Any]) async -> Bool {
+        guard await waitForBoardVoice() else { return false }
+        let value = await callPage("return window.__pbVoice.jump ? await window.__pbVoice.jump(ref) : { ok: false };", ["ref": ref])
+        return Self.ok(value)
+    }
+
+    /// Never loads the board: dictation only applies to a board that's open, in front, with its web view focused.
+    @MainActor
+    func focusedField() async -> DictationField? {
+        guard let window, let webView, NSApp.isActive, window.isKeyWindow, !webView.isHidden,
+              (window.firstResponder as? NSView)?.isDescendant(of: webView) == true
+        else { return nil }
+        return DictationField(await callPage("return window.__pbVoice?.focusedField ? await window.__pbVoice.focusedField() : null;", [:]))
+    }
+
+    func insertText(_ text: String) async -> Bool {
+        let value = await callPage("return window.__pbVoice?.insertText ? await window.__pbVoice.insertText(text) : { ok: false };", ["text": text])
+        return Self.ok(value)
+    }
+
+    private static func ok(_ value: Any?) -> Bool {
+        let d = value as? [String: Any]
+        return (d?["ok"] as? Bool) == true || (d?["ok"] as? NSNumber)?.boolValue == true
+    }
+
     func boardVoiceReady() async -> Bool { await waitForBoardVoice() }
 
     /// True once the page exposes `window.__pbVoice` (within 10 s of asking).
@@ -658,6 +688,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
                 Task {
                     let cards = await self.boardVoiceReady() ? await self.boardCards() : nil
                     log("smoke voice: \(cards.map { "__pbVoice cards \($0.count)" } ?? "no __pbVoice")")
+                    let snapshot = await self.boardSnapshot()
+                    let field = await self.callPage("return typeof window.__pbVoice?.focusedField === 'function' && typeof window.__pbVoice?.insertText === 'function';", [:]) as? Bool
+                    log("smoke voice: snapshot \(snapshot?["cards"] is [Any] ? "cards" : "none") field \(field == true ? "yes" : "no")")
                     exit(0)
                 }
             }

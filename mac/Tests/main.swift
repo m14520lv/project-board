@@ -301,7 +301,7 @@ test("the bridge's own answers: an ISO undoUntil, unresolved names, and a refuse
     eq(sent.undoUntil, ISO8601DateFormatter.lenient("2027-01-15T08:00:10.123Z"))
     check(sent.undoUntil!.timeIntervalSince1970 > 1_800_000_000, "parsed, not dropped")
     let json = #"{"actions":[{"type":"slack_message","to":{"kind":"users","ids":["USAM"],"labels":["Sam Lee"],"unresolved":["Pat"]},"text":"Hi"}]}"#
-    guard case .slack(let to, _) = try JSONDecoder().decode(IntentAnswer.self, from: Data(json.utf8)).actions[0] else { return check(false, "slack") }
+    guard case .slack(let to, _, _, _) = try JSONDecoder().decode(IntentAnswer.self, from: Data(json.utf8)).actions[0] else { return check(false, "slack") }
     eq(to.unresolved, ["Pat"])
     let refused = try JSONDecoder().decode(SlackSendResult.self, from: Data(#"{"ok":false,"reason":"needs_connect"}"#.utf8))
     eq(refused.fallback, nil)
@@ -391,6 +391,8 @@ final class FakeEngine: LiveEngine {
     func feed(_ samples: [Int16]) { fed += samples }
     func stop() { stopped += 1; if let finalText { emit?(.final(finalText)) } }
     func cancel() { cancelled += 1 }
+    var field: [String: String]?
+    func setField(_ field: [String: String]) { self.field = field }
 }
 
 final class FakeFinal: FinalEngine {
@@ -528,6 +530,136 @@ test("cancel drops the clip and silences the engine") {
     eq(seen, 0)
     eq(apple.cancelled, 1)
     eq(s.clipSnapshot, [])
+}
+
+// MARK: Ask, threads, dictation, history (§20.6–§20.9)
+
+test("the dictation field reaches the live engine, and the engine it falls back to") {
+    let q = DispatchQueue(label: "t-field")
+    let cloud = FakeEngine("cloud live")
+    let apple = FakeEngine("apple")
+    let s = LiveSession(primary: cloud, fallback: { apple }, context: [], queue: q, onHypothesis: { _ in })
+    let field = DictationField(kind: "note", label: "Note on Launch")!.context
+    q.sync { s.start(); s.setField(field) }
+    eq(cloud.field, field)
+    cloud.emit?(.fallback("quota"))
+    drain(q)
+    eq(apple.field, field)
+}
+
+test("questions about the board go to ask; requests stay actions") {
+    for q in ["What's due today?", "what is due this week", "Which cards are late", "Did I promise Sam anything?",
+              "How many to-dos are on the launch", "Is the deck on the board", "Anything due tomorrow?",
+              "Could I see what's late?", "The launch is next week?"] {
+        check(Question.isQuestion(q), "question: \(q)")
+    }
+    for r in ["Tell Sam the deck is ready", "Add a to-do to call Dana", "Remind me to book the room?", "Can you tell Sam I'm late",
+              "Could you add a note on hiring?", "Reply to Sam's last message: sounds good", "Can I", "", "  ",
+              "Sam asked about the launch, tell him it's Friday?"] {
+        check(!Question.isQuestion(r), "not a question: \(r)")
+    }
+}
+
+test("intent's question marker and thread replies decode; an older bridge's slack action still does") {
+    let json = """
+    {"actions":[{"type":"question"},
+    {"type":"slack_message","to":{"kind":"channel","ids":["C1"],"labels":["#launch"]},"text":"Sounds good",
+     "thread":{"channel":"C1","ts":"1700000000.000100","preview":"Can you look at the deck?","from":"Sam Lee"}},
+    {"type":"slack_message","to":{"kind":"user","ids":["U1"],"labels":["Sam Lee"]},"text":"Hi","replyNotFound":"Sam Lee"},
+    {"type":"slack_message","to":{"kind":"user","ids":["U1"],"labels":["Sam Lee"]},"text":"Hi","thread":{"channel":"C1"}}]}
+    """
+    let a = try JSONDecoder().decode(IntentAnswer.self, from: Data(json.utf8)).actions
+    eq(a.count, 4)
+    eq(a[0], .question)
+    eq(a[0].cardId, nil)
+    eq(a[0].json["type"] as? String, "question")
+    guard case .slack(let to, _, let thread, nil) = a[1] else { return check(false, "thread reply") }
+    eq(to.ids, ["C1"])
+    eq(thread, SlackThread(channel: "C1", ts: "1700000000.000100", preview: "Can you look at the deck?", from: "Sam Lee"))
+    guard case .slack(_, _, nil, let missing) = a[2] else { return check(false, "reply not found") }
+    eq(missing, "Sam Lee")
+    guard case .slack(_, _, nil, nil) = a[3] else { return check(false, "a broken thread is dropped, the message kept") }
+    check(a[1].json["thread"] == nil, "the board never gets a thread")
+}
+
+test("ask answers: text and up to 5 refs; unreadable refs are dropped") {
+    let json = """
+    {"answer":"Two things are due today.","refs":[{"cardId":"p1","itemId":"i1","label":"Ship the form","cardTitle":"Checkout"},
+    {"cardId":"p2","itemId":null,"label":"Pricing"},{"itemId":"i9"},{"cardId":"p3","label":"c"},{"cardId":"p4","label":"d"},
+    {"cardId":"p5","label":"e"},{"cardId":"p6","label":"f"}]}
+    """
+    let a = try JSONDecoder().decode(AskAnswer.self, from: Data(json.utf8))
+    eq(a.answer, "Two things are due today.")
+    eq(a.refs.map(\.cardId), ["p1", "p2", "p3", "p4", "p5"])
+    eq(a.refs[0].id, "p1:i1")
+    eq(a.refs[1].id, "p2:")
+    eq(a.refs[0].json["itemId"] as? String, "i1")
+    check(a.refs[1].json["itemId"] is NSNull, "a card ref jumps to the card")
+    let bare = try JSONDecoder().decode(AskAnswer.self, from: Data(#"{"answer":"I don't see that on the board."}"#.utf8))
+    eq(bare.refs, [])
+    check((try? JSONDecoder().decode(AskAnswer.self, from: Data(#"{"refs":[]}"#.utf8))) == nil, "no answer is an error")
+}
+
+test("dictation fields: known kinds only, a label, and the cloud engine's field type") {
+    eq(DictationField(["kind": "item", "label": "Item on Launch"])?.contextType, "form")
+    eq(DictationField(kind: "title", label: "Card title")?.contextType, "form")
+    eq(DictationField(kind: "quickadd", label: "Quick add")?.contextType, "form")
+    eq(DictationField(kind: "status", label: "Status")?.contextType, "document")
+    eq(DictationField(kind: "draft", label: "Update draft")?.contextType, "document")
+    eq(DictationField(kind: "note", label: "Note")?.contextType, "comment")
+    eq(DictationField(kind: "search", label: "Search")?.contextType, "search")
+    eq(DictationField(kind: "text", label: "Text field")?.context, ["field_type": "unknown", "field_label": "Text field"])
+    eq(DictationField(kind: "password", label: "Token"), nil)
+    eq(DictationField(kind: "item", label: "  "), nil)
+    eq(DictationField(nil), nil)
+    eq(DictationField(["kind": "item"]), nil)
+    eq(DictationField(kind: "item", label: String(repeating: "x", count: 90))?.label.count, 60)
+}
+
+test("history: newest first, 20 at most, no empties, repeats move up, delete and clear") {
+    var h = TranscriptHistory()
+    let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+    for i in 0..<25 { h.add("note \(i)", at: t0.addingTimeInterval(Double(i))) }
+    eq(h.entries.count, 20)
+    eq(h.entries.first?.text, "note 24")
+    eq(h.entries.last?.text, "note 5")
+    eq(h.add("   "), nil)
+    h.add("note 10", at: t0.addingTimeInterval(100))
+    eq(h.entries.count, 20)
+    eq(h.entries.first?.text, "note 10")
+    eq(h.entries.filter { $0.text == "note 10" }.count, 1)
+    eq(h.add(String(repeating: "a", count: 5000), at: t0.addingTimeInterval(200))?.text.count, TranscriptHistory.maxText)
+    let id = h.entries[1].id
+    h.remove(id)
+    check(!h.entries.contains { $0.id == id }, "deleted")
+    let back = TranscriptHistory.decode(h.encoded())
+    eq(back, h)
+    eq(TranscriptHistory.decode(Data("not json".utf8)).entries, [])
+    h.clear()
+    eq(h.entries, [])
+}
+
+test("history file: 0700 folder, 0600 file, out of backups; empty deletes it") {
+    let fm = FileManager.default
+    let root = fm.temporaryDirectory.appendingPathComponent("pb-history-test-\(UUID().uuidString)")
+    defer { try? fm.removeItem(at: root) }
+    let store = HistoryStore(folder: root.appendingPathComponent("Voice"))
+    eq(store.load().entries, [])
+    var h = TranscriptHistory()
+    h.add("first")
+    check(store.save(h), "saved")
+    h.add("second")
+    check(store.save(h), "saved again over the old file")
+    eq(store.load().entries.map(\.text), ["second", "first"])
+    let fileMode = (try fm.attributesOfItem(atPath: store.file.path)[.posixPermissions] as? NSNumber)?.intValue
+    let dirMode = (try fm.attributesOfItem(atPath: store.folder.path)[.posixPermissions] as? NSNumber)?.intValue
+    eq(fileMode, 0o600)
+    eq(dirMode, 0o700)
+    eq(try store.file.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup, true)
+    eq(try fm.contentsOfDirectory(atPath: store.folder.path), ["history.json"], "no temp files left")
+    check(store.save(TranscriptHistory()), "saving nothing")
+    check(!fm.fileExists(atPath: store.file.path), "an empty history leaves no file")
+    check(HistoryStore.standard(bundleID: "io.example.board").folder.path.hasSuffix("Application Support/io.example.board/Voice"), "standard place")
 }
 
 print("\(count) checks, \(failures) failed")

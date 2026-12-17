@@ -4,7 +4,8 @@
 // - A single modifier (Right Option, the default) through NSEvent flagsChanged monitors. macOS delivers other apps' key
 //   events only to apps allowed under Privacy & Security → Accessibility, so until that's allowed the app also listens
 //   for ⌃⌥Space, and onboarding and Settings say so.
-// Esc is registered as a hot key only while a recording or the panel is up, so it's never taken from other apps at rest.
+// Esc and ⌘Y (history) are registered as hot keys only while a recording or the panel is up, so they're never taken
+// from other apps at rest.
 import AppKit
 import ApplicationServices
 import Carbon.HIToolbox
@@ -122,6 +123,7 @@ final class HotKeyCenter {
     var onUp: (() -> Void)?
     var onEscape: (() -> Void)?
     var onOtherKey: (() -> Void)?
+    var onHistory: (() -> Void)?
 
     private(set) var shortcut: Shortcut = .standard
     private var handler: EventHandlerRef?
@@ -131,7 +133,7 @@ final class HotKeyCenter {
     private var axObserver: NSObjectProtocol?
 
     private static let signature: OSType = 0x5042_7663  // 'PBvc'
-    private static let mainID: UInt32 = 1, fallbackID: UInt32 = 2, escapeID: UInt32 = 3
+    private static let mainID: UInt32 = 1, fallbackID: UInt32 = 2, escapeID: UInt32 = 3, historyID: UInt32 = 4
 
     /// True when the configured modifier-only shortcut can't work yet and ⌃⌥Space stands in.
     var usingFallback: Bool { shortcut.needsAccessibility && !Accessibility.trusted }
@@ -167,14 +169,19 @@ final class HotKeyCenter {
         modifierDown = false
     }
 
-    /// Esc as a global hot key, only while voice is on screen.
-    func setEscape(_ active: Bool) {
-        if active, refs[Self.escapeID] == nil {
+    /// Esc and ⌘Y as global hot keys, only while voice is on screen.
+    func setPanelKeys(_ active: Bool) {
+        setKey(Self.escapeID, UInt32(kVK_Escape), 0, active)
+        setKey(Self.historyID, UInt32(kVK_ANSI_Y), UInt32(cmdKey), active)
+    }
+
+    private func setKey(_ id: UInt32, _ code: UInt32, _ mods: UInt32, _ active: Bool) {
+        if active, refs[id] == nil {
             installHandler()
-            register(Self.escapeID, UInt32(kVK_Escape), 0)
-        } else if !active, let ref = refs[Self.escapeID] {
+            register(id, code, mods)
+        } else if !active, let ref = refs[id] {
             UnregisterEventHotKey(ref)
-            refs[Self.escapeID] = nil
+            refs[id] = nil
         }
     }
 
@@ -205,6 +212,7 @@ final class HotKeyCenter {
     private func hotKey(_ id: UInt32, pressed: Bool) {
         switch id {
         case Self.escapeID: if pressed { onEscape?() }
+        case Self.historyID: if pressed { onHistory?() }
         default: pressed ? onDown?() : onUp?()
         }
     }

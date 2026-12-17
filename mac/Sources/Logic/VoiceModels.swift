@@ -54,14 +54,18 @@ struct Recipient: Codable, Equatable {
 }
 
 enum VoiceAction: Equatable {
-    case slack(to: Recipient, text: String)
+    /// `thread`: a reply in that thread (§20.8). `replyNotFound`: a reply was asked for but there was no message to
+    /// answer, so this is a new message to that person.
+    case slack(to: Recipient, text: String, thread: SlackThread? = nil, replyNotFound: String? = nil)
     case todo(cardId: String?, text: String, due: String?, repeats: String?)
     case note(cardId: String?, text: String)
     case statusDraft(cardId: String)
+    /// The speaker asked about the board; `POST /voice/ask` answers it.
+    case question
 
     var cardId: String? {
         switch self {
-        case .slack: return nil
+        case .slack, .question: return nil
         case .todo(let id, _, _, _), .note(let id, _): return id
         case .statusDraft(let id): return id
         }
@@ -70,7 +74,7 @@ enum VoiceAction: Equatable {
     /// The action as the board's `__pbVoice.apply` and the bridge take it.
     var json: [String: Any] {
         switch self {
-        case .slack(let to, let text):
+        case .slack(let to, let text, _, _):
             return ["type": "slack_message", "to": ["kind": to.kind, "ids": to.ids, "labels": to.labels], "text": text]
         case .todo(let cardId, let text, let due, let repeats):
             var out: [String: Any] = ["type": "todo", "cardId": cardId ?? NSNull(), "text": text]
@@ -81,19 +85,23 @@ enum VoiceAction: Equatable {
             return ["type": "note", "cardId": cardId ?? NSNull(), "text": text]
         case .statusDraft(let cardId):
             return ["type": "status_draft", "cardId": cardId]
+        case .question:
+            return ["type": "question"]
         }
     }
 }
 
 extension VoiceAction: Decodable {
-    private enum Keys: String, CodingKey { case type, to, text, cardId, due, `repeat` }
+    private enum Keys: String, CodingKey { case type, to, text, cardId, due, `repeat`, thread, replyNotFound }
     struct Unknown: Error {}
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: Keys.self)
         switch try c.decode(String.self, forKey: .type) {
         case "slack_message":
-            self = .slack(to: try c.decode(Recipient.self, forKey: .to), text: try c.decode(String.self, forKey: .text))
+            self = .slack(to: try c.decode(Recipient.self, forKey: .to), text: try c.decode(String.self, forKey: .text),
+                          thread: try? c.decodeIfPresent(SlackThread.self, forKey: .thread),
+                          replyNotFound: try? c.decodeIfPresent(String.self, forKey: .replyNotFound))
         case "todo":
             self = .todo(cardId: try c.decodeIfPresent(String.self, forKey: .cardId), text: try c.decode(String.self, forKey: .text),
                          due: try c.decodeIfPresent(String.self, forKey: .due), repeats: try c.decodeIfPresent(String.self, forKey: .repeat))
@@ -101,6 +109,8 @@ extension VoiceAction: Decodable {
             self = .note(cardId: try c.decodeIfPresent(String.self, forKey: .cardId), text: try c.decode(String.self, forKey: .text))
         case "status_draft":
             self = .statusDraft(cardId: try c.decode(String.self, forKey: .cardId))
+        case "question":
+            self = .question
         default:
             throw Unknown()
         }

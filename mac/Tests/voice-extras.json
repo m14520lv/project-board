@@ -1,0 +1,69 @@
+{
+  "interval": 0.22,
+  "status": {
+    "slack": { "canSend": true },
+    "live": { "apple": true, "speechify": { "connected": false, "wordsUsed": 0, "wordLimit": 500000 } },
+    "accurate": { "state": "ready", "source": "own", "loaded": true },
+    "labels": { "speechify": "Cloud live", "accurate": "Accurate" }
+  },
+  "cards": [
+    { "id": "c-launch", "title": "Launch checklist" },
+    { "id": "c-hiring", "title": "Hiring loop" }
+  ],
+  "steps": [
+    { "field": { "kind": "item", "label": "Item on Launch checklist" } },
+    { "do": "listen", "level": 0.3, "wait": 0.4 },
+    { "live": "and the", "level": 0.6 },
+    { "live": "and the receipt email", "level": 0.7 },
+    { "snap": "8-dictating" },
+    { "final": "and the receipt email", "do": "stop", "wait": 1.6 },
+    { "snap": "9-typed" },
+    { "wait": 1.6 },
+
+    { "field": null },
+    { "answer": { "answer": "Two things are due today: booking the demo room and the pricing page draft.", "refs": [
+      { "cardId": "c-launch", "itemId": "i-room", "label": "Book the demo room", "cardTitle": "Launch checklist" },
+      { "cardId": "c-hiring", "itemId": null, "label": "Hiring loop" } ] } },
+    { "do": "listen", "level": 0.4 },
+    { "live": "What's due today", "level": 0.6 },
+    { "final": "What's due today?", "do": "stop", "wait": 2.4 },
+    { "snap": "10-answer" },
+    { "jump": 0, "wait": 0.4 },
+    { "do": "close", "wait": 0.5 },
+
+    { "answer": null, "actions": [ { "type": "question" } ] },
+    { "do": "listen", "level": 0.4 },
+    { "live": "Tell me about the launch", "level": 0.6 },
+    { "final": "Tell me about the launch.", "do": "stop", "wait": 2.6 },
+    { "snap": "11-older-bridge" },
+    { "do": "close", "wait": 0.5 },
+
+    { "actions": [
+      { "type": "slack_message", "to": { "kind": "channel", "ids": ["C0LAUNCH"], "labels": ["#launch"] }, "text": "Sounds good, I'll look at it tonight.",
+        "thread": { "channel": "C0LAUNCH", "ts": "1700000000.000100", "preview": "Can someone look at the new pricing deck before Friday?", "from": "Sam Lee" } },
+      { "type": "slack_message", "to": { "kind": "user", "ids": ["U102"], "labels": ["Pat Kim"] }, "text": "Thanks for the notes.", "replyNotFound": "Pat Kim" } ] },
+    { "do": "listen", "level": 0.4 },
+    { "live": "Reply to Sam's last message sounds good", "level": 0.6 },
+    { "final": "Reply to Sam's last message: sounds good, I'll look at it tonight. And reply to Pat: thanks for the notes.", "do": "stop", "wait": 2.2 },
+    { "snap": "12-thread-reply" },
+    { "send": 0, "wait": 1.6 },
+    { "snap": "13-replied" },
+    { "do": "close", "wait": 0.5 },
+
+    { "do": "history", "wait": 0.5 },
+    { "snap": "14-history" },
+    { "do": "history-file" },
+    { "delete": 1, "wait": 0.4 },
+    { "do": "history-file" },
+    { "reuse": 0, "wait": 1.2 },
+    { "do": "close", "wait": 0.4 },
+    { "do": "clear-history", "wait": 0.2 },
+    { "do": "history-file" },
+    { "do": "history", "wait": 0.4 },
+    { "snap": "15-history-empty" },
+    { "do": "history-off", "wait": 0.3 },
+    { "snap": "16-history-off" },
+    { "do": "close", "wait": 0.3 },
+    { "do": "quit" }
+  ]
+}

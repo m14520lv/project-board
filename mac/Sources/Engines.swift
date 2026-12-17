@@ -199,22 +199,35 @@ final class BridgeLiveEngine: NSObject, LiveEngine, URLSessionWebSocketDelegate 
     private var onEvent: ((LiveEvent) -> Void)?
     private var finished = false
     private let lock = NSLock()
+    private var dictionary: [String] = []
+    private var field: [String: String] = [:]
 
     init(request: URLRequest) { self.request = request }
 
     func start(context: [String], onEvent: @escaping (LiveEvent) -> Void) {
         self.onEvent = onEvent
+        dictionary = Array(context.prefix(200))
         let session = URLSession(configuration: .ephemeral, delegate: self, delegateQueue: nil)
         let socket = session.webSocketTask(with: request)
         self.session = session
         self.socket = socket
         socket.resume()
-        if let data = try? JSONSerialization.data(withJSONObject: ["type": "context", "dictionary": Array(context.prefix(200))]),
-           let text = String(data: data, encoding: .utf8)
-        {
-            socket.send(.string(text)) { [weak self] error in if error != nil { self?.end(.fallback("socket")) } }
-        }
+        sendContext()
         receive()
+    }
+
+    /// The bridge takes a whole `context` message each time: the dictionary and, while dictating, the field.
+    private func sendContext() {
+        var message: [String: Any] = ["type": "context", "dictionary": dictionary]
+        field.forEach { message[$0] = $1 }
+        guard let socket, let data = try? JSONSerialization.data(withJSONObject: message), let text = String(data: data, encoding: .utf8) else { return }
+        socket.send(.string(text)) { [weak self] error in if error != nil { self?.end(.fallback("socket")) } }
+    }
+
+    func setField(_ field: [String: String]) {
+        guard !isFinished else { return }
+        self.field = field
+        sendContext()
     }
 
     private func receive() {

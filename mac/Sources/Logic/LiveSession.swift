@@ -22,6 +22,12 @@ protocol LiveEngine: AnyObject {
     func stop()
     /// Drop everything; no more events.
     func cancel()
+    /// The board field being dictated into (`field_type`, `field_label`), for an engine that formats for it.
+    func setField(_ field: [String: String])
+}
+
+extension LiveEngine {
+    func setField(_ field: [String: String]) {}
 }
 
 protocol FinalEngine: AnyObject {
@@ -48,6 +54,7 @@ final class LiveSession: @unchecked Sendable {
     private var generation = 0
     private var stopping = false
     private var done: ((String) -> Void)?
+    private var field: [String: String]?
 
     init(primary: LiveEngine?, fallback: @escaping () -> LiveEngine?, context: [String], queue: DispatchQueue,
          onHypothesis: @escaping (Hypothesis) -> Void, onSwitch: @escaping (_ engine: String, _ reason: String) -> Void = { _, _ in })
@@ -72,6 +79,12 @@ final class LiveSession: @unchecked Sendable {
             guard let self else { return }
             self.queue.async { if mine == self.generation { self.handle(event) } }
         }
+    }
+
+    /// Tells the engine, and any engine it falls back to, which board field the words are for.
+    func setField(_ field: [String: String]) {
+        self.field = field
+        engine?.setField(field)
     }
 
     func feed(_ samples: [Int16]) {
@@ -106,6 +119,7 @@ final class LiveSession: @unchecked Sendable {
         engine = next
         onSwitch(next.name, reason)
         begin(next)
+        if let field { next.setField(field) }
         if !clip.isEmpty { next.feed(clip) }
         if stopping { next.stop() }
     }

@@ -8,6 +8,11 @@
 //   "steps": [ { "do": "listen" }, { "live": "Tell" }, { "level": 0.6 }, { "snap": "listening" }, { "do": "stop" },
 //              { "wait": 0.8 }, { "send": 0 }, { "say": "send it" }, { "do": "onboarding" }, { "do": "close" }, { "do": "quit" } ] }
 //
+// For §20.6–§20.9: `{ "field": { "kind": "item", "label": "Item on Launch" } }` focuses a fake board field (null
+// unfocuses it); `{ "final": "…", "actions": [ … ], "answer": { … } }` set what the next stop hears and what the bridge
+// answers; `{ "jump": 0 }` clicks an answer's ref; `{ "do": "history" }`, `{ "reuse": 0 }`, `{ "delete": 0 }`,
+// `{ "do": "clear-history" }`, `{ "do": "history-off" }`, and `{ "do": "history-file" }` (its mode, never its text).
+//
 // With PB_VOICE_BRIDGE=live (a local test bridge at PB_BRIDGE_URL), `{ "do": "pair" }` runs the real pairing (the Allow
 // page's URL is logged for the harness to approve), `{ "do": "status" }` reads /voice/status, `{ "clip": "a.wav" }`
 // (16 kHz mono 16-bit) is what `stop` sends to the accurate pass, and the final text goes to the real /voice/intent.
@@ -20,7 +25,9 @@ final class FakeBridge: VoiceBridge {
     var final = ""
     var actions: [VoiceAction] = []
     var sendOK = true
-    var sent: [(Recipient, String)] = []
+    var sent: [(Recipient, String, String?)] = []
+    var answer: AskAnswer?
+    var asked: [(String, [String: Any])] = []
     var isPaired = true
 
     func status() async throws -> VoiceStatus {
@@ -33,12 +40,19 @@ final class FakeBridge: VoiceBridge {
         try await Task.sleep(nanoseconds: 300_000_000)
         return actions
     }
+    /// No `answer` in the script: answers as an older bridge would, 404.
+    func ask(question: String, board: [String: Any]) async throws -> AskAnswer {
+        try await Task.sleep(nanoseconds: 500_000_000)
+        asked.append((question, board))
+        guard let answer else { throw BridgeError.http(404, "not_found") }
+        return answer
+    }
     func people(_ query: String) async throws -> [Person] {
         [Person(id: "U100", label: "Sam Lee"), Person(id: "U101", label: "Samira Diaz")].filter { $0.label.lowercased().contains(query.lowercased()) }
     }
-    func send(to: Recipient, text: String, clientId: String) async throws -> SlackSendResult {
+    func send(to: Recipient, text: String, clientId: String, threadTs: String?) async throws -> SlackSendResult {
         try await Task.sleep(nanoseconds: 400_000_000)
-        sent.append((to, text))
+        sent.append((to, text, threadTs))
         return sendOK ? SlackSendResult(ok: true, channel: "D0FAKE", ts: "1700000000.000100", undoUntil: Date().addingTimeInterval(8))
             : SlackSendResult(ok: false, reason: "not_allowed", fallback: .init(deepLink: "slack://open"))
     }
@@ -49,15 +63,33 @@ final class FakeBridge: VoiceBridge {
     func setCloudLimit(words: Int) async throws {}
 }
 
-/// The fake board for scripted runs: cards from the script; apply always lands.
+/// The fake board for scripted runs: cards from the script; apply always lands. A `field` step focuses a fake text
+/// field, which takes dictated text until the next listen.
 final class FakeBoard: BoardAccess {
     var cards: [BoardCard] = []
+    var field: DictationField?
+    var typed: [String] = []
+    var jumps: [String] = []
     func boardCards() async -> [BoardCard] { cards }
     func boardApply(_ action: [String: Any]) async -> (ok: Bool, cardTitle: String?) {
         let id = action["cardId"] as? String
         return (true, cards.first { $0.id == id }?.title)
     }
     func showBoard() {}
+    func boardSnapshot() async -> [String: Any]? {
+        ["today": "2026-12-17", "cards": cards.map { ["id": $0.id, "title": $0.title, "items": [Any]()] }, "chat": [Any]()]
+    }
+    func boardJump(_ ref: [String: Any]) async -> Bool {
+        guard let id = ref["cardId"] as? String, cards.contains(where: { $0.id == id }) else { return false }
+        jumps.append(id)
+        return true
+    }
+    func focusedField() async -> DictationField? { field }
+    func insertText(_ text: String) async -> Bool {
+        guard field != nil else { return false }
+        typed.append(text)
+        return true
+    }
 }
 
 @MainActor
@@ -70,6 +102,8 @@ final class VoiceScript {
     private var out: String?
     private var prefix = ""
     private var clip: [Int16] = []
+    /// `"capture": "views"`: draw the panel's own views on a plain backdrop, never what's on screen behind it.
+    private var viewsOnly = false
 
     init(path: String, controller: VoiceController, bridge: VoiceBridge) {
         self.controller = controller
@@ -93,10 +127,12 @@ final class VoiceScript {
             }
             fake.final = json["final"] as? String ?? ""
             fake.sendOK = json["sendOK"] as? Bool ?? true
+            setAnswer(json["answer"], on: fake)
         }
         interval = json["interval"] as? Double ?? 0.25
         out = json["out"] as? String
         prefix = json["prefix"] as? String ?? ""
+        viewsOnly = json["capture"] as? String == "views"
         steps = json["steps"] as? [[String: Any]] ?? []
         PanelSurface.forceSolid = json["surface"] as? String == "solid"
         switch json["appearance"] as? String {
@@ -115,7 +151,26 @@ final class VoiceScript {
         }
     }
 
+    private func setAnswer(_ raw: Any?, on fake: FakeBridge) {
+        guard let raw else { return }
+        if JSONSerialization.isValidJSONObject(raw), let d = try? JSONSerialization.data(withJSONObject: raw) {
+            fake.answer = try? JSONDecoder().decode(AskAnswer.self, from: d)
+        } else {
+            fake.answer = nil
+        }
+    }
+
     private func perform(_ step: [String: Any]) async {
+        if step.keys.contains("field") {
+            board.field = DictationField(step["field"])
+        }
+        if let fake = bridge as? FakeBridge {
+            if let final = step["final"] as? String { fake.final = final }
+            if let a = step["actions"], let d = try? JSONSerialization.data(withJSONObject: ["actions": a]) {
+                fake.actions = (try? JSONDecoder().decode(IntentAnswer.self, from: d))?.actions ?? []
+            }
+            if step.keys.contains("answer") { setAnswer(step["answer"], on: fake) }
+        }
         if let action = step["do"] as? String {
             switch action {
             case "listen": controller.scriptListen()
@@ -126,6 +181,10 @@ final class VoiceScript {
                 let s = controller.status
                 log("voice: status accurate \(s?.accurate?.state ?? "none") slack \(s?.canSendSlack ?? false) cloud \(s?.cloudConnected ?? false)")
             case "onboarding": controller.showOnboarding()
+            case "history": controller.showHistory()
+            case "clear-history": controller.clearHistory()
+            case "history-off": controller.settings.keepHistory = false
+            case "history-file": historyFile()
             case "close": controller.close()
             case "quit":
                 log("voice script: done")
@@ -149,6 +208,15 @@ final class VoiceScript {
         if let index = step["apply"] as? Int, controller.model.items.indices.contains(index) {
             controller.apply(controller.model.items[index].id)
         }
+        if let index = step["jump"] as? Int, let refs = controller.model.answer?.refs, refs.indices.contains(index) {
+            controller.jump(refs[index])
+        }
+        if let index = step["reuse"] as? Int, controller.model.history.indices.contains(index) {
+            controller.reuse(controller.model.history[index].id)
+        }
+        if let index = step["delete"] as? Int, controller.model.history.indices.contains(index) {
+            controller.deleteHistory(controller.model.history[index].id)
+        }
         if let said = step["say"] as? String, let command = SpokenCommand.parse(said) {
             controller.apply(command)
         }
@@ -162,6 +230,17 @@ final class VoiceScript {
         let wait = step["wait"] as? Double ?? (step["snap"] == nil ? interval : 0)
         if wait > 0 { try? await Task.sleep(nanoseconds: UInt64(wait * 1e9)) }
         log("voice: phase \(controller.model.phase) words \(controller.model.words.count) items \(controller.model.items.count)")
+    }
+
+    /// The history file's permissions and backup flag, and how many entries it holds. Never what they say.
+    private func historyFile() {
+        let file = controller.historyFile
+        guard let attrs = try? FileManager.default.attributesOfItem(atPath: file.path) else { return log("voice: history file none") }
+        let mode = String((attrs[.posixPermissions] as? NSNumber)?.intValue ?? 0, radix: 8)
+        let excluded = (try? file.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup) == true
+        let count = TranscriptHistory.decode(FileManager.default.contents(atPath: file.path) ?? Data()).entries.count
+        let typed = board.typed.count
+        log("voice: history file \(mode)\(excluded ? " no-backup" : "") entries \(count) typed \(typed)")
     }
 
     private func pair() async {
@@ -201,6 +280,12 @@ final class VoiceScript {
         let rect = "\(Int(frame.minX)),\(Int(top - frame.maxY)),\(Int(frame.width)),\(Int(frame.height))"
         _ = screen
         let file = "\(out)/\(prefix.isEmpty ? "" : prefix + "-")\(name).png"
+        if viewsOnly, let view = panel.contentView,
+           let png = Self.render(view, dark: panel.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua),
+           (try? png.write(to: URL(fileURLWithPath: file))) != nil
+        {
+            return log("snap: \(file) (views)")
+        }
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
         p.arguments = ["-x", "-R", rect, file]
@@ -272,6 +357,7 @@ extension VoiceController {
         model.reset()
         model.toast = nil
         model.phase = .listening
+        watchForField()
         panel.show()
         Task { await refreshStatus() }
         log("voice: listening")
@@ -290,6 +376,7 @@ extension VoiceController {
         log("voice: refining")
         Task {
             cards = await board?.boardCards() ?? []
+            if model.dictation == nil, let field = await fieldTask?.value { model.dictation = field }
             var accurate: String?
             if let fake = bridge as? FakeBridge {
                 try? await Task.sleep(nanoseconds: 1_100_000_000)

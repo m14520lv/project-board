@@ -20,6 +20,8 @@ final class VoiceSettings: ObservableObject {
     @Published var onboarded: Bool { didSet { defaults.set(onboarded, forKey: "Voice.onboarded") } }
     /// The one-time "Want more accurate text?" line was shown and dismissed (D-175's notice rule).
     @Published var nudgeDismissed: Bool { didSet { defaults.set(nudgeDismissed, forKey: "Voice.nudgeDismissed") } }
+    /// Keep the last 20 transcripts on this Mac (§20.9). Turning it off deletes them.
+    @Published var keepHistory: Bool { didSet { defaults.set(keepHistory, forKey: "Voice.history") } }
     /// Onboarding's "Open at login" checkbox, applied when it's done.
     var openAtLoginChoice = true
 
@@ -32,6 +34,7 @@ final class VoiceSettings: ObservableObject {
         voiceCommands = defaults.object(forKey: "Voice.commands") as? Bool ?? true
         onboarded = defaults.bool(forKey: "Voice.onboarded")
         nudgeDismissed = defaults.bool(forKey: "Voice.nudgeDismissed")
+        keepHistory = defaults.object(forKey: "Voice.history") as? Bool ?? true
     }
 
     private func save<T: Encodable>(_ value: T, _ key: String) {
@@ -123,6 +126,13 @@ struct VoiceSettingsView: View {
             }
 
             Section(cloudLabel) { cloudRows }
+
+            Section("History") {
+                Toggle("Keep my last 20 transcripts on this Mac", isOn: $settings.keepHistory)
+                Text("Kept only on this Mac, in a file only you can read. Never synced, backed up, or sent anywhere. Turning this off deletes them.")
+                    .font(.callout).foregroundStyle(.secondary)
+                if settings.keepHistory { SettingsHistory(model: controller.model) }
+            }
 
             Section("More") {
                 Toggle("Listen for “send it” or “cancel” after actions show", isOn: $settings.voiceCommands)
@@ -266,5 +276,23 @@ struct VoiceSettingsView: View {
         if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil
         state.recording = false
+    }
+}
+
+/// The recent transcripts in Voice Settings: the same rows as the panel's, with Copy, Use again, and Delete.
+struct SettingsHistory: View {
+    @ObservedObject var model: VoiceModel
+
+    var body: some View {
+        if model.history.isEmpty {
+            Text("Nothing yet.").foregroundStyle(.secondary)
+        } else {
+            ForEach(model.history) { entry in HistoryRow(entry: entry, actions: model.actions) }
+            HStack {
+                Button("Show in the panel (⌘Y)") { model.actions?.showHistory() }
+                Spacer()
+                Button("Clear all") { model.actions?.clearHistory() }
+            }
+        }
     }
 }

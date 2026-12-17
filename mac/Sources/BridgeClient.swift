@@ -42,8 +42,11 @@ protocol VoiceBridge: AnyObject {
     /// The request for `WS /voice/live`, or nil when unpaired.
     func liveRequest() -> URLRequest?
     func intent(transcript: String, cards: [BoardCard]) async throws -> [VoiceAction]
+    /// A spoken question with the board's snapshot (`POST /voice/ask`, contract 4). An older bridge answers 404.
+    func ask(question: String, board: [String: Any]) async throws -> AskAnswer
     func people(_ query: String) async throws -> [Person]
-    func send(to: Recipient, text: String, clientId: String) async throws -> SlackSendResult
+    /// `threadTs`: a reply in that thread of the conversation in `to`.
+    func send(to: Recipient, text: String, clientId: String, threadTs: String?) async throws -> SlackSendResult
     func unsend(channel: String, ts: String) async throws
     func model(_ op: ModelOp) async throws
     func setCloudKey(_ key: String) async throws
@@ -178,19 +181,27 @@ final class BridgeClient: VoiceBridge {
         return req
     }
 
+    /// `supports: ["thread"]` tells the bridge this app shows a thread reply's original and sends it in the thread.
     func intent(transcript: String, cards: [BoardCard]) async throws -> [VoiceAction] {
-        let data = try await call("POST", "/voice/intent", json: ["transcript": transcript, "cards": cards.map { ["id": $0.id, "title": $0.title] }],
+        let data = try await call("POST", "/voice/intent", json: ["transcript": transcript, "cards": cards.map { ["id": $0.id, "title": $0.title] },
+                                                               "supports": ["thread"]],
                                   timeout: 30)
         return try JSONDecoder().decode(IntentAnswer.self, from: data).actions
+    }
+
+    func ask(question: String, board: [String: Any]) async throws -> AskAnswer {
+        let data = try await call("POST", "/voice/ask", json: ["question": question, "board": board], timeout: 30)
+        return try JSONDecoder().decode(AskAnswer.self, from: data)
     }
 
     func people(_ query: String) async throws -> [Person] {
         Person.decodeList(try await call("GET", "/slack/people", query: [URLQueryItem(name: "q", value: query)], timeout: 8))
     }
 
-    func send(to: Recipient, text: String, clientId: String) async throws -> SlackSendResult {
-        let data = try await call("POST", "/slack/send",
-                                  json: ["to": ["kind": to.kind, "ids": to.ids, "labels": to.labels], "text": text, "clientId": clientId])
+    func send(to: Recipient, text: String, clientId: String, threadTs: String?) async throws -> SlackSendResult {
+        var body: [String: Any] = ["to": ["kind": to.kind, "ids": to.ids, "labels": to.labels], "text": text, "clientId": clientId]
+        if let threadTs { body["thread_ts"] = threadTs }
+        let data = try await call("POST", "/slack/send", json: body)
         return try JSONDecoder().decode(SlackSendResult.self, from: data)
     }
 
