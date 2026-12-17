@@ -203,6 +203,10 @@ Choices the spec didn't cover, or where two parts of the spec (or `SPEC.md` and 
 | [D-187](#d-187) | The Mac app gets push-to-talk voice: a global shortcut, a floating Liquid Glass panel with live words and action cards, login launch to the menu bar, and the bridge as a native client (§19.6) | 2026-12-17 | Updated by D-188 |
 | [D-188](#d-188) | Voice contract fixes between the bridge, the board, and the Mac app, and the Mac app 1.1.0 | 2026-12-17 | Active |
 | [D-189](#d-189) | Faster test runs without changing what any test checks: per-folder isolation in Vitest, more local Playwright workers, and CI shards sized per browser (updates D-106) | 2026-12-17 | Active |
+| [D-190](#d-190) | Asking the board by voice: its own route with a per-request snapshot, answers as text with links, and the Mac app 1.2.0 (§20.6) | 2026-12-17 | Active |
+| [D-191](#d-191) | Voice replies in a Slack thread, only for an app that says it shows them (§20.8) | 2026-12-17 | Active |
+| [D-192](#d-192) | Dictating into a focused board field instead of making actions (§20.7) | 2026-12-17 | Active |
+| [D-193](#d-193) | Transcript history stays on this Mac: 20 entries, a private file out of backups, on by default, and off deletes it (§20.9) | 2026-12-17 | Active |
 
 ---
 
@@ -2327,3 +2331,66 @@ Voice and notes add 2.8 kB gzipped to the first load (239.8 → 242.6 kB, measur
 - **CI: WebKit is split 7 ways and Chromium 5, still 12 jobs.** The same tests take WebKit about half as long again: in the last runs its six shards took 135–250 s of test time against Chromium's 86–182 s, so the slowest WebKit shard set the wall time. Per-job workers stay at 2 and retries at 0, as D-106 set. *Rejected:* 3 workers per job (more load per runner than the timing guards were checked against), and more jobs (more of the account's concurrent runners for each push).
 - **Not changed:** the fixed waits in `e2e/perf.spec.ts` (they are the window in which nothing may happen), the production build before E2E (under 1 s), and the per-test fixtures (they are what keeps tests independent).
 - **A determinism fix:** the sync spec's "Change keeps the saved token" pressed Next twice in a row, and under load the second press could land on the card that was leaving, so the flow stayed on the token step. It now waits for that step's heading first, as the shared `connect` helper already does.
+
+---
+
+## Voice follow-ups: ask, threads, dictation, history (2026-12-17)
+
+<a id="d-190"></a>
+
+### D-190 · Asking the board by voice: its own route with a per-request snapshot, answers as text with links, and the Mac app 1.2.0 (§20.6)
+
+*Recorded 2026-12-17 · Active*
+
+*User:* ask spoken questions about the board and get a short answer in the panel, from the board only, with links to what it names; no read-back. Choices made:
+
+- **A separate `POST /voice/ask`, bridge contract 4.** Intent's prompt stays about actions, and the snapshot (far larger than a card list) goes only where it's needed. *Rejected:* one route that always carries the snapshot, which would send the whole board with every "tell Sam…".
+- **Two ways in.** The Mac app sends a clear question (it starts with what/when/which/who/is/do…, or ends in "?" without a request verb) straight to ask; anything else goes to intent, which can answer one `{type: 'question'}` marker. "Can you tell Sam…" stays a request.
+- **The snapshot is the page's, per request.** `boardSnapshot` (pure, tested) builds it from live cards, open items, plan, the current status, newest notes, and open chat to-dos; ids that aren't plain are left out and every line is capped, so the bridge can refuse anything else outright. The bridge fits it to its model's input size (cards in board order) and never stores or logs the question, snapshot, or answer.
+- **Refs only to cards and items.** The bridge keeps refs whose ids were in the snapshot (at most 5) and fills in their labels, so the panel never shows an id or a model's invented title. Chat to-dos aren't on the board, so they're never links.
+- **Text only, no read-back.** The answer is a SwiftUI `Text` with selection; the bridge strips markdown marks.
+- **An older bridge degrades in words.** A 404 says asking needs a newer bridge, with Copy; intent and everything else keep working with contract 3.
+- **Mac app 1.2.0** carries this, D-191, D-192, and D-193.
+
+<a id="d-191"></a>
+
+### D-191 · Voice replies in a Slack thread, only for an app that says it shows them (§20.8)
+
+*Recorded 2026-12-17 · Active*
+
+*User:* "reply to Sam's last message: …" replies in that thread, with the original quoted above an editable reply and the same confirm and Undo. Choices made:
+
+- **`supports: ['thread']` gates it.** The bridge only resolves a thread for an app that sends it; 1.1.0 would post a thread reply at the top of a channel, so it gets a plain message to the person.
+- **The newest message the person can see**, from Slack's search for that sender, or their DM when search has nothing. Only on an explicit "reply to"; the chat privacy settings (§18) are about scanning for commitments and don't apply to a message the person asked to answer.
+- **The target is a conversation id plus `thread_ts`**, which `/slack/send` checks (a message timestamp, a conversation named by id). The conversation can't be edited in the panel: changing it would orphan the thread.
+- **The preview is shown, never kept:** at most 160 characters, user mentions as names, in the answer only.
+- **No message found** sends a new message to that person, but only after a warning with words on the card.
+
+<a id="d-192"></a>
+
+### D-192 · Dictating into a focused board field instead of making actions (§20.7)
+
+*Recorded 2026-12-17 · Active*
+
+*User:* with a board text field focused, the shortcut types into it; automatic, with a small label. Choices made:
+
+- **Automatic, decided when the shortcut goes down.** The app asks the page only when the board window is in front and its web view has focus, and never loads the board for it. No menu toggle.
+- **Typed the way typing is.** `document.execCommand('insertText')` reaches React's `onChange` and the field's undo stack; the value-setter fallback fires an input event React reads. Spacing joins the words to the text around the caret; `maxLength` is respected. *Rejected:* setting the store directly (it would skip the field's own validation and undo) and `innerHTML`.
+- **No intent call, same accurate pass.** Dictated text goes to history like any transcript.
+- **The cloud engine hears the field** (`field_type`, `field_label`) through the live socket's `context` message, sent again when the field is known, since the app asks for it after recording starts so no words are lost.
+- **Fields are named by a `data-voice-field` attribute**, not by guessing from classes; anything unnamed but plain is "text" with its own label, and passwords, read-only and disabled fields, and any marked `data-voice-field="off"` are never typed into.
+
+<a id="d-193"></a>
+
+### D-193 · Transcript history stays on this Mac: 20 entries, a private file out of backups, on by default, and off deletes it (§20.9)
+
+*Recorded 2026-12-17 · Active*
+
+*User:* keep the last 20 transcripts on this Mac only, viewable with copy, reuse, and delete; a setting to turn it off. The privacy choices:
+
+- **Where:** `~/Library/Application Support/{bundle id}/Voice/history.json`. Not UserDefaults (which syncs through some backup tools and is easy to read by any process of the user), not the Keychain (built for secrets, not lists), not the board's storage (which syncs to GitHub, §2.2).
+- **Who can read it:** the folder is 0700 and the file 0600. The file is written to a temporary file created 0600 and renamed over, so it's never readable by others even for a moment. Both are marked excluded from backups.
+- **What's kept:** the final text and its time. No audio, no actions, no answers, no recipients. Never sent anywhere: the bridge gets a transcript only in the request it was spoken for, and Use again sends it again the same way.
+- **On by default, off deletes.** Being able to copy a transcript after a failed send is the point; turning the setting off deletes the file and stops keeping new ones. Clear all and Delete write the smaller list at once, and an empty list leaves no file.
+- **Scripted and test runs** keep history in a throwaway temporary folder, never the person's own, and log only the file's mode and entry count, never its text.
+- **⌘Y is a global hot key only while the panel is up**, like Esc (D-187), so it's never taken from other apps at rest.
