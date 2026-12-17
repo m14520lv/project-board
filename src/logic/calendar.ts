@@ -156,11 +156,6 @@ export function matchedMeetings(board: BoardData, now: Date): MatchedMeeting[] {
     .map((event) => ({ event, project: matchProject(projects, event) }));
 }
 
-/** The next meeting for a card, through the next workday. */
-export function nextMeetingFor(board: BoardData, projectId: string, now: Date): CalendarEvent | null {
-  return nextMeetings(board, now).get(projectId) ?? null;
-}
-
 /** Every card's next meeting at once, for rendering a whole board. */
 export function nextMeetings(board: BoardData, now: Date): Map<string, CalendarEvent> {
   const out = new Map<string, CalendarEvent>();

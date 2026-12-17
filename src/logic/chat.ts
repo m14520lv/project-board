@@ -8,7 +8,6 @@ import { isActionable, todoVerdict } from './chatQuality';
 
 /** The contract's version. The app asks with `?v=2` and still reads a v1 bridge's answers (D-164). */
 export const CHAT_API_VERSION = 2;
-export const CHAT_API_VERSIONS = [1, 2] as const;
 /** How far back the app asks. A dismissal outlives this window, so nothing comes back once dismissed. */
 export const CHAT_LOOKBACK_DAYS = 14;
 /** Found commitments below this confidence are dropped; reacted ones are always kept. */

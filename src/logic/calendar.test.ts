@@ -17,7 +17,6 @@ import {
   meetings,
   meetingsOn,
   matchKey,
-  nextMeetingFor,
   nextMeetings,
   readBridgeEvents,
   upNext,
@@ -141,8 +140,8 @@ describe('matching meetings to projects (D-120)', () => {
       ['soon', 'p'],
       ['tmrw', null],
     ]);
-    expect(nextMeetingFor(board, 'p', NOW)?.id).toBe('soon');
-    expect(nextMeetingFor(board, 'nope', NOW)).toBeNull();
+    expect(nextMeetings(board, NOW).get('p')?.id).toBe('soon');
+    expect(nextMeetings(board, NOW).get('nope') ?? null).toBeNull();
     expect([...nextMeetings(board, NOW).keys()]).toEqual(['p']);
     expect(matchKey(board)).toBe(matchKey({ ...board, calendar: null }));
     expect(matchKey(board)).not.toBe(matchKey({ ...board, projects: board.projects.map((p) => ({ ...p, keywords: ['x'] })) }));

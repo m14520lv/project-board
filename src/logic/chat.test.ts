@@ -19,7 +19,9 @@ import {
 } from './chat';
 import { planContext } from './plan';
 import type { BoardData, CalendarEvent, Project } from './schema';
-import { addChatItem, cardSuggestion, chatTarget, dayWord, dismissSuggestion, markChatDone, railSuggestions, setKindOff, suggestions, UNCLEAR_QUOTE_MAX, unclearNote, type Suggestion } from './suggest';
+import { addChatItem, cardSuggestions, chatTarget, dayWord, dismissSuggestion, markChatDone, railSuggestions, setKindOff, suggestions, UNCLEAR_QUOTE_MAX, unclearNote, type Suggestion } from './suggest';
+
+const cardSuggestion = (list: readonly Suggestion[], projectId: string) => cardSuggestions(list).get(projectId) ?? null;
 
 // Wed Dec 2 2026, 9:30 Pacific. Next workday Thu Dec 3. All messages, links, and names are made up.
 const NOW = d(2026, 12, 2);

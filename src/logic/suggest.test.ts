@@ -3,7 +3,6 @@ import { d, makeBoard, makeEvent, makeItem, makeProject, makeStatus, MON_FRI } f
 import { planContext } from './plan';
 import type { BoardData, CalendarEvent, Project } from './schema';
 import {
-  cardSuggestion,
   cardSuggestions,
   MAX_CARD_SUGGESTIONS,
   dismissSuggestion,
@@ -17,6 +16,8 @@ import {
   weekStart,
   type Suggestion,
 } from './suggest';
+
+const cardSuggestion = (list: readonly Suggestion[], projectId: string) => cardSuggestions(list).get(projectId) ?? null;
 
 // Wed Dec 2 2026, 9:30 Pacific. Next workday Thu Dec 3.
 const NOW = d(2026, 12, 2);

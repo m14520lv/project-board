@@ -394,10 +394,6 @@ export function cardSuggestions(list: readonly Suggestion[]): Map<string, Sugges
   return new Map([...best.values()].sort(rank).slice(0, MAX_CARD_SUGGESTIONS).map((x) => [x.projectId!, x]));
 }
 
-export function cardSuggestion(list: readonly Suggestion[], projectId: string): Suggestion | null {
-  return cardSuggestions(list).get(projectId) ?? null;
-}
-
 export const railSuggestions = (list: readonly Suggestion[]) => list.filter((x) => x.projectId === null);
 
 /** Expired dismissals are dropped whenever the settings are written, so the map stays small. */
