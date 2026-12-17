@@ -398,6 +398,7 @@ function StatusInput({ initial, placeholder, label, persistent, onCommit, onCanc
       ref={ref}
       type="text"
       className={styles.input}
+      data-voice-field="status"
       value={value}
       placeholder={placeholder}
       aria-label={label}

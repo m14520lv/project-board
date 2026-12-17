@@ -1,7 +1,9 @@
+import { useChat } from '../assist/chat';
 import { aiAvailability } from '../assist/engine';
 import { liveProjects } from '../logic/ops';
 import { planContext } from '../logic/plan';
 import { applyVoiceNote, applyVoiceTodo, readAction, voiceCards, type VoiceApplied } from '../logic/voice';
+import { askJump, boardField, boardSnapshot, dictationInsert, type BoardField, type BoardSnapshot } from '../logic/voiceAsk';
 import { VOICE_PREFS_KEY, VOICE_USED_KEY } from '../logic/voiceKeys';
 import { readVoicePrefs, type VoicePrefs } from '../logic/voiceStatus';
 import { useBoard } from '../store/board';
@@ -28,6 +30,53 @@ export interface PbVoice {
   apply(action: unknown): Promise<VoiceResult>;
   /** The live engine and accurate pass chosen in Settings on this device. */
   prefs(): Promise<VoicePrefs>;
+  /** A compact board for one spoken question (§20.6): built per call, never kept. */
+  snapshot(): Promise<BoardSnapshot | null>;
+  /** Jumps to a card or item an answer refers to. */
+  jump(ref: unknown): Promise<{ ok: boolean }>;
+  /** The text field that has focus, if dictation may type into it (§20.7). */
+  focusedField(): Promise<BoardField | null>;
+  /** Types dictated words at the caret of the focused field, the way typing them would. */
+  insertText(text: unknown): Promise<{ ok: boolean; label?: string }>;
+}
+
+type TextField = HTMLInputElement | HTMLTextAreaElement;
+
+/** The focused element as dictation sees it: a text field and what it is, or null. */
+function focused(): { el: TextField; field: BoardField } | null {
+  const el = document.activeElement;
+  if (!(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement)) return null;
+  const field = boardField({
+    tag: el.tagName,
+    type: el instanceof HTMLInputElement ? el.type : '',
+    readOnly: el.readOnly,
+    disabled: el.disabled,
+    voiceField: el.closest('[data-voice-field]')?.getAttribute('data-voice-field') ?? null,
+    ariaLabel: el.getAttribute('aria-label'),
+    placeholder: el.getAttribute('placeholder'),
+    card: el.closest('article')?.getAttribute('aria-label') ?? null,
+  });
+  return field ? { el, field } : null;
+}
+
+/**
+ * Inserts through the browser's own editing command, so the field's input event reaches React's onChange and the
+ * field's undo works as for typing. Where the command isn't there, the value goes in through the element's own setter
+ * and an input event, which React also reads as a change.
+ */
+function typeInto(el: TextField, text: string): boolean {
+  const start = el.selectionStart ?? el.value.length;
+  const end = el.selectionEnd ?? start;
+  const room = el.maxLength > 0 ? el.maxLength - (el.value.length - (end - start)) : -1;
+  const insert = dictationInsert(el.value.slice(0, start), el.value.slice(end), text, room);
+  if (!insert) return false;
+  el.focus({ preventScroll: true });
+  if (document.execCommand?.('insertText', false, insert)) return true;
+  const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+  Object.getOwnPropertyDescriptor(proto, 'value')?.set?.call(el, el.value.slice(0, start) + insert + el.value.slice(end));
+  el.setSelectionRange(start + insert.length, start + insert.length);
+  el.dispatchEvent(new Event('input', { bubbles: true }));
+  return true;
 }
 
 function markUsed() {
@@ -98,6 +147,25 @@ export function installVoice(): void {
       return board ? voiceCards(board) : [];
     },
     apply,
+    snapshot: async () => {
+      const board = useBoard.getState().board;
+      if (!board) return null;
+      markUsed();
+      return boardSnapshot(board, planContext(new Date(), board.settings), useChat.getState().commitments);
+    },
+    jump: async (ref) => {
+      const board = useBoard.getState().board;
+      const target = board ? askJump(board, ref) : null;
+      if (!target) return { ok: false };
+      useUi.getState().jumpTo(target);
+      return { ok: true };
+    },
+    focusedField: async () => focused()?.field ?? null,
+    insertText: async (raw) => {
+      const at = focused();
+      if (!at || typeof raw !== 'string') return { ok: false };
+      return typeInto(at.el, raw) ? { ok: true, label: at.field.label } : { ok: false };
+    },
     prefs: async () => {
       try {
         return readVoicePrefs(localStorage.getItem(VOICE_PREFS_KEY));

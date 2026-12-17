@@ -131,6 +131,7 @@ function QuickAddSheet() {
           <input
             ref={input}
             className={styles.input}
+            data-voice-field="quickadd"
             type="text"
             value={text}
             placeholder="What needs doing?"

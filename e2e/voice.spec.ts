@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test';
 import type { Project } from '../src/logic/schema';
 import { boardOf, importBoard, item, openSettings, project } from './boards';
 import { FakeBridge, type FakeBridgeOptions } from './bridge';
-import { expect, expectNoSeriousA11yViolations, openBoard, test } from './fixtures';
+import { expect, expectNoSeriousA11yViolations, openBoard, settle, test } from './fixtures';
 import { installVoice, MODEL_BYTES, type FakeVoice, type MacMessage } from './voiceBridge';
 
 /**
@@ -288,6 +288,50 @@ test.describe('window.__pbVoice', () => {
     expect(await apply({ type: 'slack_message', to: { kind: 'user', ids: ['U1'], labels: ['Lee'] }, text: 'Deck is in your inbox' })).toEqual({ ok: false });
     expect(await apply({ type: 'note', cardId: 'p1', text: '' })).toEqual({ ok: false });
     expect(bridge!.log.some((l) => l.path.startsWith('/slack/'))).toBe(false);
+  });
+
+  type Api = { snapshot(): Promise<unknown>; jump(r: unknown): Promise<unknown>; focusedField(): Promise<unknown>; insertText(t: unknown): Promise<unknown> };
+  const call = <K extends keyof Api>(page: Page, name: K, arg?: unknown) =>
+    page.evaluate(([n, a]) => (window as unknown as { __pbVoice: Record<string, (x?: unknown) => Promise<unknown>> }).__pbVoice[n as string]!(a), [name, arg] as const);
+
+  test('a snapshot for a spoken question, and a jump to what the answer names (§20.6)', async ({ page }) => {
+    const iso = '2026-12-02';
+    const { bridge } = await setup(page, { mac: true, projects: [checkout(), project('p2', 'Pricing launch', [item('i2', 'Draft the pricing page', { due: iso }), item('i3', 'Old', { done: true })], { order: 1 })] });
+    await page.waitForFunction(() => '__pbVoice' in window);
+    const snap = (await call(page, 'snapshot')) as { today: string; cards: { id: string; title: string; items: unknown[] }[]; chat: unknown[] };
+    expect(snap.today).toBe(iso);
+    expect(snap.cards).toEqual([
+      { id: 'p1', title: 'Checkout redesign', items: [{ id: 'i1', text: 'Ship the payment form' }] },
+      { id: 'p2', title: 'Pricing launch', items: [{ id: 'i2', text: 'Draft the pricing page', due: iso, plan: 'today' }] },
+    ]);
+    expect(snap.chat).toEqual([]);
+    expect(await call(page, 'jump', { cardId: 'p2', itemId: 'i2' })).toEqual({ ok: true });
+    const row = page.locator('li[data-item-id="i2"]');
+    await expect.poll(async () => (await settle(page, 4), row.getAttribute('data-flash'))).toBe('');
+    expect(await call(page, 'jump', { cardId: 'gone' })).toEqual({ ok: false });
+    expect(bridge!.log.some((l) => /^\/voice\/(ask|intent)/.test(l.path))).toBe(false);
+  });
+
+  test('dictation types into the focused board field through its normal change path (§20.7)', async ({ page }) => {
+    await setup(page, { mac: true });
+    await page.waitForFunction(() => '__pbVoice' in window);
+    expect(await call(page, 'focusedField')).toBeNull();
+    expect(await call(page, 'insertText', 'nothing focused')).toEqual({ ok: false });
+
+    const field = card(page, 'Checkout redesign').getByRole('textbox', { name: 'Checklist item' });
+    await field.click();
+    await page.keyboard.press('End');
+    expect(await call(page, 'focusedField')).toEqual({ kind: 'item', label: 'Item on Checkout redesign' });
+    expect(await call(page, 'insertText', ' and the  receipt\n')).toEqual({ ok: true, label: 'Item on Checkout redesign' });
+    await expect(field).toHaveValue('Ship the payment form and the receipt');
+    expect(await call(page, 'insertText', 42)).toEqual({ ok: false });
+
+    // The board took it like typing: after the field loses focus, the board itself holds the new text.
+    await page.keyboard.press('Escape');
+    await expect(field).not.toBeFocused();
+    expect(await call(page, 'focusedField')).toBeNull();
+    const snap = (await call(page, 'snapshot')) as { cards: { id: string; items: { text: string }[] }[] };
+    expect(snap.cards.find((c) => c.id === 'p1')!.items).toEqual([{ id: 'i1', text: 'Ship the payment form and the receipt' }]);
   });
 });
 

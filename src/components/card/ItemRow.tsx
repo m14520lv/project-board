@@ -233,6 +233,7 @@ export const ItemRow = memo(function ItemRow(props: RowProps) {
         </div>
         <textarea
           className={styles.input}
+          data-voice-field="item"
           value={item.text}
           rows={1}
           spellCheck

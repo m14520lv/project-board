@@ -82,6 +82,7 @@ export function UpdateDraftPanel({ name, draft, onAccept }: UpdateDraftPanelProp
       <textarea
         ref={field}
         className={styles.field}
+        data-voice-field="draft"
         rows={2}
         value={waiting ? '' : value}
         placeholder={waiting ? 'Drafting…' : 'What’s the latest?'}

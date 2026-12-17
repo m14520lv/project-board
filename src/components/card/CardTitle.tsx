@@ -87,6 +87,7 @@ function CardTitleView({ project }: { project: Project }) {
       <textarea
         ref={area}
         className={styles.titleInput}
+        data-voice-field="title"
         value={draft}
         rows={1}
         placeholder="Untitled"

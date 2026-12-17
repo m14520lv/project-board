@@ -74,6 +74,7 @@ export function CardNotes({ project, now }: { project: Project; now: Date }) {
         <input
           ref={field}
           className={styles.field}
+          data-voice-field="note"
           aria-label={`New note for ${name}`}
           placeholder="Add a note, then press Return"
           maxLength={MAX_NOTE_LENGTH}

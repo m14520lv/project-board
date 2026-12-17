@@ -292,6 +292,7 @@ function Palette() {
           <input
             ref={input}
             className={styles.input}
+            data-voice-field="search"
             type="text"
             role="combobox"
             aria-expanded="true"
