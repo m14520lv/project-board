@@ -19,9 +19,15 @@ import { DockAppNudge } from './settings/DockAppNudge';
 import { SyncSettings } from './settings/SyncSettings';
 import { TrackerSettings } from './settings/TrackerSettings';
 import { AssistSettings } from './settings/AssistSettings';
+import { VoiceSettings } from './settings/VoiceSettings';
 import { BackupStatus } from './settings/BackupStatus';
 import { AppearanceSettings } from './settings/AppearanceSettings';
 import styles from './SettingsPanel.module.css';
+
+// §20 voice's page side rides in this chunk, which loads with the board anyway: a chunk of its own would share the
+// status reader with Settings, and Rolldown would hoist what they share out of the first load (D-181).
+export { installVoice } from '../voice/native';
+export { checkNudge, downloadFromNudge } from '../voice/nudge';
 
 // Restore from backup file shows why a file didn't validate. The board's own parse needs no words, so they load here.
 zodConfig(zodEnglish());
@@ -212,6 +218,7 @@ function Panel() {
         <Group label="Connections" hint={demo ? undefined : 'Optional. They run through a small bridge on your Mac.'}>
           <TrackerSettings />
           <AssistSettings />
+          <VoiceSettings />
         </Group>
 
         <MoreSettings demo={demo} />

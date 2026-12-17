@@ -7,6 +7,7 @@ import { useBoard } from '../store/board';
 import { BackupBadge, BackupNotice, useBackupNotice } from './BackupNotice';
 import { LiveSyncDot } from './SyncDot';
 import { Tooltip } from './Tooltip';
+import { MicButton } from './voice/MicButton';
 import styles from './Header.module.css';
 
 const GLASS_AFTER_PX = 8;
@@ -82,6 +83,7 @@ function HeaderView({ onNewProject, onOpenSearch, onOpenSettings }: HeaderProps)
             </button>
           </Tooltip>
         )}
+        <MicButton />
         <BackupNotice />
         <LiveSyncDot onOpenSettings={onOpenSettings} />
         <Tooltip content={notice ? `Settings · ${notice.label}` : 'Settings'}>

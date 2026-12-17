@@ -1,4 +1,4 @@
-import { CalendarDays, Check, Clock, Info, Link2, Sparkles } from 'lucide-react';
+import { CalendarDays, Check, Clock, Info, Link2, Mic, Sparkles } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
@@ -11,7 +11,7 @@ import styles from './Explainer.module.css';
 const GAP_PX = 6;
 const EDGE_PX = 8;
 
-export type ExplainerTopic = 'ai' | 'calendar' | 'chat' | 'suggestions';
+export type ExplainerTopic = 'ai' | 'calendar' | 'chat' | 'suggestions' | 'voice';
 
 interface Explainer {
   title: string;
@@ -51,6 +51,14 @@ const EXPLAINERS: Record<ExplainerTopic, Explainer> = {
     reads: 'Your board, plus meetings and chat to-dos when those are on. It all runs on this device.',
     never: 'Pops up, or changes the board before you click.',
     Scene: SuggestionsScene,
+  },
+  voice: {
+    title: 'Voice',
+    summary:
+      'In the Mac app, hold your shortcut and say it: “note for pricing, legal wants the FAQ first”. It proposes notes, to-dos, status drafts, and Slack messages, and you confirm each one. The accurate pass checks the words again when you stop.',
+    reads: 'Your voice while you hold the shortcut, and your card titles to pick the card. Live text stays on your Mac unless you add your own cloud key.',
+    never: 'Listens when you aren’t holding the shortcut, keeps recordings, sends a message, or changes the board before you confirm.',
+    Scene: VoiceScene,
   },
 };
 
@@ -357,6 +365,44 @@ function ChatScene() {
                 <Link2 size={10} strokeWidth={2} />
                 Message
               </span>
+            </span>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function VoiceScene() {
+  const said = 'Note for pricing: legal wants the FAQ first';
+  return (
+    <div className={styles.scene}>
+      <div className={styles.bubbleRow}>
+        <span className={`${styles.bubble} ${styles.chatBubble}`}>
+          <Mic size={10} strokeWidth={2} /> {said}
+        </span>
+        <span className={`${styles.bubble} ${styles.fly} ${styles.chatFly}`}>
+          <Mic size={10} strokeWidth={2} /> {said}
+        </span>
+      </div>
+      <div className={styles.mini}>
+        <span className={styles.cardTitle}>Pricing launch</span>
+        <div className={styles.line}>
+          <Ring />
+          <span className={styles.text}>Draft the pricing page</span>
+        </div>
+        <div className={styles.swap}>
+          <div className={`${styles.line} ${styles.suggest} ${styles.chatSuggest}`}>
+            <span className={styles.ghost} />
+            <span className={styles.text}>
+              Legal wants the FAQ first
+              <span className={styles.detail}>Note · Pricing launch</span>
+            </span>
+            <span className={`${styles.quiet} ${styles.chatAdd}`}>Add</span>
+          </div>
+          <div className={`${styles.line} ${styles.added} ${styles.chatItem}`}>
+            <span className={styles.detail}>
+              <Mic size={10} strokeWidth={2} /> Legal wants the FAQ first
             </span>
           </div>
         </div>

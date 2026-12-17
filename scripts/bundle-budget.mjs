@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
- * Fails when the first page load downloads more than the budget (D-171): the JS and CSS that `dist/index.html` loads
- * before the board is up (its entry script, modulepreloads, and stylesheets), gzipped. Lazy chunks aren't counted;
- * the largest one gets its own cap so a deferred chunk can't quietly swallow the app.
+ * Fails when the first page load downloads more than the budget (D-171, D-186): the JS and CSS that `dist/index.html`
+ * loads before the board is up (its entry script, modulepreloads, and stylesheets), gzipped. Lazy chunks aren't
+ * counted; the largest one gets its own cap so a deferred chunk can't quietly swallow the app.
  *
  *   node scripts/bundle-budget.mjs [distDir]
  */
@@ -10,7 +10,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 
-const BUDGET_KB = { initialJs: 240, initialCss: 18, largestLazyJs: 25 };
+const BUDGET_KB = { initialJs: 244, initialCss: 18, largestLazyJs: 25 };
 
 const dist = process.argv[2] ?? 'dist';
 const html = readFileSync(join(dist, 'index.html'), 'utf8');

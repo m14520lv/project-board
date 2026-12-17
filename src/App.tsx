@@ -18,11 +18,13 @@ import { newProject, openQuickAdd, openSettings } from './store/actions';
 import { planContext } from './logic/plan';
 import { startBoard, useBoard } from './store/board';
 import { startSync } from './sync/engine';
+import { VoiceNudge } from './components/voice/VoiceNudge';
 import { BridgeTooOldBanner } from './components/tracker/BridgeTooOldBanner';
 import { LoginBanner } from './components/tracker/LoginBanner';
 import { startTracker } from './tracker/engine';
 import { startBackup } from './backup/engine';
 import { useUi } from './store/ui';
+import { startVoice } from './voice/mac';
 import styles from './App.module.css';
 
 const openPalette = () => useUi.getState().setPaletteOpen(true);
@@ -55,6 +57,11 @@ export function App() {
 
   useEffect(() => {
     if (mode !== 'loading') preloadDeferred();
+  }, [mode]);
+
+  // §20: the Mac app's voice reaches the board once it's loaded; nothing loads for it anywhere else.
+  useEffect(() => {
+    if (mode !== 'loading') startVoice();
   }, [mode]);
 
   // §10.1: the home-screen shortcut "New item" opens with `?add=1`; the address goes back to plain.
@@ -95,6 +102,7 @@ export function App() {
         <Header onNewProject={newProject} onOpenSearch={openPalette} onOpenSettings={openSettingsPanel} />
         <LoginBanner />
         <BridgeTooOldBanner />
+        <VoiceNudge />
         <div className={styles.layout}>
           <main id="board" className={styles.board} aria-label="Board" hidden={isMobile && view !== 'board'}>
             {mode !== 'loading' &&

@@ -1,0 +1,185 @@
+/* §20 Settings → Voice. Solid white cards on the panel, gray text, color only beside a word (§11). */
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.gap {
+  margin-top: var(--space-2);
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px var(--space-2);
+  color: var(--text-2);
+  font: var(--font-control);
+}
+
+.rowValue {
+  color: var(--text-3);
+}
+
+.row > button {
+  margin-left: auto;
+}
+
+.choice {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.choice > label {
+  margin-top: var(--space-2);
+}
+
+.legend {
+  padding: 0;
+  color: var(--text-2);
+  font: var(--font-control);
+  font-weight: var(--fw-semibold);
+}
+
+.off {
+  color: var(--text-3);
+  cursor: default;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--r-button);
+  background-color: var(--surface);
+  box-shadow: var(--shadow-card);
+}
+
+.cardTitle {
+  color: var(--text);
+  font: var(--font-control);
+  font-weight: var(--fw-semibold);
+}
+
+.cardHint {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  color: var(--text-3);
+  font: var(--font-meta);
+  text-wrap: pretty;
+}
+
+.cardHint > svg {
+  flex: none;
+  margin-top: 1px;
+}
+
+.problem {
+  font: var(--font-meta);
+}
+
+.problemText {
+  color: var(--alert-text);
+}
+
+.steps {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding-left: 1.25em;
+  list-style: decimal;
+  color: var(--text-2);
+  font: var(--font-meta);
+}
+
+.steps > li::marker {
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The bar never animates its width: the fill is full width, scaled from the left. */
+.bar {
+  position: relative;
+  height: 4px;
+  overflow: hidden;
+  border-radius: var(--r-full);
+  background-color: var(--surface-2);
+  box-shadow: inset 0 0 0 1px var(--ring);
+}
+
+.fill {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background-color: var(--text-3);
+  transform: scaleX(var(--ratio, 0));
+  transform-origin: left center;
+  transition:
+    transform var(--dur-slow) var(--ease-out),
+    background-color var(--dur-fast) var(--ease-out);
+}
+
+.bar[data-paused] .fill {
+  background-color: var(--text-4);
+}
+
+.bar[data-low] .fill {
+  background-color: var(--warn-text);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fill {
+    transition: background-color var(--dur-fast) var(--ease-out);
+  }
+}
+
+.meterRow {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.quota {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--text-2);
+  font: var(--font-meta);
+}
+
+.quota[data-low] {
+  color: var(--warn-text);
+}
+
+.lowWord {
+  font-weight: var(--fw-semibold);
+}
+
+.limit {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.limitRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.limitRow > input {
+  flex: 1;
+  max-width: 12rem;
+}
+
+.note {
+  color: var(--text-3);
+  font: var(--font-meta);
+  text-wrap: pretty;
+}

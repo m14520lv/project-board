@@ -60,6 +60,13 @@ const header: Case[] = [
     },
   },
   {
+    name: /^Voice$/,
+    run: async (page) => {
+      await banner(page).getByRole('button', { name: 'Voice' }).click();
+      await expect(page.getByRole('dialog', { name: 'Voice' })).toContainText('Voice works in the Project Board Mac app');
+    },
+  },
+  {
     name: /^Sync status/,
     run: async (page) => {
       await banner(page).getByRole('button', { name: /^Sync status/ }).click();

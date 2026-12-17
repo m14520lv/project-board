@@ -1,0 +1,117 @@
+/* §20 voice: the header's mic and its popover, and the one-time offer under the header. All gray (§11). */
+
+@media (max-width: 599px) {
+  .mic {
+    display: none;
+  }
+}
+
+.micPopover {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  width: 272px;
+  padding: var(--space-3);
+}
+
+.micTitle {
+  color: var(--text);
+  text-wrap: balance;
+  font: var(--font-control);
+  font-weight: var(--fw-semibold);
+}
+
+.micText {
+  color: var(--text-3);
+  font: var(--font-meta);
+  text-wrap: pretty;
+}
+
+.micLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  margin-top: var(--space-1);
+  padding: 4px var(--space-2);
+  border-radius: var(--r-button);
+  box-shadow: inset 0 0 0 1px var(--ring);
+  color: var(--text-2);
+  font: var(--font-meta);
+  font-weight: var(--fw-medium);
+  text-decoration: none;
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+
+.micLink svg {
+  color: var(--text-3);
+}
+
+.micLink:hover {
+  background-color: var(--hover);
+}
+
+.micLink:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+/* An offer, not a fault: no fill and no warning color, just a hairline so it reads as one line apart from the board. */
+.nudge {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  width: fit-content;
+  align-self: flex-start;
+  justify-self: start;
+  max-width: calc(100% - 2 * var(--page-pad));
+  margin: 0 var(--page-pad) var(--space-3);
+  padding: 4px var(--space-1) 4px var(--space-3);
+  border-radius: var(--r-button);
+  box-shadow: inset 0 0 0 1px var(--ring);
+  color: var(--text-3);
+  font: var(--font-meta);
+}
+
+.nudge > span {
+  flex: 1 1 16rem;
+  min-width: 0;
+  max-width: max-content;
+}
+
+.nudgeButton,
+.nudgeClose {
+  display: inline-flex;
+  align-items: center;
+  border-radius: var(--r-pill);
+  color: var(--text-2);
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+
+.nudgeButton {
+  gap: 4px;
+  height: 24px;
+  padding: 0 var(--space-2);
+  font: var(--font-meta);
+  font-weight: var(--fw-medium);
+  box-shadow: inset 0 0 0 1px var(--ring);
+}
+
+.nudgeClose {
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  color: var(--text-3);
+}
+
+.nudgeButton:hover,
+.nudgeClose:hover {
+  background-color: var(--hover);
+}
+
+.nudgeButton:focus-visible,
+.nudgeClose:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 1px;
+}
