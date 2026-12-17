@@ -162,7 +162,7 @@ struct VoiceSettingsView: View {
             LabeledContent(accurateLabel) {
                 HStack {
                     let shared = accurate?.source == "shared"
-                    Label(shared ? "Ready · Using \(state.status?.labels?.sharedSource ?? "a shared copy")" : "Ready",
+                    Label(VoiceWords.ready(source: accurate?.source, sharedName: state.status?.labels?.sharedSource),
                           systemImage: "checkmark.circle.fill").foregroundStyle(.green)
                     if !shared { Button("Remove") { controller.model(.remove) } }
                 }
@@ -189,7 +189,7 @@ struct VoiceSettingsView: View {
             Label("Needs an Apple Silicon Mac. The live engine’s text is used.", systemImage: "info.circle").foregroundStyle(.secondary)
         case "error":
             HStack {
-                Label(accurate?.error ?? "The download didn’t finish.", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                Label(VoiceWords.model(accurate?.error), systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
                 Spacer()
                 Button("Try again") { controller.model(.download) }
             }
@@ -213,7 +213,7 @@ struct VoiceSettingsView: View {
                 Text("\(Format.number(left)) of \(Format.number(limit)) words left this month").foregroundStyle(.secondary)
             }
             if let error = cloud?.error {
-                Label(error, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                Label(VoiceWords.cloudKey(error), systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
             }
             LabeledContent("Monthly words") {
                 HStack {

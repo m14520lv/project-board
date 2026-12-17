@@ -28,5 +28,8 @@ export async function removeCloudKey(): Promise<void> {
   await call('/voice/speechify/key', { method: 'DELETE' });
 }
 
-/** The bridge's own setup page, where a cloud key can be pasted outside the website. */
-export const bridgeSetupUrl = (origin: string): string => `${origin}/setup#voice`;
+/**
+ * The bridge's voice setup page, where a cloud key can be pasted outside the website: the bridge starts it on a
+ * one-time link of its own and goes on to it, with the key step first.
+ */
+export const bridgeSetupUrl = (origin: string): string => `${origin}/setup?step=speechify`;

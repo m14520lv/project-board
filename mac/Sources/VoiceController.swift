@@ -36,7 +36,7 @@ final class VoiceController: PanelActions {
     private var session: LiveSession?
     private var audioState = AudioState()
     private var ticker: Timer?
-    private var status: VoiceStatus?
+    private(set) var status: VoiceStatus?
     var cards: [BoardCard] = []
     private var cardsTask: Task<[BoardCard], Never>?
     private var commandMode = false
@@ -145,11 +145,11 @@ final class VoiceController: PanelActions {
         let session = LiveSession(
             primary: primary, fallback: { primary.name == "apple" ? nil : AppleSpeech.make() }, context: context, queue: audioQueue,
             onHypothesis: { [weak self] h in Task { @MainActor in self?.hypothesis(h) } },
-            onSwitch: { [weak self] name, _ in
+            onSwitch: { [weak self] name, reason in
                 Task { @MainActor in
                     guard let self else { return }
                     self.engineName = name
-                    self.model.engineNote = "Switched to this Mac’s engine"
+                    self.model.engineNote = VoiceWords.liveFallback(reason, label: self.status?.labels?.speechify ?? "Cloud live")
                     self.updateFooter()
                 }
             })
@@ -291,6 +291,14 @@ final class VoiceController: PanelActions {
         let words = actions.count == 1 ? "1 action ready" : "\(actions.count) actions ready"
         PanelController.announce(words)
         log("voice: review \(actions.count)")
+        for item in actions.map({ ActionItem($0, cards: cards) }) {
+            if item.isSlack {
+                let blocked = item.to.blocker(text: item.text).map { " blocked: \($0)" } ?? ""
+                log("voice: card slack to \(item.to.labels.joined(separator: ", "))\(blocked)")
+            } else {
+                log("voice: card \(item.action.json["type"] as? String ?? "") on \(item.cardTitle ?? "Inbox")")
+            }
+        }
         if settings.voiceCommands, actions.contains(where: { if case .slack = $0 { return true } else { return false } }),
            AudioCapture.permission == .authorized, !Config.voiceScripted
         {
@@ -335,9 +343,7 @@ final class VoiceController: PanelActions {
                     showNotice("Couldn’t find \(name) in Slack.", isError: false)
                     return
                 }
-                model.items[i].kind = "user"
-                model.items[i].ids = [match.id]
-                model.items[i].labels = [match.label]
+                model.items[i].to.replace(id: match.id, label: match.label)
                 PanelController.announce("Now to \(match.label). Say send it, or press Send.")
                 if settings.voiceCommands { DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { self.listenForCommand() } }
             }
@@ -356,6 +362,13 @@ final class VoiceController: PanelActions {
         guard let i = model.index(id), case .slack = model.items[i].action, model.items[i].state == .pending || isFailed(i) else { return }
         let item = model.items[i]
         guard case .slack(let to, let text) = item.edited else { return }
+        if let blocker = item.to.blocker(text: text) {
+            // "Send it" while a name is unmatched: say why instead of sending to fewer people than were asked for.
+            withAnimation(Motion.fade) { model.items[i].askedToSend = true }
+            PanelController.announce(blocker)
+            log("voice: send blocked")
+            return
+        }
         model.items[i].state = .working
         Task {
             do {
@@ -373,7 +386,7 @@ final class VoiceController: PanelActions {
                         showToast(Toast(text: names.isEmpty ? "Sent" : "Sent to \(names)", undo: (channel, ts), until: until))
                     }
                 } else {
-                    model.items[j].state = .failed(Self.words(for: result.reason), link: result.fallback?.deepLink)
+                    model.items[j].state = .failed(VoiceWords.sendFailure(result.reason), link: result.fallback?.deepLink)
                     PanelController.announce("Not sent")
                 }
             } catch let error as BridgeError {
@@ -388,15 +401,6 @@ final class VoiceController: PanelActions {
     private func isFailed(_ i: Int) -> Bool {
         if case .failed = model.items[i].state { return true }
         return false
-    }
-
-    static func words(for reason: String?) -> String {
-        switch reason {
-        case "not_allowed": return "Your Slack access can’t post this. Copy it and send it in Slack."
-        case "not_postable": return "Slack won’t take a message there. Copy it and send it in Slack."
-        case "needs_connect": return "Connect Slack on the bridge first."
-        default: return "Slack didn’t take it. Copy it and send it in Slack."
-        }
     }
 
     func apply(_ id: UUID) {
@@ -695,9 +699,12 @@ final class VoiceController: PanelActions {
     }
     func setCloudLimit(_ words: Int) { settingsCall("Saved.") { try await self.bridge.setCloudLimit(words: words) } }
 
+    /// The bridge's voice setup page (`GET /setup`), key step first, in the default browser.
     func openBridgeSetup() {
-        guard let client = bridge as? BridgeClient else { return }
-        NSWorkspace.shared.open(client.base.appendingPathComponent("/pair"))
+        guard let client = bridge as? BridgeClient,
+              var comps = URLComponents(url: client.base.appendingPathComponent("/setup"), resolvingAgainstBaseURL: false) else { return }
+        comps.queryItems = [URLQueryItem(name: "step", value: "speechify")]
+        if let url = comps.url { NSWorkspace.shared.open(url) }
     }
 
     func connectBridge() {

@@ -4,6 +4,33 @@ Screenshot review loop (SPEC §14.4), run after every milestone with at least 2 
 
 ---
 
+## Voice: the three sides together (2026-12-17, D-188)
+
+### Pass 1
+States: Settings → Voice inside a stand-in for the Mac app, with the cloud key not connected (the bridge's sign-up link, and none), a key the bridge refused, and a model download that ran out of space; the Mac panel through `PB_VOICE_SCRIPT` with a group DM where one name had no Slack match, against a fake bridge and then against a local test bridge (real pairing, transcription, and intent; nothing sent); and the bridge's voice setup page that **Add your key** opens. Light and dark, 1440 and 390, Chromium and WebKit.
+
+| # | Checklist item | Finding | Fix |
+|---|---|---|---|
+| 1 | Clear words | The model card and the cloud key card showed the bridge's codes as-is ("Couldn't download: disk_space", "invalid_key"). | Plain words for every code: "Not enough free space (about 3 GB). Free some up, then try again.", "The key stopped working. Replace it with a new one." Each with the warning icon. |
+| 2 | Clear words | The key's second step read "the Mac app, or the bridge's own page, asks for it…", two subjects in one clause. | "Choose Add your key. The Mac app asks for it and keeps it in your Mac's keychain, never on this website." |
+| 3 | Every warning pairs color with a word or icon | In the Mac panel, a name the bridge couldn't match vanished from the To field, so the message would have gone to fewer people than were asked for. | An orange-ringed chip with a warning icon and "No Slack match for {name}", with ×. Send stays disabled until it's resolved. |
+
+### Pass 2
+Re-shot every state.
+
+| # | Checklist item | Finding | Fix |
+|---|---|---|---|
+| 1 | Correct state | Saying "send it" while a name was unmatched did nothing visible; only VoiceOver heard why. | The card shows the reason under the message, with the warning icon, until the name is removed or replaced. |
+| 2 | No repeated words | The bridge's key step said "Optional" three times (the lede, the tag, and the body). | The body starts with what the key does. |
+
+Checked and kept: Create account appears only when the bridge sends its address; the cards stay white with only the state words in color; nothing animates layout (the inline reason fades in at 120 ms). Playwright's headless WebKit doesn't draw `backdrop-filter`, so the Settings sheet looks see-through there; Chromium and Safari blur it as designed. axe: no serious violations on Settings → Voice (light and dark, Chromium and WebKit) or on the bridge's voice setup page (16 shots).
+
+### End of session: the demo board
+`?demo=1` in light and dark at 1440 and 390, plus Settings, mobile Today, the card menu, and a row hover. No regressions from this work; the header mic stays as quiet as ✨. The three weakest details found, all existing choices left for a decision of their own rather than changed here:
+1. In a card, a row's checkbox sits after its pill, so DO TMRW rows' circles start about 6 px left of DO TODAY rows' circles (rows flow left to right by design, D-129; a fixed pill slot would move every row and the rail).
+2. Settings' title and × scroll away with a long sheet; Esc and the backdrop still close it.
+3. On the demo board, Settings says "Leave demo" in both Sync and Work tracker.
+
 ## Voice and card notes (2026-12-17, D-184, D-185)
 
 ### Pass 1

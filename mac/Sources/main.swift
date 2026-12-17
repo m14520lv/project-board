@@ -27,6 +27,9 @@ enum Config {
     /// Plays a scripted voice session (TestMode.swift) instead of using the mic, the bridge, and the board.
     static let voiceScript = env["PB_VOICE_SCRIPT"]
     static var voiceScripted: Bool { voiceScript != nil }
+    /// With a script, `PB_VOICE_BRIDGE=live` plays it against the bridge at `PB_BRIDGE_URL` (a test bridge with fakes)
+    /// instead of FakeBridge: pairing, status, the accurate pass, and intent are real; Send is never played.
+    static let voiceLiveBridge = voiceScripted && env["PB_VOICE_BRIDGE"] == "live"
     /// Starts as a login launch would: menu bar only, no window, board not loaded.
     static let menuBarLaunch = env["PB_MENUBAR"] == "1"
     static var testing: Bool { testScript != nil || smoke || voiceScripted || menuBarLaunch }
@@ -172,7 +175,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
 
     func setUpVoice() {
         let bridge: VoiceBridge
-        if Config.voiceScripted {
+        if Config.voiceLiveBridge {
+            bridge = BridgeClient(base: Config.bridgeURL, keepsToken: false)
+        } else if Config.voiceScripted {
             bridge = FakeBridge()
         } else {
             bridge = BridgeClient(base: Config.bridgeURL)
@@ -185,9 +190,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         statusMenu.openSettings = { [weak self] in self?.voice.openSettings() }
         statusMenu.shortcutTitle = { [weak self] in self?.voice.shortcutTitle ?? "" }
         voice.statusMenu = statusMenu
-        if let path = Config.voiceScript, let fake = bridge as? FakeBridge {
+        if let path = Config.voiceScript {
             NSApp.setActivationPolicy(.accessory)
-            script = VoiceScript(path: path, controller: voice, bridge: fake)
+            script = VoiceScript(path: path, controller: voice, bridge: bridge)
             script?.run()
             return
         }

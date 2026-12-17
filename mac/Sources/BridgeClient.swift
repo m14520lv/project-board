@@ -14,14 +14,21 @@ enum BridgeError: Error, Equatable {
     case unpaired
     case notReady
     case unreachable
+    /// The status and the bridge's `error` code (or `reason`).
     case http(Int, String?)
+    /// The cloud key was refused, with the bridge's reason.
+    case key(String?)
+    /// Undo came too late, or for a message the bridge didn't send.
+    case notUndone
 
     var words: String {
         switch self {
         case .unpaired: return "Connect Project Board to the bridge first."
-        case .notReady: return "Accurate transcription isn’t ready yet."
+        case .notReady: return VoiceWords.bridgeError("not_ready", status: 409)
         case .unreachable: return "Can’t reach the bridge on this Mac."
-        case .http(_, let reason): return reason.map { "The bridge said: \($0)" } ?? "The bridge couldn’t do that."
+        case .http(let status, let code): return VoiceWords.bridgeError(code, status: status)
+        case .key(let reason): return VoiceWords.cloudKey(reason)
+        case .notUndone: return "Couldn’t undo. It may already be too late."
         }
     }
 }
@@ -74,9 +81,13 @@ final class BridgeClient: VoiceBridge {
     private let session: URLSession
     private var cachedToken: String?
     private var loaded = false
+    /// False for a scripted test run: the token stays in memory and never touches this Mac's keychain.
+    private let keepsToken: Bool
 
-    init(base: URL) {
+    init(base: URL, keepsToken: Bool = true) {
         self.base = base
+        self.keepsToken = keepsToken
+        if !keepsToken { loaded = true }
         let config = URLSessionConfiguration.ephemeral
         config.timeoutIntervalForRequest = 20
         config.httpCookieAcceptPolicy = .never
@@ -95,7 +106,7 @@ final class BridgeClient: VoiceBridge {
         set {
             cachedToken = newValue
             loaded = true
-            Keychain.write("token", newValue)
+            if keepsToken { Keychain.write("token", newValue) }
         }
     }
 
@@ -136,10 +147,12 @@ final class BridgeClient: VoiceBridge {
         case 401:
             if auth { token = nil }
             throw BridgeError.unpaired
-        case 409: throw BridgeError.notReady
         default:
+            // 409 is also `busy`, `needs_connect`, `paused`…: only `not_ready` means the accurate model isn't there.
             let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
-            throw BridgeError.http(code, json?["reason"] as? String ?? json?["error"] as? String)
+            let error = json?["error"] as? String
+            if code == 409 && error == "not_ready" { throw BridgeError.notReady }
+            throw BridgeError.http(code, error ?? json?["reason"] as? String)
         }
     }
 
@@ -181,8 +194,11 @@ final class BridgeClient: VoiceBridge {
         return try JSONDecoder().decode(SlackSendResult.self, from: data)
     }
 
+    /// The bridge answers 200 `{ ok: false, reason: "expired" | "unknown" | "upstream" }` when it couldn't delete it.
     func unsend(channel: String, ts: String) async throws {
-        _ = try await call("POST", "/slack/unsend", json: ["channel": channel, "ts": ts])
+        let data = try await call("POST", "/slack/unsend", json: ["channel": channel, "ts": ts])
+        let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+        guard json?["ok"] as? Bool == true else { throw BridgeError.notUndone }
     }
 
     func model(_ op: ModelOp) async throws {
@@ -196,7 +212,7 @@ final class BridgeClient: VoiceBridge {
     func setCloudKey(_ key: String) async throws {
         let data = try await call("POST", "/voice/speechify/key", json: ["key": key])
         let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
-        if json?["ok"] as? Bool == false { throw BridgeError.http(400, json?["reason"] as? String ?? "The key didn’t work.") }
+        if json?["ok"] as? Bool == false { throw BridgeError.key(json?["reason"] as? String) }
     }
 
     func removeCloudKey() async throws {
@@ -228,15 +244,15 @@ final class BridgeClient: VoiceBridge {
             else { continue }
             switch json["status"] as? String {
             case "paired":
-                guard let token = json["token"] as? String else { throw BridgeError.http(200, "no token") }
+                guard let token = json["token"] as? String else { throw BridgeError.http(502, nil) }
                 self.token = token
                 return
             case "cancelled": throw CancellationError()
-            case "expired": if seenWaiting { throw BridgeError.http(410, "The Allow page timed out.") }
+            case "expired": if seenWaiting { throw BridgeError.http(410, "expired") }
             default: seenWaiting = true
             }
         }
-        throw BridgeError.http(410, "The Allow page timed out.")
+        throw BridgeError.http(410, "expired")
     }
 
     func disconnect() async {

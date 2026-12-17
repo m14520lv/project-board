@@ -120,10 +120,11 @@ test.describe('Settings → Voice', () => {
     await expect(model).toContainText('Ready · Using Notes app’s copy');
     await expect(model.getByRole('button', { name: 'Remove' })).toHaveCount(0);
 
-    voice!.accurate = { state: 'error', loaded: false, error: 'the disk is full' };
+    voice!.accurate = { state: 'error', loaded: false, error: 'disk_space' };
     await page.keyboard.press('Escape');
     await openVoice(page);
-    await expect(model).toContainText('Couldn’t download: the disk is full');
+    await expect(model).toContainText('Not enough free space (about 3 GB). Free some up, then try again.');
+    await expect(model).not.toContainText('disk_space');
     await expect(model.locator('svg').first()).toBeVisible();
     await model.getByRole('button', { name: 'Try again' }).click();
     await expect(model).toHaveAttribute('data-accurate', 'downloading');
@@ -143,7 +144,7 @@ test.describe('Settings → Voice', () => {
     await expect(cloud).toContainText('Parrot cloud live');
     await expect(cloud).toContainText('each person uses their own key');
     await expect(cloud.getByRole('listitem')).toHaveCount(3);
-    await expect(cloud.getByRole('link', { name: 'Create account' })).toHaveAttribute('href', 'https://platform.speechify.ai');
+    await expect(cloud.getByRole('link', { name: 'Create account' })).toHaveAttribute('href', 'https://parrot.example/signup');
     await expect(section.getByRole('radio', { name: /Parrot cloud live/ })).toBeDisabled();
     await expect(section.getByRole('radio', { name: /On this Mac/ })).toBeChecked();
 
@@ -151,6 +152,30 @@ test.describe('Settings → Voice', () => {
     expect(await macMessages(page)).toContainEqual({ type: 'add-speechify-key' });
     // The website never takes a key: no text or password field anywhere in the section.
     await expect(section.locator('input[type="password"], input[type="text"], input:not([type]), textarea')).toHaveCount(0);
+
+    // Without the app's message handler, Add your key opens the bridge's voice setup page, key step first.
+    const opened = await page.evaluate(() => {
+      const w = window as unknown as { webkit: { messageHandlers: Record<string, unknown> }; opened: string[] };
+      w.opened = [];
+      delete w.webkit.messageHandlers.pbVoice;
+      window.open = (url?: string | URL) => (w.opened.push(String(url)), null);
+      return w.opened;
+    });
+    expect(opened).toEqual([]);
+    await cloud.getByRole('button', { name: 'Add your key' }).click();
+    const urls = await page.evaluate(() => (window as unknown as { opened: string[] }).opened);
+    expect(urls).toHaveLength(1);
+    expect(new URL(urls[0]!).pathname + new URL(urls[0]!).search).toBe('/setup?step=speechify');
+  });
+
+  test('cloud live: the sign-up link comes only from the bridge, and a key problem is told in words', async ({ page }) => {
+    await setup(page, { mac: true, voice: { labels: { speechify: 'Parrot', accurate: 'Scribe' }, cloud: { connected: false, wordsUsed: 0, wordLimit: 500_000, resetsAt: null, error: 'invalid_key' } } });
+    const section = await openVoice(page);
+    const cloud = section.locator('[data-cloud]');
+    await expect(cloud.getByRole('button', { name: 'Add your key' })).toBeVisible();
+    await expect(cloud.getByRole('link', { name: 'Create account' })).toHaveCount(0);
+    await expect(cloud).toContainText('The key stopped working. Replace it with a new one.');
+    await expect(cloud).not.toContainText('invalid_key');
   });
 
   test('cloud live, connected: last 4, words left, the limit, and Remove after a confirm', async ({ page }) => {

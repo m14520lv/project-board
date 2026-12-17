@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   accurateLine,
+  cloudErrorText,
   DEFAULT_VOICE_PREFS,
   liveEngine,
+  modelErrorText,
   progressRatio,
   progressText,
   quotaUsed,
@@ -30,7 +32,7 @@ const status = {
     },
   },
   accurate: { state: 'downloading', source: 'own', progress: { bytes: 1.2e9, total: 3e9 }, loaded: false },
-  labels: { speechify: 'Speechify', accurate: 'Cohere Transcribe', sharedSource: 'Other App' },
+  labels: { speechify: 'Parrot', accurate: 'Scribe', sharedSource: 'Other App', signupUrl: 'https://parrot.example/signup' },
 };
 
 describe('reading /voice/status (§20)', () => {
@@ -53,14 +55,17 @@ describe('reading /voice/status (§20)', () => {
     const r = readVoiceStatus({
       accurate: { state: 'error', error: '  Not enough disk space  ', loaded: 'yes', progress: { bytes: -1 } },
       live: { speechify: { connected: true, last4: 'sk-live-abcdef', wordsUsed: -5, resetsAt: 'soon', error: ' ' } },
-      labels: { speechify: ' ', accurate: 'A'.repeat(60), sharedSource: 7 },
+      labels: { speechify: ' ', accurate: 'A'.repeat(60), sharedSource: 7, signupUrl: 'javascript:alert(1)' },
     })!;
     expect(r.slack).toEqual({ canSend: false });
     expect(r.accurate).toEqual({ state: 'error', source: null, progress: null, loaded: false, error: 'Not enough disk space' });
     expect(r.live.speechify).toEqual({ connected: true, last4: null, wordsUsed: 0, wordLimit: 0, resetsAt: null, usage: null, error: null });
-    expect(r.labels).toEqual({ speechify: 'Cloud live', accurate: 'A'.repeat(40), sharedSource: null });
+    expect(r.labels).toEqual({ speechify: 'Cloud live', accurate: 'A'.repeat(40), sharedSource: null, signupUrl: null });
+    for (const bad of ['http://parrot.example/', 'https://a b', `https://x.example/${'a'.repeat(200)}`, 42]) {
+      expect(readVoiceStatus({ ...status, labels: { ...status.labels, signupUrl: bad } })!.labels.signupUrl, String(bad)).toBeNull();
+    }
     expect(readVoiceStatus({ ...status, labels: { ...status.labels, sharedSource: '  ' } })!.labels.sharedSource).toBeNull();
-    expect(readVoiceStatus({ accurate: { state: 'ready' }, live: {}, labels: 'x' })!.labels).toEqual({ speechify: 'Cloud live', accurate: 'Accurate', sharedSource: null });
+    expect(readVoiceStatus({ accurate: { state: 'ready' }, live: {}, labels: 'x' })!.labels).toEqual({ speechify: 'Cloud live', accurate: 'Accurate', sharedSource: null, signupUrl: null });
   });
 
   it('reads the model routes, bare or wrapped', () => {
@@ -84,9 +89,17 @@ describe('the accurate model card', () => {
     expect(accurateLine(model({ state: 'ready', source: 'own' }), 'Other App')).toBe('Ready');
     expect(accurateLine(model({ state: 'ready', source: 'shared' }), 'Other App')).toBe('Ready · Using Other App’s copy');
     expect(accurateLine(model({ state: 'ready', source: 'shared' }), null)).toBe('Ready · Using another app’s copy');
-    expect(accurateLine(model({ state: 'error', error: 'Not enough space' }), null)).toBe('Couldn’t download: Not enough space');
-    expect(accurateLine(model({ state: 'error' }), null)).toBe('Couldn’t download.');
+    expect(accurateLine(model({ state: 'error', error: 'disk_space' }), null)).toBe('Not enough free space (about 3 GB). Free some up, then try again.');
+    expect(accurateLine(model({ state: 'error' }), null)).toBe('The download didn’t finish. Try again: it picks up where it stopped.');
     expect(accurateLine(model({ state: 'unsupported' }), null)).toBe('Needs an Apple Silicon Mac');
+  });
+
+  it('words the bridge’s download error codes, never showing a code', () => {
+    for (const code of ['disk_space', 'no_registry', 'runtime_failed', 'download_failed', 'verify_failed', 'something_new', null]) {
+      expect(modelErrorText(code), String(code)).not.toMatch(/_/);
+    }
+    expect(modelErrorText('verify_failed')).toBe('The download didn’t check out, so it isn’t used. Try again.');
+    expect(modelErrorText('runtime_failed')).toBe(modelErrorText('no_registry'));
   });
 
   it('measures progress within 0 to 1', () => {
@@ -100,6 +113,15 @@ describe('the accurate model card', () => {
 });
 
 describe('the cloud live card', () => {
+  it('words why the key stopped working, never showing a code', () => {
+    expect(cloudErrorText(null)).toBeNull();
+    for (const code of ['invalid_key', 'insufficient_scope', 'payment_required', 'no_access', 'no_dictation_access', 'rate_limited']) {
+      expect(cloudErrorText(code), code).not.toMatch(/_/);
+    }
+    expect(cloudErrorText('invalid_key')).toBe('The key stopped working. Replace it with a new one.');
+    expect(cloudErrorText('no_access')).toBe(cloudErrorText('no_dictation_access'));
+  });
+
   it('measures the word budget', () => {
     expect(quotaUsed({ wordsUsed: 125_000, wordLimit: 500_000 })).toBe(0.25);
     expect(quotaUsed({ wordsUsed: 9, wordLimit: 0 })).toBe(1);

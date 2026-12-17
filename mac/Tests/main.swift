@@ -295,6 +295,75 @@ test("slack send results: epoch ms, ISO, and the fallback") {
     eq(no.fallback?.deepLink, "slack://user?id=U1")
 }
 
+test("the bridge's own answers: an ISO undoUntil, unresolved names, and a refused send") {
+    // As src/slack.js and src/voice.js answer today.
+    let sent = try JSONDecoder().decode(SlackSendResult.self, from: Data(#"{"ok":true,"channel":"D1","ts":"1700000000.000200","undoUntil":"2027-01-15T08:00:10.123Z"}"#.utf8))
+    eq(sent.undoUntil, ISO8601DateFormatter.lenient("2027-01-15T08:00:10.123Z"))
+    check(sent.undoUntil!.timeIntervalSince1970 > 1_800_000_000, "parsed, not dropped")
+    let json = #"{"actions":[{"type":"slack_message","to":{"kind":"users","ids":["USAM"],"labels":["Sam Lee"],"unresolved":["Pat"]},"text":"Hi"}]}"#
+    guard case .slack(let to, _) = try JSONDecoder().decode(IntentAnswer.self, from: Data(json.utf8)).actions[0] else { return check(false, "slack") }
+    eq(to.unresolved, ["Pat"])
+    let refused = try JSONDecoder().decode(SlackSendResult.self, from: Data(#"{"ok":false,"reason":"needs_connect"}"#.utf8))
+    eq(refused.fallback, nil)
+    eq(VoiceWords.sendFailure(refused.reason), "Connect Slack on the bridge first, or copy it and send it in Slack.")
+}
+
+test("unresolved names: shown as no match, and Send waits until each is removed or replaced") {
+    var d = SlackDraft(Recipient(kind: "users", ids: ["USAM"], labels: ["Sam Lee"], unresolved: ["Pat", "Robin"]))
+    eq(SlackDraft.unmatched("Pat"), "No Slack match for Pat")
+    eq(d.canSend(text: "Hi"), false, "never quietly to fewer people")
+    eq(d.blocker(text: "Hi"), "No Slack match for Pat. Remove it or add the right person.")
+    d.dropUnresolved(at: 0)
+    eq(d.unresolved, ["Robin"])
+    d.add(id: "UROB", label: "Robin Park")
+    eq(d.unresolved, [], "an added person stands in for the next unmatched name")
+    eq(d.ids, ["USAM", "UROB"])
+    eq(d.kind, "users")
+    eq(d.canSend(text: "Hi"), true)
+    eq(d.canSend(text: "  "), false)
+    eq(d.recipient, Recipient(kind: "users", ids: ["USAM", "UROB"], labels: ["Sam Lee", "Robin Park"]))
+
+    var none = SlackDraft(Recipient(kind: "user", ids: [], labels: [], unresolved: ["Sam"]))
+    eq(none.blocker(text: "Hi"), "No Slack match for Sam. Remove it or add the right person.")
+    none.dropUnresolved(at: 0)
+    eq(none.blocker(text: "Hi"), "Add who it goes to.")
+    none.replace(id: "USAM", label: "Sam Lee")
+    eq(none.blocker(text: "Hi"), nil)
+
+    var channel = SlackDraft(kind: "channel", ids: ["C1"], labels: ["#launch"], unresolved: ["design"])
+    channel.add(id: "U1", label: "Dana")
+    eq(channel, SlackDraft(kind: "user", ids: ["U1"], labels: ["Dana"]), "a person makes a channel message a DM")
+    channel.remove(at: 0)
+    eq(channel.ids, [])
+    eq(channel.canSend(text: "Hi"), false)
+}
+
+test("bridge codes become words, and never show themselves") {
+    for reason in ["not_allowed", "not_postable", "upstream", "rate_limited", "needs_connect", nil] {
+        let w = VoiceWords.sendFailure(reason)
+        check(!w.contains("_") && w.contains("Slack"), "send \(reason ?? "nil"): \(w)")
+    }
+    for code in ["not_ready", "not_found", "rate_limited", "needs_connect", "needs_login", "needs_network", "upstream", "busy", "expired", "something_new", nil] {
+        let w = VoiceWords.bridgeError(code, status: 409)
+        check(!w.contains("_"), "error \(code ?? "nil"): \(w)")
+    }
+    eq(VoiceWords.bridgeError("not_ready", status: 409), "Accurate transcription isn’t ready yet.")
+    check(VoiceWords.bridgeError("busy", status: 409) != VoiceWords.bridgeError("not_ready", status: 409), "a busy 409 isn't 'not ready'")
+    for reason in ["bad_key", "invalid_key", "insufficient_scope", "no_dictation_access", "payment_required", "network", "keychain", "upstream", nil] {
+        check(!VoiceWords.cloudKey(reason).contains("_"), "key \(reason ?? "nil")")
+    }
+    for code in ["disk_space", "no_registry", "runtime_failed", "download_failed", "verify_failed", nil] {
+        check(!VoiceWords.model(code).contains("_"), "model \(code ?? "nil")")
+    }
+    for reason in ["no_key", "quota", "invalid_key", "insufficient_scope", "payment_required", "no_access", "rate_limited", "unavailable", "network", "socket", nil] {
+        let w = VoiceWords.liveFallback(reason, label: "Cloud A")
+        check(w.contains("Cloud A") && w.contains("this Mac’s engine") && !w.contains("_"), "fallback \(reason ?? "nil"): \(w)")
+    }
+    eq(VoiceWords.ready(source: "shared", sharedName: "Notes"), "Ready · Using Notes’s copy")
+    eq(VoiceWords.ready(source: "shared", sharedName: nil), "Ready · Using another app’s copy")
+    eq(VoiceWords.ready(source: "own", sharedName: "Notes"), "Ready")
+}
+
 test("people: a list or a wrapped list, with whatever name field is there") {
     eq(Person.decodeList(Data(#"[{"id":"U1","label":"Sam"},{"id":"U2","realName":"Dana"}]"#.utf8)).map(\.label), ["Sam", "Dana"])
     eq(Person.decodeList(Data(#"{"people":[{"id":"U3","name":"lee"}]}"#.utf8)).map(\.id), ["U3"])

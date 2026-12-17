@@ -91,6 +91,13 @@ struct ActionCardView: View {
         }
         if case .failed(let reason, _) = item.state {
             Text(reason).font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        } else if item.askedToSend, item.isSlack, let blocker = item.to.blocker(text: item.text) {
+            Label(blocker, systemImage: "exclamationmark.triangle.fill")
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+                .labelStyle(WarningLabelStyle())
+                .fixedSize(horizontal: false, vertical: true)
+                .transition(.opacity)
         }
     }
 
@@ -126,7 +133,7 @@ struct ActionCardView: View {
                 Button { model.actions?.send(item.id) } label: { Label("Send", systemImage: "paperplane.fill") }
                     .buttonStyle(PrimaryButtonStyle())
                     .keyboardShortcut(.return, modifiers: .command)
-                    .disabled(item.ids.isEmpty || item.text.trimmingCharacters(in: .whitespaces).isEmpty || item.state == .working)
+                    .disabled(!item.to.canSend(text: item.text) || item.state == .working)
             case (.statusDraft, _):
                 Button("Discard") { model.actions?.discard(item.id) }
                 Button("Draft it") { model.actions?.apply(item.id) }.buttonStyle(PrimaryButtonStyle()).disabled(item.state == .working)
@@ -166,10 +173,10 @@ struct RecipientsField: View {
         VStack(alignment: .leading, spacing: 6) {
             FlowLayout(spacing: 6, lineSpacing: 6) {
                 Text("To").foregroundStyle(.secondary).padding(.vertical, 3)
-                ForEach(Array(item.labels.enumerated()), id: \.offset) { index, label in
+                ForEach(Array(item.to.labels.enumerated()), id: \.offset) { index, label in
                     HStack(spacing: 4) {
                         Text(label).foregroundStyle(.primary)
-                        Button { remove(index) } label: { Image(systemName: "xmark").font(.system(size: 8, weight: .bold)) }
+                        Button { item.to.remove(at: index) } label: { Image(systemName: "xmark").font(.system(size: 8, weight: .bold)) }
                             .buttonStyle(.plain)
                             .foregroundStyle(.secondary)
                             .accessibilityLabel("Remove \(label)")
@@ -179,7 +186,22 @@ struct RecipientsField: View {
                     .padding(.vertical, 3)
                     .background(Capsule().fill(Color.primary.opacity(0.07)))
                 }
-                TextField(item.labels.isEmpty ? "Add a person" : "Add", text: $query)
+                ForEach(Array(item.to.unresolved.enumerated()), id: \.offset) { index, name in
+                    HStack(spacing: 4) {
+                        Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 10)).foregroundStyle(.orange)
+                        Text(SlackDraft.unmatched(name)).foregroundStyle(.secondary)
+                        Button { item.to.dropUnresolved(at: index) } label: { Image(systemName: "xmark").font(.system(size: 8, weight: .bold)) }
+                            .buttonStyle(.plain)
+                            .foregroundStyle(.secondary)
+                            .accessibilityLabel("Remove \(name)")
+                    }
+                    .padding(.leading, 8)
+                    .padding(.trailing, 7)
+                    .padding(.vertical, 3)
+                    .background(Capsule().strokeBorder(Color.orange.opacity(0.6), lineWidth: 1))
+                    .accessibilityElement(children: .combine)
+                }
+                TextField(item.to.labels.isEmpty ? "Add a person" : "Add", text: $query)
                     .textFieldStyle(.plain)
                     .frame(width: 110)
                     .padding(.vertical, 3)
@@ -208,24 +230,8 @@ struct RecipientsField: View {
         .font(.system(size: 13))
     }
 
-    private func remove(_ index: Int) {
-        guard item.labels.indices.contains(index) else { return }
-        item.labels.remove(at: index)
-        if item.ids.indices.contains(index) { item.ids.remove(at: index) }
-        if item.kind != "channel" { item.kind = item.ids.count > 1 ? "users" : "user" }
-    }
-
     private func add(_ person: Person) {
-        // A person added to a channel message makes it a direct message instead.
-        if item.kind == "channel" {
-            item.ids = []
-            item.labels = []
-        }
-        if !item.ids.contains(person.id) {
-            item.ids.append(person.id)
-            item.labels.append(person.label)
-        }
-        item.kind = item.ids.count > 1 ? "users" : "user"
+        item.to.add(id: person.id, label: person.label)
         query = ""
         found = []
     }
@@ -239,6 +245,16 @@ struct RecipientsField: View {
             guard !Task.isCancelled, let actions = model.actions else { return }
             let people = await actions.people(q)
             if !Task.isCancelled { found = people }
+        }
+    }
+}
+
+/// A secondary line with an orange warning icon: the word carries the meaning, the color only points at it.
+private struct WarningLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 5) {
+            configuration.icon.foregroundStyle(.orange)
+            configuration.title
         }
     }
 }

@@ -42,8 +42,14 @@ export const VoiceStatusSchema = z.object({
   live: z.object({ speechify: z.catch(SpeechifySchema, { connected: false, last4: null, wordsUsed: 0, wordLimit: 0, resetsAt: null, usage: null, error: null }) }),
   accurate: AccurateSchema,
   labels: z.catch(
-    z.object({ speechify: label('Cloud live'), accurate: label('Accurate'), sharedSource: opt(z.pipe(z.string(), z.transform((s: string) => s.trim().slice(0, 40) || null))) }),
-    { speechify: 'Cloud live', accurate: 'Accurate', sharedSource: null },
+    z.object({
+      speechify: label('Cloud live'),
+      accurate: label('Accurate'),
+      sharedSource: opt(z.pipe(z.string(), z.transform((s: string) => s.trim().slice(0, 40) || null))),
+      /** The provider's sign-up page, from the bridge, so this repo names no provider. Only https. */
+      signupUrl: opt(z.pipe(z.string(), z.transform((s: string) => (/^https:\/\/[^\s"'<>]+$/.test(s) && s.length <= 200 ? s : null)))),
+    }),
+    { speechify: 'Cloud live', accurate: 'Accurate', sharedSource: null, signupUrl: null },
   ),
 });
 
@@ -91,9 +97,43 @@ export function accurateLine(model: AccurateModel, sharedSource: string | null):
     case 'ready':
       return model.source === 'shared' ? `Ready · Using ${sharedSource ?? 'another app'}’s copy` : 'Ready';
     case 'error':
-      return model.error ? `Couldn’t download: ${model.error}` : 'Couldn’t download.';
+      return modelErrorText(model.error);
     case 'unsupported':
       return 'Needs an Apple Silicon Mac';
+  }
+}
+
+/** The bridge's download error code, in words. The code itself is never shown. */
+export function modelErrorText(code: string | null): string {
+  switch (code) {
+    case 'disk_space':
+      return 'Not enough free space (about 3 GB). Free some up, then try again.';
+    case 'no_registry':
+    case 'runtime_failed':
+      return 'The voice runtime didn’t install. Run the bridge’s setup again.';
+    case 'verify_failed':
+      return 'The download didn’t check out, so it isn’t used. Try again.';
+    default:
+      return 'The download didn’t finish. Try again: it picks up where it stopped.';
+  }
+}
+
+/** Why the cloud key stopped working (`live.speechify.error`), in words. The code itself is never shown. */
+export function cloudErrorText(code: string | null): string | null {
+  switch (code) {
+    case null:
+      return null;
+    case 'invalid_key':
+      return 'The key stopped working. Replace it with a new one.';
+    case 'insufficient_scope':
+      return 'The key can’t use dictation. Replace it with one that has the audio:dictation scope.';
+    case 'payment_required':
+      return 'The workspace’s balance or spend cap is used up. Check its billing.';
+    case 'no_access':
+    case 'no_dictation_access':
+      return 'That workspace doesn’t include dictation. Use another workspace’s key.';
+    default:
+      return 'The key couldn’t be used last time. Voice used your Mac’s own speech instead.';
   }
 }
 

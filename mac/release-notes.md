@@ -1,5 +1,18 @@
 A small Mac app that opens the board in its own window, with a Dock icon, menus, and ⌘ shortcuts. It runs on Safari's engine and uses the same site, so sync and the bridge work as they do in Safari. Apple silicon and Intel, macOS 13 or later.
 
+**New in 1.1: voice**
+
+Hold **Right Option** anywhere, say what you want, and let go. A small panel shows your words as you speak, then turns them into a Slack message, a to-do, a note, or a status draft. Nothing is sent or added until you click **Send** or **Add**, and a sent message can be undone for a few seconds. Voice needs the Project Board Bridge on this Mac: choose **Voice Settings…** in the app's menu bar icon and click **Connect**.
+
+The first time you use voice, macOS asks for these:
+
+- **Microphone**, to hear you while the shortcut is held. It listens only then.
+- **Speech Recognition**, for live words on this Mac.
+- **Accessibility**, so a single key like Right Option can start voice from any app. Until you allow it, use **⌃⌥Space**.
+- **Open at login** (optional, in the welcome steps or Voice Settings), so voice is ready in the menu bar after a restart. It shows up under System Settings → General → Login Items.
+
+The app is ad-hoc signed, not signed by Apple, so each update looks like a new app to macOS. **After updating, macOS may ask for these permissions again**, and the Keychain may ask once to let the new version read the bridge connection. If voice stops hearing you after an update, open System Settings → Privacy & Security, turn Project Board off and on again under Microphone and Accessibility, then reopen the app.
+
 **Open it the first time**
 
 The app isn't signed by Apple yet, so macOS asks once. The zip has the same steps in **Read me first.txt**, next to the app.

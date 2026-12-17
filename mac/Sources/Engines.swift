@@ -247,7 +247,9 @@ final class BridgeLiveEngine: NSObject, LiveEngine, URLSessionWebSocketDelegate 
         case "partial":
             onEvent?(.partial(json["text"] as? String ?? ""))
         case "done":
-            end(.final(json["transcript"] as? String ?? json["text"] as? String ?? ""))
+            // `text` is the formatted final ("Hello there, Sam."); `transcript` the raw words, if that's all there is.
+            let text = (json["text"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? json["transcript"] as? String ?? ""
+            end(.final(text))
         case "fallback":
             end(.fallback(json["reason"] as? String ?? "fallback"))
         case "error":

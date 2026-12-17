@@ -16,7 +16,7 @@ export interface FakeVoice {
   /** Bytes each status read adds while downloading. */
   step: number;
   cloud: { connected: boolean; last4?: string; wordsUsed: number; wordLimit: number; resetsAt: string | null; usage?: { sttSeconds: number; costUsd: number; asOf: string }; error?: string };
-  labels: { speechify: string; accurate: string; sharedSource?: string };
+  labels: { speechify: string; accurate: string; sharedSource?: string; signupUrl?: string };
   readonly requests: { method: string; path: string; body: unknown }[];
 }
 
@@ -29,7 +29,7 @@ export function installVoice(bridge: FakeBridge, over: Partial<Omit<FakeVoice, '
     accurate: { state: 'not_installed', loaded: false },
     step: 600_000_000,
     cloud: { connected: false, wordsUsed: 0, wordLimit: 500_000, resetsAt: null },
-    labels: { speechify: 'Parrot', accurate: 'Scribe' },
+    labels: { speechify: 'Parrot', accurate: 'Scribe', signupUrl: 'https://parrot.example/signup' },
     ...over,
     requests: [],
   };

@@ -7,6 +7,11 @@
 //   "status": { …GET /voice/status… }, "cards": [{ "id": "c1", "title": "Launch" }], "final": "…", "actions": [ … ],
 //   "steps": [ { "do": "listen" }, { "live": "Tell" }, { "level": 0.6 }, { "snap": "listening" }, { "do": "stop" },
 //              { "wait": 0.8 }, { "send": 0 }, { "say": "send it" }, { "do": "onboarding" }, { "do": "close" }, { "do": "quit" } ] }
+//
+// With PB_VOICE_BRIDGE=live (a local test bridge at PB_BRIDGE_URL), `{ "do": "pair" }` runs the real pairing (the Allow
+// page's URL is logged for the harness to approve), `{ "do": "status" }` reads /voice/status, `{ "clip": "a.wav" }`
+// (16 kHz mono 16-bit) is what `stop` sends to the accurate pass, and the final text goes to the real /voice/intent.
+// `send` steps are skipped there: a scripted run never posts to Slack.
 import AppKit
 import SwiftUI
 
@@ -58,14 +63,15 @@ final class FakeBoard: BoardAccess {
 @MainActor
 final class VoiceScript {
     let controller: VoiceController
-    let bridge: FakeBridge
+    let bridge: VoiceBridge
     let board = FakeBoard()
     private var steps: [[String: Any]] = []
     private var interval: TimeInterval = 0.25
     private var out: String?
     private var prefix = ""
+    private var clip: [Int16] = []
 
-    init(path: String, controller: VoiceController, bridge: FakeBridge) {
+    init(path: String, controller: VoiceController, bridge: VoiceBridge) {
         self.controller = controller
         self.bridge = bridge
         controller.board = board
@@ -75,17 +81,19 @@ final class VoiceScript {
             log("voice script: unreadable \(path)")
             return
         }
-        if let s = json["status"], let d = try? JSONSerialization.data(withJSONObject: s) {
-            bridge.statusValue = try? JSONDecoder().decode(VoiceStatus.self, from: d)
-        }
         if let c = json["cards"], let d = try? JSONSerialization.data(withJSONObject: c) {
             board.cards = (try? JSONDecoder().decode([BoardCard].self, from: d)) ?? []
         }
-        if let a = json["actions"], let d = try? JSONSerialization.data(withJSONObject: ["actions": a]) {
-            bridge.actions = (try? JSONDecoder().decode(IntentAnswer.self, from: d))?.actions ?? []
+        if let fake = bridge as? FakeBridge {
+            if let s = json["status"], let d = try? JSONSerialization.data(withJSONObject: s) {
+                fake.statusValue = try? JSONDecoder().decode(VoiceStatus.self, from: d)
+            }
+            if let a = json["actions"], let d = try? JSONSerialization.data(withJSONObject: ["actions": a]) {
+                fake.actions = (try? JSONDecoder().decode(IntentAnswer.self, from: d))?.actions ?? []
+            }
+            fake.final = json["final"] as? String ?? ""
+            fake.sendOK = json["sendOK"] as? Bool ?? true
         }
-        bridge.final = json["final"] as? String ?? ""
-        bridge.sendOK = json["sendOK"] as? Bool ?? true
         interval = json["interval"] as? Double ?? 0.25
         out = json["out"] as? String
         prefix = json["prefix"] as? String ?? ""
@@ -111,7 +119,12 @@ final class VoiceScript {
         if let action = step["do"] as? String {
             switch action {
             case "listen": controller.scriptListen()
-            case "stop": controller.scriptStop()
+            case "stop": controller.scriptStop(clip: clip)
+            case "pair": await pair()
+            case "status":
+                await controller.refreshStatus()
+                let s = controller.status
+                log("voice: status accurate \(s?.accurate?.state ?? "none") slack \(s?.canSendSlack ?? false) cloud \(s?.cloudConnected ?? false)")
             case "onboarding": controller.showOnboarding()
             case "close": controller.close()
             case "quit":
@@ -126,8 +139,12 @@ final class VoiceScript {
         if let level = step["level"] as? Double {
             controller.model.level = level
         }
+        if let path = step["clip"] as? String {
+            clip = Self.wav(path)
+            log("voice: clip \(clip.count) samples")
+        }
         if let index = step["send"] as? Int, controller.model.items.indices.contains(index) {
-            controller.send(controller.model.items[index].id)
+            if bridge is FakeBridge { controller.send(controller.model.items[index].id) } else { log("voice script: send skipped (live bridge)") }
         }
         if let index = step["apply"] as? Int, controller.model.items.indices.contains(index) {
             controller.apply(controller.model.items[index].id)
@@ -145,6 +162,33 @@ final class VoiceScript {
         let wait = step["wait"] as? Double ?? (step["snap"] == nil ? interval : 0)
         if wait > 0 { try? await Task.sleep(nanoseconds: UInt64(wait * 1e9)) }
         log("voice: phase \(controller.model.phase) words \(controller.model.words.count) items \(controller.model.items.count)")
+    }
+
+    private func pair() async {
+        guard let client = bridge as? BridgeClient else { return log("voice: pair skipped (fake bridge)") }
+        do {
+            try await client.pair { url in log("voice script: allow \(url.absoluteString)") }
+            log("voice: paired")
+        } catch {
+            log("voice: pair failed \(error)")
+        }
+    }
+
+    /// The samples of a 16 kHz mono 16-bit WAV (the `data` chunk), or none.
+    static func wav(_ path: String) -> [Int16] {
+        guard let data = FileManager.default.contents(atPath: path), data.count > 12 else { return [] }
+        var at = 12
+        while at + 8 <= data.count {
+            let id = String(decoding: data[at..<at + 4], as: UTF8.self)
+            let size = Int(data[at + 4]) | Int(data[at + 5]) << 8 | Int(data[at + 6]) << 16 | Int(data[at + 7]) << 24
+            let body = at + 8
+            if id == "data" {
+                let end = min(data.count, body + size)
+                return stride(from: body, to: end - 1, by: 2).map { Int16(bitPattern: UInt16(data[$0]) | UInt16(data[$0 + 1]) << 8) }
+            }
+            at = body + size + (size & 1)
+        }
+        return []
     }
 
     /// The panel's glass, as it sits on screen: the region under its visible part, not a window-only capture, so the
@@ -240,15 +284,24 @@ extension VoiceController {
         }
     }
 
-    func scriptStop() {
+    func scriptStop(clip: [Int16]) {
         model.level = 0
         model.phase = .refining
         log("voice: refining")
         Task {
-            let fake = (bridge as? FakeBridge)
-            try? await Task.sleep(nanoseconds: 1_100_000_000)
-            let accurate = fake?.final ?? ""
             cards = await board?.boardCards() ?? []
+            var accurate: String?
+            if let fake = bridge as? FakeBridge {
+                try? await Task.sleep(nanoseconds: 1_100_000_000)
+                accurate = fake.final
+            } else {
+                do {
+                    accurate = try await bridge.transcribe(clip, terms: cards.map(\.title))
+                    log("voice: accurate \(accurate ?? "")")
+                } catch {
+                    log("voice: accurate failed \(error)")
+                }
+            }
             settle(FinalTranscript.choose(accurate: accurate, live: model.transcript.text))
         }
     }

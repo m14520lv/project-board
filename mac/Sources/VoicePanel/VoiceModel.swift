@@ -18,13 +18,13 @@ struct ActionItem: Identifiable, Equatable {
     let id = UUID()
     var action: VoiceAction
     var text: String
-    /// Slack recipients, editable.
-    var labels: [String] = []
-    var ids: [String] = []
-    var kind = "user"
+    /// Slack recipients, editable, with any names the bridge couldn't match.
+    var to = SlackDraft(kind: "user", ids: [], labels: [])
     /// The board card a to-do, note, or draft goes to (nil: the board's Inbox).
     var cardTitle: String?
     var state: ActionState = .pending
+    /// Send was asked for while something blocked it; the card then says why until it's fixed.
+    var askedToSend = false
 
     var isSlack: Bool {
         if case .slack = action { return true }
@@ -34,7 +34,7 @@ struct ActionItem: Identifiable, Equatable {
     /// The action with the person's edits.
     var edited: VoiceAction {
         switch action {
-        case .slack: return .slack(to: Recipient(kind: kind, ids: ids, labels: labels), text: text)
+        case .slack: return .slack(to: to.recipient, text: text)
         case .todo(let card, _, let due, let repeats): return .todo(cardId: card, text: text, due: due, repeats: repeats)
         case .note(let card, _): return .note(cardId: card, text: text)
         case .statusDraft: return action
@@ -44,11 +44,9 @@ struct ActionItem: Identifiable, Equatable {
     init(_ action: VoiceAction, cards: [BoardCard]) {
         self.action = action
         switch action {
-        case .slack(let to, let text):
+        case .slack(let recipient, let text):
             self.text = text
-            labels = to.labels
-            ids = to.ids
-            kind = to.kind
+            to = SlackDraft(recipient)
         case .todo(_, let text, _, _), .note(_, let text):
             self.text = text
         case .statusDraft:

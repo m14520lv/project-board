@@ -19,6 +19,13 @@ After that it opens like any other app.
 On macOS 14 or earlier: Control-click Project Board in Applications, choose Open,
 then click Open.
 
+Voice (new in 1.1): hold Right Option anywhere and speak. The first time,
+macOS asks for Microphone, Speech Recognition, and Accessibility (for the
+Right Option key; until then use Control-Option-Space). Open at login is optional.
+The app is ad-hoc signed, so after an update macOS may ask for these again.
+If voice stops hearing you, turn Project Board off and on again under
+System Settings > Privacy & Security > Microphone and Accessibility.
+
 Already use Project Board in a browser or on another Mac?
 The app keeps its own copy of the board. Open Settings > Sync in the app and sign in
 to sync (or use your token) with the same repository, and your board comes along.

@@ -7,6 +7,7 @@ import { formatQuota } from '../../logic/voice';
 import { VOICE_PREFS_KEY } from '../../logic/voiceKeys';
 import {
   accurateLine,
+  cloudErrorText,
   liveEngine,
   progressRatio,
   quotaUsed,
@@ -36,7 +37,6 @@ import styles from './VoiceSettings.module.css';
 /** While the model downloads, the bar moves; otherwise a slow look for changes made in the Mac app. */
 const FAST_MS = 1500;
 const SLOW_MS = 15_000;
-const CLOUD_SIGNUP_URL = 'https://platform.speechify.ai';
 
 type Load = { kind: 'loading' } | { kind: 'ok'; status: VoiceStatus } | { kind: 'old' } | { kind: 'error' };
 
@@ -387,6 +387,7 @@ function AccurateCard({ model, name, sharedSource, setAccurate }: { model: Accur
 function CloudCard({ status, refresh }: { status: VoiceStatus; refresh: () => Promise<void> }) {
   const cloud = status.live.speechify;
   const name = status.labels.speechify;
+  const cloudError = cloudErrorText(cloud.error);
   const [confirming, setConfirming] = useState(false);
   const [failed, setFailed] = useState(false);
   const addKey = () => {
@@ -410,15 +411,17 @@ function CloudCard({ status, refresh }: { status: VoiceStatus; refresh: () => Pr
         <p className={styles.cardHint}>Optional, and each person uses their own key. Without one, voice uses your Mac’s own speech.</p>
         <ol className={styles.steps}>
           <li>Create an account and an API key with {name}.</li>
-          <li>Choose Add your key: the Mac app asks for it and keeps it in your Mac’s keychain.</li>
+          <li>Choose Add your key. The Mac app asks for it and keeps it in your Mac’s keychain, never on this website.</li>
           <li>Set a monthly word limit here, so it never runs past what you planned.</li>
         </ol>
-        {cloud.error && <Problem text={cloud.error} />}
+        {cloudError && <Problem text={cloudError} />}
         <div className={panel.buttons}>
-          <a className={panel.button} href={CLOUD_SIGNUP_URL} target="_blank" rel="noopener noreferrer">
-            <ExternalLink size={14} strokeWidth={1.75} aria-hidden="true" />
-            Create account
-          </a>
+          {status.labels.signupUrl && (
+            <a className={panel.button} href={status.labels.signupUrl} target="_blank" rel="noopener noreferrer">
+              <ExternalLink size={14} strokeWidth={1.75} aria-hidden="true" />
+              Create account
+            </a>
+          )}
           <button type="button" className={panel.button} onClick={addKey}>
             Add your key
           </button>
@@ -459,7 +462,7 @@ function CloudCard({ status, refresh }: { status: VoiceStatus; refresh: () => Pr
         </p>
         {details && <p className={styles.cardHint}>{details}</p>}
       </div>
-      {cloud.error && <Problem text={cloud.error} />}
+      {cloudError && <Problem text={cloudError} />}
       <LimitEditor limit={cloud.wordLimit} onSaved={refresh} />
       {failed && <Problem text="The bridge didn’t remove the key. Try again." />}
       {confirming ? (
