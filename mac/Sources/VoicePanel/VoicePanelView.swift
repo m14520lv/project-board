@@ -340,6 +340,8 @@ struct FooterRow: View {
         case .failed:
             Label("Model download failed", systemImage: "exclamationmark.triangle")
             Button("Retry") { model.actions?.downloadModel() }.buttonStyle(.link)
+        case .preparing(let words):
+            Label(words, systemImage: "hourglass")
         case .downloading(let fraction, let words):
             HStack(spacing: 6) {
                 ProgressView(value: fraction).progressViewStyle(.linear).frame(width: 70).controlSize(.small)

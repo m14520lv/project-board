@@ -6,6 +6,7 @@ struct VoiceStatus: Decodable, Equatable {
     struct Usage: Decodable, Equatable { var sttSeconds: Double?; var costUsd: Double?; var asOf: String? }
     struct Cloud: Decodable, Equatable {
         var connected: Bool?
+        var pending: Bool?
         var last4: String?
         var wordsUsed: Int?
         var wordLimit: Int?
@@ -17,10 +18,21 @@ struct VoiceStatus: Decodable, Equatable {
     struct Progress: Decodable, Equatable { var bytes: Double; var total: Double }
     struct Accurate: Decodable, Equatable {
         var state: String
+        var phase: String?
         var source: String?
         var progress: Progress?
         var loaded: Bool?
         var error: String?
+
+        // Model bytes don't advance while installing the runtime or verifying the download.
+        var setupLabel: String? {
+            guard state == "downloading" else { return nil }
+            switch phase {
+            case "runtime": return "Preparing the accurate model…"
+            case "verify": return "Verifying the accurate model…"
+            default: return nil
+            }
+        }
     }
     struct Labels: Decodable, Equatable { var speechify: String?; var accurate: String?; var sharedSource: String? }
 
@@ -51,6 +63,14 @@ struct Recipient: Codable, Equatable {
     var labels: [String]
     /// Spoken names the bridge couldn't match to anyone.
     var unresolved: [String]? = nil
+
+    func confirmedSend(text: String, clientId: String, threadTs: String?) -> [String: Any]? {
+        guard SlackDraft(self).canSend(text: text) else { return nil }
+        var body: [String: Any] = ["to": ["kind": kind, "ids": ids, "labels": labels], "text": text,
+                                   "confirmed": true, "clientId": clientId]
+        if let threadTs { body["thread_ts"] = threadTs }
+        return body
+    }
 }
 
 enum VoiceAction: Equatable {
@@ -146,17 +166,29 @@ struct IntentAnswer: Decodable {
 struct BoardCard: Codable, Equatable {
     var id: String
     var title: String
+
+    static func intentCards(_ cards: [BoardCard]) -> [[String: String]] {
+        cards.lazy.filter { $0.id.utf8.count <= 80 && $0.id.range(of: #"^[A-Za-z0-9_.:-]+\z"#, options: .regularExpression) != nil }
+            .prefix(300).map { ["id": $0.id, "title": String(decoding: $0.title.utf16.prefix(200), as: UTF16.self)] }
+    }
 }
 
 struct Person: Decodable, Equatable, Identifiable {
     var id: String
     var label: String
+    var handle: String?
 
-    private enum Keys: String, CodingKey { case id, label, name, realName, displayName }
+    var choice: String {
+        guard let handle, !handle.isEmpty else { return label }
+        return "\(label) @\(handle)"
+    }
+
+    private enum Keys: String, CodingKey { case id, label, name, realName, displayName, handle }
     init(id: String, label: String) { self.id = id; self.label = label }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: Keys.self)
         id = try c.decode(String.self, forKey: .id)
+        handle = try? c.decode(String.self, forKey: .handle)
         label = try c.decodeIfPresent(String.self, forKey: .label) ?? c.decodeIfPresent(String.self, forKey: .displayName)
             ?? c.decodeIfPresent(String.self, forKey: .realName) ?? c.decodeIfPresent(String.self, forKey: .name) ?? id
     }

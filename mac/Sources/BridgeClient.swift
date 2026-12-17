@@ -206,7 +206,7 @@ final class BridgeClient: VoiceBridge {
 
     /// `supports: ["thread"]` tells the bridge this app shows a thread reply's original and sends it in the thread.
     func intent(transcript: String, cards: [BoardCard]) async throws -> IntentAnswer {
-        let data = try await call("POST", "/voice/intent", json: ["transcript": transcript, "cards": cards.map { ["id": $0.id, "title": $0.title] },
+        let data = try await call("POST", "/voice/intent", json: ["transcript": transcript, "cards": BoardCard.intentCards(cards),
                                                                "supports": ["thread"]],
                                   timeout: 30)
         return try JSONDecoder().decode(IntentAnswer.self, from: data)
@@ -222,8 +222,9 @@ final class BridgeClient: VoiceBridge {
     }
 
     func send(to: Recipient, text: String, clientId: String, threadTs: String?) async throws -> SlackSendResult {
-        var body: [String: Any] = ["to": ["kind": to.kind, "ids": to.ids, "labels": to.labels], "text": text, "clientId": clientId]
-        if let threadTs { body["thread_ts"] = threadTs }
+        guard let body = to.confirmedSend(text: text, clientId: clientId, threadTs: threadTs) else {
+            throw BridgeError.http(400, "bad_request")
+        }
         let data = try await call("POST", "/slack/send", json: body)
         return try JSONDecoder().decode(SlackSendResult.self, from: data)
     }

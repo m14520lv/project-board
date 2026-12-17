@@ -720,5 +720,43 @@ test("one-letter spelling suggestions never select or unblock an empty message")
     check(draft.canSend(text: "Hello"), "ready")
 }
 
+test("bridge installation phases and a pending key are not zero progress or a missing key") {
+    let status = try JSONDecoder().decode(VoiceStatus.self, from: Data(
+        #"{"accurate":{"state":"downloading","phase":"runtime","progress":{"bytes":0,"total":3000000000}},"live":{"speechify":{"connected":false,"pending":true}}}"#.utf8))
+    eq(status.cloud?.pending, true)
+    eq(status.accurate?.setupLabel, "Preparing the accurate model…")
+    eq(VoiceStatus.Accurate(state: "downloading", phase: "verify").setupLabel, "Verifying the accurate model…")
+    eq(VoiceStatus.Accurate(state: "downloading", phase: "model").setupLabel, nil)
+    eq(VoiceStatus.Accurate(state: "downloading").setupLabel, nil)
+    eq(FeatureRequests.category("file management"), "Files")
+    eq(FeatureRequests.category("alarms"), "Alarms")
+    eq(FeatureRequests.category("travel booking"), "Travel booking")
+}
+
+test("large boards still produce a valid intent request") {
+    let cards = [BoardCard(id: "bad id", title: "Ignored")] + (0...300).map {
+        BoardCard(id: "card-\($0)", title: String(repeating: "🟢", count: 150))
+    }
+    let entries = BoardCard.intentCards(cards)
+    eq(entries.count, 300)
+    eq(entries.first?["id"], "card-0")
+    eq(entries.last?["id"], "card-299")
+    eq(entries.first?["title"]?.utf16.count, 200)
+}
+
+test("same-name choices keep handles through selection and only resolved drafts serialize confirmation") {
+    let people = Person.decodeList(Data(
+        #"{"people":[{"id":"U11","name":"Sam Lee","handle":"sam.one"},{"id":"U12","name":"Sam Lee","handle":"sam.two"}]}"#.utf8))
+    eq(people.map(\.choice), ["Sam Lee @sam.one", "Sam Lee @sam.two"])
+    guard let person = people.last else { return }
+    var draft = SlackDraft(kind: "user", ids: [], labels: [], unresolved: ["Sam Li"])
+    check(draft.recipient.confirmedSend(text: "Hi", clientId: "fake-test", threadTs: nil) == nil, "unresolved")
+    draft.add(id: person.id, label: person.choice)
+    check(draft.recipient.confirmedSend(text: "  ", clientId: "fake-test", threadTs: nil) == nil, "empty")
+    let body = draft.recipient.confirmedSend(text: "Hi", clientId: "fake-test", threadTs: nil)
+    eq(body?["confirmed"] as? Bool, true)
+    eq((body?["to"] as? [String: Any])?["ids"] as? [String], ["U12"])
+}
+
 print("\(count) checks, \(failures) failed")
 exit(failures == 0 ? 0 : 1)

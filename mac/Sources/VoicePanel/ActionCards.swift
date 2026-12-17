@@ -233,7 +233,7 @@ struct RecipientsField: View {
                         Button { add(person) } label: {
                             HStack {
                                 Image(systemName: "person.crop.circle").foregroundStyle(.secondary)
-                                Text(person.label)
+                                Text(person.choice)
                                 Spacer()
                                 Image(systemName: "plus.circle").foregroundStyle(.secondary).accessibilityHidden(true)
                             }
@@ -242,7 +242,7 @@ struct RecipientsField: View {
                             .padding(.vertical, 5)
                         }
                         .buttonStyle(.plain)
-                        .accessibilityLabel("Choose \(person.label)")
+                        .accessibilityLabel("Choose \(person.choice)")
                     }
                 }
                 .background(RoundedRectangle(cornerRadius: PanelMetrics.innerRadius, style: .continuous).fill(Color.primary.opacity(0.05)))
@@ -263,9 +263,9 @@ struct RecipientsField: View {
     }
 
     private func add(_ person: Person) {
-        item.to.add(id: person.id, label: person.label)
+        item.to.add(id: person.id, label: person.choice)
         item.recipientQuery = ""
-        PanelController.announce("To \(person.label)")
+        PanelController.announce("To \(person.choice)")
         found = []
     }
 }

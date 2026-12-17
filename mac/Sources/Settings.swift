@@ -195,11 +195,13 @@ struct VoiceSettingsView: View {
         case "downloading", "paused":
             let p = accurate?.progress
             VStack(alignment: .leading) {
-                ProgressView(value: p.map { $0.total > 0 ? min(1, max(0, $0.bytes / $0.total)) : 0 } ?? 0)
-                    .accessibilityLabel("Accurate model download")
+                if accurate?.setupLabel == nil {
+                    ProgressView(value: p.map { $0.total > 0 ? min(1, max(0, $0.bytes / $0.total)) : 0 } ?? 0)
+                        .accessibilityLabel("Accurate model download")
+                }
                 HStack {
-                    Text(accurate?.state == "paused" ? "Paused" : "Downloading…")
-                    if let p { Text("\(Format.gb(p.bytes)) of \(Format.gb(p.total)) GB").monospacedDigit() }
+                    Text(accurate?.setupLabel ?? (accurate?.state == "paused" ? "Paused" : "Downloading…"))
+                    if accurate?.setupLabel == nil, let p { Text("\(Format.gb(p.bytes)) of \(Format.gb(p.total)) GB").monospacedDigit() }
                     Spacer()
                     Button(accurate?.state == "paused" ? "Resume" : "Pause") { controller.model(accurate?.state == "paused" ? .download : .pause) }
                     Button("Cancel") { controller.model(.remove) }
@@ -226,7 +228,9 @@ struct VoiceSettingsView: View {
 
     @ViewBuilder private var cloudRows: some View {
         let cloud = state.status?.cloud
-        if cloud?.connected == true && !state.replacingKey {
+        if cloud?.pending == true && !state.replacingKey {
+            Text("Checking your key…").foregroundStyle(.secondary)
+        } else if cloud?.connected == true && !state.replacingKey {
             LabeledContent("Key") {
                 HStack {
                     Label("Connected · your key\(cloud?.last4.map { " ••••\($0)" } ?? "")", systemImage: "checkmark.circle.fill")

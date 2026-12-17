@@ -85,6 +85,7 @@ struct Notice: Equatable {
 enum AccurateFooter: Equatable {
     case none
     case missing, ready, failed, unsupported
+    case preparing(String)
     case downloading(fraction: Double, words: String)
     case paused(words: String)
 }

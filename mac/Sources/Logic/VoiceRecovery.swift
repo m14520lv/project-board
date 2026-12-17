@@ -62,13 +62,14 @@ struct FeatureRequests: Equatable {
     private(set) var counts: [String: Int] = [:]
     private static let categories = [
         "Calendar", "Email", "Reminders", "Weather", "Web search", "Music", "Phone calls", "Text messages",
-        "Files", "Translation", "Navigation", "Timers", "Automation", "Other requests",
+        "Files", "Translation", "Navigation", "Timers", "Alarms", "Travel booking", "Automation", "Other requests",
     ]
 
     static func category(_ hint: String) -> String {
         let words = Set(hint.lowercased().split { !$0.isLetter }.map(String.init))
         if !words.isDisjoint(with: ["calendar", "meetings", "meeting", "scheduling"]) { return "Calendar" }
         if !words.isDisjoint(with: ["mail", "emails"]) { return "Email" }
+        if words.contains("file") { return "Files" }
         if !words.isDisjoint(with: ["sms", "texting"]) { return "Text messages" }
         if !words.isDisjoint(with: ["search", "browse", "web"]) { return "Web search" }
         return categories.first { words.contains($0.lowercased().components(separatedBy: " ").first!) } ?? "Other requests"

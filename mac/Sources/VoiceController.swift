@@ -865,6 +865,10 @@ final class VoiceController: PanelActions {
         }
         switch status?.accurate?.state {
         case "downloading":
+            if let label = status?.accurate?.setupLabel {
+                footer.accurate = .preparing(label)
+                break
+            }
             let p = status?.accurate?.progress
             let fraction = p.map { $0.total > 0 ? min(1, max(0, $0.bytes / $0.total)) : 0 } ?? 0
             footer.accurate = .downloading(fraction: fraction, words: p.map { "Downloading… \(Format.gb($0.bytes)) of \(Format.gb($0.total)) GB" } ?? "Downloading…")
@@ -882,10 +886,10 @@ final class VoiceController: PanelActions {
     private func pollWhileVisible() {
         pollTask?.cancel()
         guard panel.isVisible || settingsWindow?.isVisible == true else { return }
-        let downloading = status?.accurate?.state == "downloading"
-        guard downloading || settingsWindow?.isVisible == true else { return }
+        let pending = status?.accurate?.state == "downloading" || status?.cloud?.pending == true
+        guard pending || settingsWindow?.isVisible == true else { return }
         pollTask = Task {
-            try? await Task.sleep(nanoseconds: downloading ? 1_500_000_000 : 15_000_000_000)
+            try? await Task.sleep(nanoseconds: pending ? 1_500_000_000 : 15_000_000_000)
             guard !Task.isCancelled, panel.isVisible || settingsWindow?.isVisible == true else { return }
             await refreshStatus()
         }
