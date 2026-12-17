@@ -4,6 +4,32 @@ Screenshot review loop (SPEC §14.4), run after every milestone with at least 2 
 
 ---
 
+## Voice and card notes (2026-12-17, D-184, D-185)
+
+### Pass 1
+States, each with FakeBridge's voice routes and a stand-in for the Mac app: Settings → Voice with the model downloading and a cloud key connected, a card with a voice note and a typed one, the header mic and its browser popover, and the demo board. Light and dark, 1440 and 390, Chromium.
+
+| # | Checklist item | Finding | Fix |
+|---|---|---|---|
+| 1 | Clear words | The shortcut row's lone **Open** didn't say what it opens. | **Change**, named "Change the shortcut in the Mac app". |
+| 2 | No text breaks awkwardly | The mic popover's title left "app" alone on its second line, and its sentence broke "to-" / "dos". | The title is `text-wrap: balance`, and "to‑dos" uses a non-breaking hyphen. |
+| 3 | Rhythm | The word limit's 32 px field and 30 px Save sat on different centers. | The row centers its items. |
+| 4 | Gray by default | Notes are `--text-2` meta text with a `--text-3` label, date, and mic; the model and key cards are white on the panel with only the state word in color. The mic is the header's gray icon, as quiet as ✨, so DO TODAY / DO TMRW / ADDRESS stay the loudest things on screen. | None needed. |
+
+### Pass 2
+Re-shot every state, plus the model not installed, the cloud key not connected, Slack sending off, and the one-time offer.
+
+| # | Checklist item | Finding | Fix |
+|---|---|---|---|
+| 1 | Lists read as lists | The cloud key's three steps had no numbers: the base styles drop list markers. | The list sets `list-style: decimal`, with `--text-3` tabular markers. |
+| 2 | Quiet notices | The offer stretched across the whole window, rail included, with × at the far right, so a one-line offer read like a banner. | It's as wide as its words, with × beside Download; at 390 it wraps under the header like the other notices. |
+| 3 | Correct state | In the Mac app the offer only came on the first use, never on a later visit. | It's checked on every load while voice was used and the offer wasn't dismissed (new e2e). |
+
+Checked and kept: the progress bar and words meter scale a full-width fill (`transform`), nothing animates layout, reduced motion keeps only the color fade, and the almost-out meter pairs amber with an icon and "Almost out". axe passes on Settings → Voice in light and dark, on the mic popover, and on a card with notes, in Chromium and WebKit.
+
+### End of session: the demo board
+Fresh shots of `?demo=1` in light and dark at 1440 and 390. The demo gains only the gray mic at 1440 (hidden at 390, where the header has no room), and its cards have no notes, so they look as before. The three weakest details were in the new pieces and are fixed above: the unnumbered steps, the full-width offer, and the ambiguous Open.
+
 ## Chat privacy: Pause, Privacy, and What it read (2026-12-16, D-183)
 
 ### Pass 1

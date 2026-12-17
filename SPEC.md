@@ -131,8 +131,11 @@ interface Project {
   lastTouchedAt: ISOTime;             // see §5.2
   status: { current: StatusEntry | null; history: StatusEntry[] }; // history newest-first
   items: Item[];
+  notes: Note[];                      // schema v6: short notes under the items (§5.8)
   createdAt: ISOTime; updatedAt: ISOTime; deletedAt?: ISOTime;
 }
+
+interface Note { id: string; text: string; source: 'voice' | 'manual'; createdAt: ISOTime; updatedAt: ISOTime; deletedAt?: ISOTime }
 
 interface StatusEntry { id: string; text: string; createdAt: ISOTime; archivedAt?: ISOTime }
 
@@ -332,6 +335,13 @@ A collapsed card shows only the title row, the status row, and a summary line ("
 - **Sync (§2.2).** Newest-wins per item, plus one rule: when one copy of an occurrence is done and the other is open, and the series already has a newer open occurrence, the done copy wins (keeping any newer text), so an edit on another device can't reopen a finished occurrence.
 - Copies (§9.3) say "repeats every …" after the date.
 
+### 5.8 Notes (D-184)
+- A card can hold short plain-text **notes**: things to remember that aren't to-dos ("Legal wants the FAQ first"). Each is one line of up to 2,000 characters (spaces and line breaks collapse), with where it came from (`voice` or `manual`) and when.
+- **Where.** Under the items and any suggestion, in an expanded card only, after a hairline: a gray "Notes" label (`--font-meta`, `--text-3`), then the notes newest first in `--font-meta` `--text-2`, each with its short date (`--text-3`, tabular, the full time in a tooltip) and, for a voice note, a 11 px mic in `--text-3` (screen readers hear "Said by voice:"). Three show; the rest fold behind "N more notes" / "Show fewer". A card without notes shows nothing, so it looks exactly as before. Notes are never ink, never pills, and never compete with the plan pills.
+- **Adding.** Voice adds them (§20). The card's ⋯ menu has **Add note**, which expands a collapsed card and opens a one-line field under the label: Return saves, Esc or an empty field drops it, leaving the field saves.
+- **Removing.** A hover-revealed × on each note (always shown without a hover pointer; 40 px hit area on touch) removes it, with a toast and Undo.
+- **Data.** `Project.notes` (schema v6; older boards migrate with `[]`). Adding or removing a note is a content edit (it touches the card, §5.2) and one undo step. Sync merges notes per id, newest `updatedAt` wins, and a removed note is a tombstone like items, purged with them. Copies (§9.3) leave notes out.
+
 ---
 
 ## 6. Plan states: Today, Tomorrow, Address
@@ -424,6 +434,7 @@ When a pill appears, it scales from .8 to 1 with a small spring bounce (`bounce:
   1. The header's **Not backed up** / **Not synced** (§2.5), with the phone's dot on the gear.
   2. The bridge's "too old for this version" banner (§17.7, D-177): until it's updated, signing in fixes nothing.
   3. The tracker's sign-in banner (§17.5).
+  4. Voice's one-time "Want more accurate voice text?" line (§20.4), after voice was used without the accurate model.
 
   Only the first one that applies shows (`pickNotice`, `src/logic/notices.ts`). The rest wait their turn; they're never dropped, and the same state is always in Settings. A new kind joins this list at its place in the order instead of showing alongside.
 - **Not counted:** state you chose and can see is on (the demo pill, the sync dot), replies to something you just did (toasts, a failed post), and per-feature lines under a switch, which say why that switch can't work.
@@ -433,7 +444,7 @@ When a pill appears, it scales from .8 to 1 with a small spring bounce (`bounce:
 ### 9.2 Settings groups (D-175)
 - The panel has two labeled groups, then a fold:
   - **Basics:** Sync, Backup, Appearance (Auto / Light / Dark, a segmented radio group; the same choice as ⌘K's Toggle theme), and Use it as a Mac app.
-  - **Connections:** "Optional. They run through a small bridge on your Mac." (not on the demo), then the tracker section and Assist (AI, Work calendar, Chat to-dos, Suggestions).
+  - **Connections:** "Optional. They run through a small bridge on your Mac." (not on the demo), then the tracker section, Assist (AI, Work calendar, Chat to-dos, Suggestions), and Voice (§20.3).
   - **More settings**, a disclosure button (`aria-expanded`, a chevron that turns, no layout animation): History and Setup (Run setup again). It's open from the start when Settings was opened for History. On the demo it shows only when there is something in it.
 - A group label is small, tracked, uppercase, and gray (the rail's section-label idiom), with `role="group"` named by it. It is not a heading, so the sections keep their `h3`s and every `data-settings-section` target, and the tour's spotlights find them as before.
 
@@ -609,7 +620,7 @@ When a pill appears, it scales from .8 to 1 with a small spring bounce (`bounce:
 ### 14.3 Visual regression and quality gates
 - `toHaveScreenshot` on the seeded demo board (`?demo=1`, fixed clock) in light and dark × 1440 px and 390 px, plus states: hover row, history popover, date picker, ⌘K, rail drag in progress, Address row, and a collapsed card.
 - axe-core: **zero** serious or critical violations.
-- Resources (D-171): the first load stays within `npm run budget` (JS ≤ 240 kB gzipped), a hidden tab runs no timers or frames, a still page draws no frames, and the heavy board (30 cards × 40 items) types and opens things without long tasks (`e2e/perf.spec.ts`).
+- Resources (D-171, D-186): the first load stays within `npm run budget` (JS ≤ 244 kB gzipped), a hidden tab runs no timers or frames, a still page draws no frames, and the heavy board (30 cards × 40 items) types and opens things without long tasks (`e2e/perf.spec.ts`).
 - Performance: with 20 projects × 40 items, no long task over 50 ms during check, sink, or drag (Playwright trace), and no layout shift outside animated elements.
 - Typing speed (Chromium, demo board; keystroke-to-paint as measured in D-73):
   - **Steady typing:** after one warm-up keystroke, type a 60-character sentence. p95 ≤ 16 ms and median ≤ 8 ms, in CI.
@@ -874,6 +885,7 @@ Each Assist switch (AI, Work calendar, Chat to-dos, Suggestions) has a small gra
   - *Work calendar:* a card, then "Up next: Pricing review in 30 min", the card's meeting line, and "2 h meetings · 6 h 30 min free".
   - *Chat to-dos:* a teammate's "Can someone share the pricing deck?" and my reply "I'll send it before the review" (the thread is what makes it clear, D-164); my reply drops into the card as "Send the pricing deck" over the gray line "From chat thread · before Pricing review, Today 11:00 AM" (the app's generic label; a real bridge names its service) with **Add**, which becomes a Do today row with the message's link pill (D-160). The still frame stops before Add. The copy covers the range of promise wording ("I’ll send the deck" to "will try it out"), unclear ones shown with my words, the context reads, done ones going away or asking to be marked done, reading every message of 14 days I sent or marked with a reaction, the 10–15 minute cadence and syncing now, that message text is never kept on disk, and (in **Reads** and **Never**) that it doesn't read while paused or read the DMs and channels left out under Privacy (D-183).
   - *Suggestions:* a card with a done and an open row, then "Prep for Pricing review" with **Add**, which becomes a row. The still frame stops before Add.
+  - *Voice* (on Settings → Voice's Accurate final pass, §20.3): a spoken "🎙 Note for pricing: legal wants the FAQ first" drops into a card as a proposed note with **Add**, which becomes a gray note line with the mic. The still frame stops before Add.
 - **Assistive tech:** the card is a picture (`aria-hidden`); the ⓘ's description (`aria-describedby`) carries the same sentences and the Reads and Never lines. All text is plain text.
 - **In the tour** (§19.2) the AI, calendar, suggestions, and chat stops show the same switches with their ⓘ, inside the coach mark's focus trap.
 - **Tests:** unit (100%) for the state machine and placement; E2E (`e2e/explainers.spec.ts`) for hover on each, pass-through and pinning, keyboard (Tab stays quiet, Enter and Space, Esc, Tab away), tap at 390 px inside the viewport, reduced motion's still frame for each, the tour, and axe (each still frame scanned in full; with the loop running, the scene itself is left out, since its text is caught mid-fade).
@@ -940,6 +952,46 @@ Anyone can use the app, from the hosted link or their own fork, with their own d
 ### 19.7 Tests
 - **Unit** (100%): the notice order (`src/logic/notices.ts`), the demo flag and the exit address (`src/logic/demo.ts`), the device and what it says about the bridge (`src/logic/platform.ts`), the show rule, the stops for each availability and where the tour lands when they change, moves, the tour's chat choice, `completeSetup`, the install command, the flag's default for boards saved before it existed, the coach mark's placement (every side, the docked card, clamping) and spotlight, and §2.4's parser, URLs, and messages.
 - **E2E** (`e2e/setup.spec.ts`): a first run landing on the welcome board with the field focused and no tour; a first item typed with no clicks (name, Enter, item) and saved; an empty Start; Take the tour starting at Sync with focus back on it at the end; a run without a bridge through every stop, arrow keys, and Done surviving a reload by the synced flag alone; a bridge offering chat with every stop and Chat to-dos pre-on and applied at the end; switching it off; Skip persisting, Run setup again, focus trap and restore; the demo never showing it; Try the demo; an existing board never seeing it; the Sync stop's cards; following the target on resize; reduced motion; and 390 px. `e2e/sync.spec.ts` covers §2.4's cards: links, parsing, every error, the public warning, Change, and reduced motion. `e2e/reach.spec.ts` covers the §17.5 reach states on an https origin. `e2e/platform.spec.ts` covers the needs-a-Mac line: Windows (no install steps, no Connect, the switches, gray, no bridge request), a switch a Mac turned on, an iPhone at 390 px, and a Mac with the installer pointer, with axe. `e2e/tracker.spec.ts` covers §9.1's order: the sign-in banner waits while Not backed up shows, then appears once it's snoozed. `e2e/backup.spec.ts` covers §2.5: the header notice (Remind me in a week across a reload and its return a week later, the demo, the phone dot), the tour's tag and the persist request at its end, the storage line (kept, may be cleared in gray with the Safari detail, not reported), the bridge's file (debounce, unchanged boards skipped, page hide, Show in Finder, macOS refusing Documents, a bridge without backups) through `e2e/backupBridge.ts`, a mocked save picker (write, change, the permission prompt, Stop), Download a backup, restore with validation and confirm, and axe in light and dark. `e2e/demo.spec.ts` covers §19.5: the pill only on the demo, leaving with the saved board byte-for-byte untouched by demo edits, Back not reopening the demo, the rest of the address kept, Try the demo then Leave demo landing on the welcome board, ⌘K, Settings → Sync and the tracker section, gray tokens and axe in light and dark, and 390 px. Every other spec starts past setup through the `setupSeen` fixture option. `e2e/signin.spec.ts` covers §2.6 against FakeBridge's device flow (`e2e/githubBridge.ts`) and FakeGitHub's account endpoints: the code card, create and pick, the install step, cancel and setup problems, pairing first, sign out, renewing, and the token cards without the capability. `e2e/dock.spec.ts` covers §19.6: the manifest and icons, the nudge's visibility (Mac tab, emulated standalone, the Mac app's user agent, demo, dismissed) in Settings and the tour, the one path (the Mac app link, the macOS step and the single Dock line in gray, per browser, inside Basics), and the standalone Allow hint. `e2e/platform.spec.ts` also checks that a Mac says the requirements line once, above Connect. `mac/test-build.sh` (`npm run mac:test`, the macOS CI job) builds the app and checks the bundle, Info.plist, both architectures, the ad-hoc signature (also after unzipping), the zip's size, a fork's URL and bundle id, rejected URLs, and, with `PB_SMOKE_URL`, launches it on a served build until the board renders. `src/logic/dockApp.ts` (the Mac app token, the download address, the Privacy & Security address) is at 100%. `e2e/dock.spec.ts` also covers the first-open sheet: the download request, the three steps and drawings, the Settings link and its fallback line, the why as the description, a solid card and gray words, Esc closing only the sheet with focus back on the link, Tab kept inside, Got it and the scrim, reduced motion, and axe in light and dark. `e2e/bring.spec.ts` covers Bring your board: the token cards at an existing repository through to the remote board on screen, Back and Not now, the bridge's sign-in card with pairing and an existing repository preselected, Restore from a backup file (confirm, and a bad file), the browser and Mac app wording, gray tone, 390 px, and axe. `mac/test-build.sh` checks Read me first.txt in the zip (each step, the why, the help link, a fork's link).
+
+---
+
+## 20. Voice (D-185)
+Voice lives in the **Project Board Mac app** (§19.6): hold a shortcut, say what to add or send, and confirm what it proposes. The app records and transcribes; the private bridge turns the words into actions (`POST /voice/intent`) and sends chat messages; the page applies what belongs on the board. Provider names are never in this repo: the page shows the bridge's `labels` and otherwise says "cloud live" and "accurate".
+
+### 20.1 The Mac app and the page
+- The app says it's there with `window.projectBoardMac = { version, voice: true }` and listens on `window.webkit.messageHandlers.pbVoice.postMessage({type})`, where `type` is `open` (the voice panel), `settings` (its voice settings), `download-model`, `add-speechify-key`, or `prefs` (with `{prefs}`, §20.3).
+- Only then, once the board is up, the page sets `window.__pbVoice` (frozen): `cards()` → `[{id, title}]` (live, non-archived cards in board order, for the intent request); `apply(action)` → `{ok, cardId?, cardTitle?}`; `prefs()` → `{live, accurate}`. Actions are validated (`src/logic/voice.ts`, zod); anything else answers `{ok: false}`.
+  - **todo** `{cardId|null, text, due?, repeat?}`: one check item at the end of the card (or the Inbox, D-181, when the id is null or no longer a live card), dated through the date rules (never before today) and repeating through §5.7.
+  - **note** `{cardId|null, text}`: a voice note (§5.8) on the card, or the Inbox.
+  - **status_draft** `{cardId}`: shows the card's status row and opens its AI draft (D-176) when AI is ready; it never saves or posts anything.
+  - **slack_message**: not the board's. The app sends it after its own confirm (or offers Copy and open Slack), so the page answers `{ok: false}` and never calls `/slack/send`.
+- Each todo and note is **one undo step** with a toast ("Added to Pricing launch" / "Note added to Pricing launch") and Undo, and the board jumps to it (to the title of a collapsed card).
+- **Card matching** for a spoken card name reuses the chat ranking (D-164) with a lower bar (2 points, 2 ahead of the next), so a name said once is enough; a tie goes to the Inbox, never a guess.
+- **Spoken commands** while confirming ("send it", "send", "cancel", "discard", "change to <name>", "make it <text>"), word counts, and the quota line are pure helpers in `src/logic/voice.ts` the app can share.
+
+### 20.2 The header mic
+- A 32 px gray icon button (the header's `.iconButton`, `--text-3`) named "Voice", after ✨, only on a Mac (D-166) and hidden under 600 px. It's as quiet as the other header icons, so DO TODAY, DO TOMORROW, and ADDRESS stay the loudest things on screen.
+- In the Mac app with voice it posts `{type: 'open'}`. In a browser (or an older app) it opens a small popover: "Voice works in the Project Board Mac app" (or "Voice needs the latest Mac app"), one gray sentence, and **Get the Mac app** (the release page, §19.6).
+
+### 20.3 Settings → Voice
+In Connections, after Assist; `data-settings-section="voice"`. It reads `GET /voice/status` only while Settings is open: every 1.5 s while the model downloads, every 15 s otherwise.
+- **Not in the Mac app** (a browser, the demo, another device): one gray line on what voice needs. In a Mac browser it points to Basics' **Use it as a Mac app** (one download path, D-175), or links the release page itself when that offer was dismissed. An older Mac app gets "Voice needs the latest Project Board Mac app." with **Get the latest Mac app**. No bridge request.
+- **Unpaired:** "Voice runs through the bridge on your Mac. Connect it under {tracker}."
+- **A bridge from before voice** (404): "Update the bridge to use voice." with Update now (§17.7) or its command.
+- **Shortcut:** "Set in the Mac app" with **Change** (`settings`).
+- **Live text while you speak:** a radio pair, **On this Mac** (Apple's on-device speech, the default) or **{labels.speechify} cloud live**, which is disabled until a key is connected and falls back to On this Mac when it's removed.
+- **Accurate final pass** (on by default), with the Voice ⓘ (§18.10). Both choices are device-only (`localStorage`); each change is posted to the app as `prefs`.
+- **The accurate model card** (`{labels.accurate} model`): Not installed with "Download (about 3 GB)" (`POST /voice/model/download`); "Downloading… 1.2 of 3.0 GB" with a bar (a full-width fill scaled with `transform`, never `width`; `role="progressbar"`), **Pause** (`POST /voice/model/pause`) and **Cancel** (`DELETE /voice/model`); Paused with **Resume**; **Ready** (green dot and word) or "Ready · Using {labels.sharedSource}’s copy" (no Remove: it isn't ours); **Remove** after a confirm; "Couldn’t download: …" with a warning icon and **Try again**; and "Needs an Apple Silicon Mac" with an info icon.
+- **The cloud live card** (`{labels.speechify} cloud live`). *Not connected:* optional, "each person uses their own key", three numbered steps, **Create account** (the provider's sign-up page) and **Add your key**, which asks the app (`add-speechify-key`) or, without it, opens the bridge's own setup page. *Connected:* "Connected · Key •••• {last4}", a words meter ("412,300 of 500,000 words left", `role="meter"`; at 90% used it turns `--warn-text` with a warning icon and "Almost out"), "Resets Jan 1 · 3 h 12 min this month · $4.10" from the bridge's report, **Monthly word limit** (1,000–100,000,000, `PUT /voice/speechify/limit`), **Replace key**, and **Remove** after a confirm (`DELETE /voice/speechify/key`). **The website never has a field for a key**, and never shows more than the last 4 characters.
+- **Slack:** whether the bridge can send ("messages go out from the Mac app after you confirm each one") or not ("voice offers Copy and open Slack instead").
+- **Open at login:** a gray note that the Mac app sets it.
+
+### 20.4 The one-time offer
+After voice was used on this device (the app's first `cards()` or `apply` sets a flag) and the bridge says the accurate model is `not_installed`, a quiet line under the header, last in the notice budget (§9.1): "Want more accurate voice text? The accurate model runs on your Mac." with **Download (about 3 GB)** and × ("Don’t offer the accurate model again"). A hairline, no fill, gray: an offer, not a warning. One status read per page, never on the demo or unpaired; Download or × ends it for good on this device.
+
+### 20.5 Tests
+- **Unit** (100%): action validation (`type` or `kind`, bad ones dropped, at most 10), card matching, applying todos and notes (Inbox, dates, repeat), spoken commands, word counts, the quota line, the status reader and its fallbacks (a malformed `last4` is dropped), the model and quota lines, the limit parser, prefs, the offer rule, notes and their merge, undo, and the v5 → v6 migration.
+- **E2E** (`e2e/voice.spec.ts`, against `e2e/voiceBridge.ts`): a browser's explanation with no inputs; download with progress, pause, resume, ready, remove after a confirm, and cancel; shared, error with Try again, and unsupported; cloud live not connected (steps, Create account, Add your key to the app, no key field) and connected (last 4, words left, the limit with a bad value, the engine choice posted to the app, Replace and Remove); Slack sending off; an old bridge; unpaired; axe in light and dark; `__pbVoice` only with a voice-capable app, a note and a to-do each with Undo, the Inbox, and a chat message answered `{ok: false}` with no `/slack/` request; the header mic's popover and its message to the app, and no mic on Windows; typed notes, Esc, Undo, the voice mic, and the fold; and the offer (once, ×, Download, never with the model).
 
 ---
 
