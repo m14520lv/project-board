@@ -11,6 +11,13 @@ describe('fold', () => {
     // A decomposed accent keeps its slot, so ranges still line up.
     expect(fold('Ce\u0301')).toBe('ce\u0301');
   });
+
+  it('plain ASCII takes a shortcut that folds exactly like the per-character path', () => {
+    const ascii = Array.from({ length: 128 }, (_, i) => String.fromCharCode(i)).join('');
+    expect(fold(ascii)).toBe(ascii.toLowerCase());
+    // One accented letter sends the same characters through the per-character path.
+    expect(fold(`${ascii}é`)).toBe(`${ascii.toLowerCase()}e`);
+  });
 });
 
 describe('fuzzyMatch', () => {

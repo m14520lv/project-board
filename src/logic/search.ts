@@ -15,8 +15,12 @@ export interface Match {
 /** Below this length a query word must appear as-is; a scattered two-letter match is noise. */
 const MIN_FUZZY = 3;
 
+const ASCII = /^[\x00-\x7f]*$/;
+
 /** Lowercase and strip accents, one output character per input character so ranges map back. */
 export function fold(text: string): string {
+  // Every keystroke folds every item and status: plain ASCII, the usual case, skips the per-character normalize.
+  if (ASCII.test(text)) return text.toLowerCase();
   let out = '';
   for (const ch of text) {
     const base = ch.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
