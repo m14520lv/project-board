@@ -12,7 +12,7 @@ export function findProject(board: BoardData, id: string): Project | undefined {
   return board.projects.find((p) => p.id === id && !p.deletedAt);
 }
 
-function mapProject(board: BoardData, id: string, fn: (p: Project) => Project): BoardData {
+export function mapProject(board: BoardData, id: string, fn: (p: Project) => Project): BoardData {
   let changed = false;
   const projects = board.projects.map((p) => {
     if (p.id !== id || p.deletedAt) return p;
@@ -38,6 +38,7 @@ export function createProject(board: BoardData, id: string, now: string, title =
     tracker: null,
     trackerUpdatedAt: now,
     keywords: [],
+    notes: [],
     createdAt: now,
     updatedAt: now,
   };

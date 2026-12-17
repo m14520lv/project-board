@@ -3,10 +3,10 @@ import type { MobileView } from '../components/MobileTabs';
 import type { CaptureMode } from '../logic/ai';
 
 /** What a jump (rail click, ⌘K result) should show: an item row, or the card's title or status row. */
-export type JumpTarget = { projectId: string } & ({ itemId: string } | { part: 'title' | 'status' });
+export type JumpTarget = { projectId: string } & ({ itemId: string } | { part: 'title' | 'status' | 'notes' });
 
 /** Settings sections that can be asked for, e.g. by the sync dot's error state. */
-export type SettingsSection = 'sync' | 'tracker' | 'assist' | 'history' | 'data' | null;
+export type SettingsSection = 'sync' | 'tracker' | 'assist' | 'voice' | 'history' | 'data' | null;
 
 /** Why Settings opened, when it changes what a section starts with: `bring` (§19.1) starts Sync at an existing repository. */
 export type SettingsIntent = 'bring' | null;
@@ -43,6 +43,8 @@ interface UiState {
   tourIntro: boolean;
   /** A request for a card's items to open a new row with the caret in it; `seq` makes each request new. */
   addItem: { projectId: string; seq: number } | null;
+  /** A request for a card to open its note field (§5.8); `seq` makes each request new. */
+  addNote: { projectId: string; seq: number } | null;
   /** §10.1 quick add: the one-field sheet. */
   quickAddOpen: boolean;
   setQuickAddOpen: (open: boolean) => void;
@@ -58,6 +60,7 @@ interface UiState {
   requestDraft: (projectId: string) => void;
   setSetupOpen: (open: boolean, intro?: boolean) => void;
   requestAddItem: (projectId: string) => void;
+  requestAddNote: (projectId: string) => void;
 }
 
 let seq = 0;
@@ -76,6 +79,7 @@ export const useUi = create<UiState>((set, get) => ({
   setupOpen: false,
   tourIntro: true,
   addItem: null,
+  addNote: null,
   quickAddOpen: false,
   setQuickAddOpen: (quickAddOpen) => set({ quickAddOpen }),
   setView: (view) => set({ view }),
@@ -93,4 +97,5 @@ export const useUi = create<UiState>((set, get) => ({
   requestDraft: (projectId) => set({ draftStatus: { projectId, seq: ++seq } }),
   setSetupOpen: (setupOpen, tourIntro = true) => set(setupOpen ? { setupOpen, tourIntro } : { setupOpen }),
   requestAddItem: (projectId) => set({ addItem: { projectId, seq: ++seq } }),
+  requestAddNote: (projectId) => set({ addNote: { projectId, seq: ++seq } }),
 }));

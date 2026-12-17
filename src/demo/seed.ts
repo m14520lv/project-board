@@ -91,6 +91,7 @@ export function demoBoard(now: Date): BoardData {
     tracker: null,
     trackerUpdatedAt: daysAgo(30),
     keywords: [],
+    notes: [],
     createdAt: daysAgo(30),
     updatedAt: lastTouchedAt,
     ...over,

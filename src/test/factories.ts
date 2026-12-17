@@ -47,6 +47,7 @@ export function makeProject(over: Partial<Project> = {}): Project {
     tracker: null,
     trackerUpdatedAt: T0,
     keywords: [],
+    notes: [],
     createdAt: T0,
     updatedAt: T0,
     ...over,

@@ -1,4 +1,4 @@
-import { Archive, CalendarDays, Check, ChevronsDownUp, ChevronsUpDown, Copy, MoreHorizontal, Square, SquareCheck, Trash2, Type } from 'lucide-react';
+import { Archive, CalendarDays, Check, ChevronsDownUp, ChevronsUpDown, Copy, MoreHorizontal, NotebookPen, Square, SquareCheck, Trash2, Type } from 'lucide-react';
 import { memo, useRef, useState, type CSSProperties } from 'react';
 import { sameFields } from '../../lib/memo';
 import type { ExportFormat } from '../../logic/exportText';
@@ -42,6 +42,16 @@ function CardMenuView({ project }: { project: Project }) {
   const keywords = () => {
     close();
     useUi.getState().openSheet({ kind: 'match', eventTitle: null, projectId: project.id });
+  };
+
+  const note = () => {
+    close();
+    if (project.collapsed) {
+      const { commit, forgetStep } = useBoard.getState();
+      const step = commit((b, now) => setCollapsed(b, project.id, false, now));
+      if (step) forgetStep(step);
+    }
+    useUi.getState().requestAddNote(project.id);
   };
 
   const copy = (format: ExportFormat) => {
@@ -130,6 +140,10 @@ function CardMenuView({ project }: { project: Project }) {
         <button type="button" role="menuitem" className={styles.item} onClick={keywords}>
           <CalendarDays size={14} strokeWidth={1.75} aria-hidden="true" />
           Meeting keywords…
+        </button>
+        <button type="button" role="menuitem" className={styles.item} onClick={note}>
+          <NotebookPen size={14} strokeWidth={1.75} aria-hidden="true" />
+          Add note
         </button>
         <div className={styles.separator} role="separator" />
         <button type="button" role="menuitem" className={styles.item} onClick={() => copy('markdown')}>

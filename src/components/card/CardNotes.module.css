@@ -1,0 +1,122 @@
+/* §5.8 notes: meta text, one step down the gray ramp from the items above, so they never read as to-dos. */
+.notes {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: var(--space-2);
+  padding: var(--space-2) 0 2px;
+  box-shadow: inset 0 1px 0 var(--ring);
+}
+
+.label {
+  color: var(--text-3);
+  font: var(--font-meta);
+  font-weight: var(--fw-medium);
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.note {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  min-height: 22px;
+  padding: 3px 0;
+}
+
+/* The first line's center, so a long note keeps its mic by its first words. */
+.icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 12px;
+  height: 1lh;
+  color: var(--text-3);
+  font: var(--font-meta);
+}
+
+.text {
+  flex: 1;
+  min-width: 0;
+  color: var(--text-2);
+  font: var(--font-meta);
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+  user-select: text;
+}
+
+.when {
+  flex: none;
+  color: var(--text-3);
+  font: var(--font-meta);
+}
+
+.remove {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  margin: -1px -3px 0 -2px;
+  border-radius: var(--r-pill);
+  color: var(--text-3);
+}
+
+.remove:hover {
+  background-color: var(--hover);
+  color: var(--text);
+}
+
+.more {
+  align-self: flex-start;
+  padding: 2px 0;
+  color: var(--text-3);
+  font: var(--font-meta);
+}
+
+.more:hover {
+  color: var(--text-2);
+}
+
+.field {
+  width: 100%;
+  height: 28px;
+  margin: 2px 0;
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--r-button);
+  background-color: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--ring);
+  color: var(--text);
+  font: var(--font-meta);
+}
+
+.field::placeholder {
+  color: var(--text-4);
+}
+
+.remove:focus-visible,
+.more:focus-visible,
+.field:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 1px;
+}
+
+/* §10: touch keeps the 40 px hit area without growing the row. */
+@media (pointer: coarse) {
+  .remove {
+    position: relative;
+  }
+
+  .remove::after {
+    content: '';
+    position: absolute;
+    inset: -11px;
+  }
+}

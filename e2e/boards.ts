@@ -40,6 +40,7 @@ export function project(id: string, title: string, items: Item[], over: Partial<
     tracker: null,
     trackerUpdatedAt: STAMP,
     keywords: [],
+    notes: [],
     createdAt: STAMP,
     updatedAt: STAMP,
     ...over,

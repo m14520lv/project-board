@@ -64,7 +64,17 @@ function replaceProject(incoming: Project, current: Project | undefined, now: st
   const keptStatus = new Set(flattenStatus(incoming.status).map((e) => e.id));
   const goneStatus = (current ? flattenStatus(current.status) : []).filter((e) => !keptStatus.has(e.id)).map((e) => tombstone(e, now));
 
-  return { ...incoming, updatedAt: now, items: [...items, ...goneItems], status: { ...status, history: [...status.history, ...goneStatus] } };
+  const notes = incoming.notes.map((n) => ({ ...n, updatedAt: now }));
+  const keptNotes = new Set(notes.map((n) => n.id));
+  const goneNotes = (current?.notes ?? []).filter((n) => !keptNotes.has(n.id)).map((n) => tombstone(n, now));
+
+  return {
+    ...incoming,
+    updatedAt: now,
+    items: [...items, ...goneItems],
+    notes: [...notes, ...goneNotes],
+    status: { ...status, history: [...status.history, ...goneStatus] },
+  };
 }
 
 /**

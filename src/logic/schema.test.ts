@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { makeBoard, makeItem, makeProject, makeStatus, T0 } from '../test/factories';
-import { CURRENT_SCHEMA_VERSION, defaultSettings, emptyBoard, migrate, migrateV1, migrateV2, migrateV3, migrateV4, parseBoard } from './schema';
+import { CURRENT_SCHEMA_VERSION, defaultSettings, emptyBoard, migrate, migrateV1, migrateV2, migrateV3, migrateV4, migrateV5, parseBoard } from './schema';
 
 describe('parseBoard', () => {
   it('treats nullish and {} as not initialized (D-41)', () => {
@@ -201,7 +201,7 @@ describe('v4 → v5: recurring items (§5.7)', () => {
     const r = parseBoard(JSON.parse(JSON.stringify(v4([plain]))));
     expect(r.kind).toBe('ok');
     if (r.kind !== 'ok') return;
-    expect(r.data.schemaVersion).toBe(5);
+    expect(r.data.schemaVersion).toBe(CURRENT_SCHEMA_VERSION);
     expect(r.data.projects[0]!.items[0]!.repeat).toBeNull();
   });
 
@@ -225,6 +225,36 @@ describe('v4 → v5: recurring items (§5.7)', () => {
     expect(migrateV4({ projects: [3, { items: 'x' }, { items: [7, { repeat: { every: 'workday' } }] }] })).toEqual({
       projects: [3, { items: 'x' }, { items: [7, { repeat: { every: 'workday' } }] }],
     });
+  });
+});
+
+describe('v5 → v6: notes on cards (§5.8)', () => {
+  const { notes: _n, ...plain } = makeProject({ id: 'p' });
+  const v5 = (projects: object[]) => ({ ...makeBoard(), schemaVersion: 5, projects });
+  const note = { id: 'n1', text: 'Copy is approved', source: 'voice', createdAt: T0, updatedAt: T0 };
+
+  it('starts every card without notes', () => {
+    const r = parseBoard(JSON.parse(JSON.stringify(v5([plain]))));
+    expect(r.kind === 'ok' && r.data.schemaVersion).toBe(6);
+    expect(r.kind === 'ok' && r.data.projects[0]!.notes).toEqual([]);
+  });
+
+  it('reads notes, takes an unknown source as typed, and rejects malformed ones', () => {
+    const board = { ...makeBoard(), projects: [{ ...plain, notes: [note, { ...note, id: 'n2', source: 'telepathy' }] }] };
+    const ok = parseBoard(JSON.parse(JSON.stringify(board)));
+    expect(ok.kind === 'ok' && ok.data.projects[0]!.notes.map((n) => n.source)).toEqual(['voice', 'manual']);
+    for (const bad of [{ ...note, id: '' }, { ...note, text: 'x'.repeat(2001) }, { ...note, createdAt: 'soon' }]) {
+      expect(parseBoard(JSON.parse(JSON.stringify({ ...board, projects: [{ ...plain, notes: [bad] }] }))).kind).toBe('error');
+    }
+  });
+
+  it('an app before v6 would refuse this board rather than drop the notes', () => {
+    expect(parseBoard({ ...makeBoard(), schemaVersion: 6 }, 5)).toMatchObject({ kind: 'error', message: expect.stringContaining('v6') });
+  });
+
+  it('keeps notes that are already there and tolerates odd shapes', () => {
+    expect(migrateV5({ projects: 'nope' })).toEqual({ projects: 'nope' });
+    expect(migrateV5({ projects: [3, { notes: [note] }, {}] })).toEqual({ projects: [3, { notes: [note] }, { notes: [] }] });
   });
 });
 

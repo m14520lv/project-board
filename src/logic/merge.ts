@@ -1,6 +1,6 @@
 import { settleRepeats } from './repeat';
 import { flattenStatus, normalizeStatus } from './status';
-import type { BoardData, Item, Project, StatusEntry } from './schema';
+import type { BoardData, Item, Note, Project, StatusEntry } from './schema';
 import { replaceBoard } from './transfer';
 
 /** §2.2 sync merge, hierarchical per D-08: projects, items, and status entries each merge by id and `updatedAt`. */
@@ -46,6 +46,7 @@ function mergeProject(a: Project, b: Project): Project {
     trackerUpdatedAt: link.trackerUpdatedAt,
     items,
     status,
+    notes: mergeById<Note>(a.notes, b.notes),
   };
 }
 
@@ -79,12 +80,13 @@ export function purgeTombstones(board: BoardData, now: Date, days = TOMBSTONE_TT
     }
     const items = p.items.filter(fresh);
     const history = p.status.history.filter(fresh);
-    if (items.length === p.items.length && history.length === p.status.history.length) {
+    const notes = p.notes.filter(fresh);
+    if (items.length === p.items.length && history.length === p.status.history.length && notes.length === p.notes.length) {
       projects.push(p);
       continue;
     }
     changed = true;
-    projects.push({ ...p, items, status: { ...p.status, history } });
+    projects.push({ ...p, items, notes, status: { ...p.status, history } });
   }
   return changed ? { ...board, projects } : board;
 }
@@ -94,7 +96,7 @@ function canonical(board: BoardData): string {
   const byId = <T extends { id: string }>(xs: readonly T[]) => [...xs].sort((x, y) => x.id.localeCompare(y.id));
   return JSON.stringify({
     ...board,
-    projects: byId(board.projects).map((p) => ({ ...p, items: byId(p.items) })),
+    projects: byId(board.projects).map((p) => ({ ...p, items: byId(p.items), notes: byId(p.notes) })),
   });
 }
 

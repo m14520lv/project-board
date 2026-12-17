@@ -4,8 +4,9 @@ import * as z from 'zod/mini';
  * SPEC §3 data model, with StatusEntry.updatedAt/deletedAt and Settings.updatedAt (D-06) and no deviceName (D-07).
  * v2 adds linked tracker items (§17, D-108). v3 adds meeting keywords, the calendar snapshot, and assist settings (§18).
  * v4 folds `plannedFor` into `due`, so an item has one date (D-128). v5 adds `Item.repeat`, recurring items (§5.7).
+ * v6 adds `Project.notes`, a card's notes (§5.8).
  */
-export const CURRENT_SCHEMA_VERSION = 5;
+export const CURRENT_SCHEMA_VERSION = 6;
 
 const ISODate = z.iso.date();
 const ISOTime = z.iso.datetime({ offset: true });
@@ -93,6 +94,20 @@ export const ItemSchema = z.object({
   deletedAt: z.optional(ISOTime),
 });
 
+export const NOTE_SOURCES = ['voice', 'manual'] as const;
+export const MAX_NOTE_LENGTH = 2000;
+
+/** A note on a card (§5.8): plain text, said by voice or typed. Merges by id like items. */
+export const NoteSchema = z.object({
+  id: NonEmpty,
+  text: z.string().check(z.maxLength(MAX_NOTE_LENGTH)),
+  /** A source this client doesn't know (from a newer one) reads as typed. */
+  source: z.catch(z.enum(NOTE_SOURCES), 'manual'),
+  createdAt: ISOTime,
+  updatedAt: ISOTime,
+  deletedAt: z.optional(ISOTime),
+});
+
 export const ProjectSchema = z.object({
   id: NonEmpty,
   title: z.string(),
@@ -111,6 +126,7 @@ export const ProjectSchema = z.object({
   trackerUpdatedAt: ISOTime,
   /** Extra words that match calendar events to this project, beyond its title (§18.2). */
   keywords: z.array(z.string().check(z.minLength(1), z.maxLength(40))).check(z.maxLength(12)),
+  notes: z._default(z.array(NoteSchema), []),
   createdAt: ISOTime,
   updatedAt: ISOTime,
   deletedAt: z.optional(ISOTime),
@@ -195,6 +211,8 @@ export const BoardDataSchema = z.object({
 export type PastelKey = z.infer<typeof PastelKeySchema>;
 export type StatusEntry = z.infer<typeof StatusEntrySchema>;
 export type Item = z.infer<typeof ItemSchema>;
+export type Note = z.infer<typeof NoteSchema>;
+export type NoteSource = Note['source'];
 export type ItemKind = Item['kind'];
 export type Repeat = z.infer<typeof RepeatSchema>;
 export type Project = z.infer<typeof ProjectSchema>;
@@ -273,7 +291,13 @@ export const migrateV4: Migration = (data) => ({
     : data.projects,
 });
 
-const MIGRATIONS: Record<number, Migration> = { 1: migrateV1, 2: migrateV2, 3: migrateV3, 4: migrateV4 };
+/** v5 → v6: no card has notes yet. Bumped for the same reason as v5: an older app would drop them when it saved. */
+export const migrateV5: Migration = (data) => ({
+  ...data,
+  projects: Array.isArray(data.projects) ? data.projects.map((p: unknown) => (isRecord(p) ? { notes: [], ...p } : p)) : data.projects,
+});
+
+const MIGRATIONS: Record<number, Migration> = { 1: migrateV1, 2: migrateV2, 3: migrateV3, 4: migrateV4, 5: migrateV5 };
 
 /** Runs migrations from `from` up to `to`, one version at a time. */
 export function migrate(
