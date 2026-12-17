@@ -37,11 +37,13 @@ enum ModelOp { case download, pause, remove }
 
 protocol VoiceBridge: AnyObject {
     var isPaired: Bool { get }
+    func health() async throws -> BridgeHealth
+    func update() async throws
     func status() async throws -> VoiceStatus
     func transcribe(_ samples: [Int16], terms: [String]) async throws -> String
     /// The request for `WS /voice/live`, or nil when unpaired.
     func liveRequest() -> URLRequest?
-    func intent(transcript: String, cards: [BoardCard]) async throws -> [VoiceAction]
+    func intent(transcript: String, cards: [BoardCard]) async throws -> IntentAnswer
     /// A spoken question with the board's snapshot (`POST /voice/ask`, contract 4). An older bridge answers 404.
     func ask(question: String, board: [String: Any]) async throws -> AskAnswer
     func people(_ query: String) async throws -> [Person]
@@ -84,6 +86,7 @@ final class BridgeClient: VoiceBridge {
     private let session: URLSession
     private var cachedToken: String?
     private var loaded = false
+    private let tokenLock = NSRecursiveLock()
     /// False for a scripted test run: the token stays in memory and never touches this Mac's keychain.
     private let keepsToken: Bool
 
@@ -100,6 +103,8 @@ final class BridgeClient: VoiceBridge {
 
     private var token: String? {
         get {
+            tokenLock.lock()
+            defer { tokenLock.unlock() }
             if !loaded {
                 cachedToken = Keychain.read("token")
                 loaded = true
@@ -107,6 +112,8 @@ final class BridgeClient: VoiceBridge {
             return cachedToken
         }
         set {
+            tokenLock.lock()
+            defer { tokenLock.unlock() }
             cachedToken = newValue
             loaded = true
             if keepsToken { Keychain.write("token", newValue) }
@@ -114,6 +121,14 @@ final class BridgeClient: VoiceBridge {
     }
 
     var isPaired: Bool { token != nil }
+
+    private func forgetRejectedToken(_ request: URLRequest) {
+        tokenLock.lock()
+        defer { tokenLock.unlock() }
+        if let current = token, request.value(forHTTPHeaderField: "Authorization") == "Bearer \(current)" {
+            token = nil
+        }
+    }
 
     private func request(_ method: String, _ path: String, query: [URLQueryItem] = [], auth: Bool = true) -> URLRequest? {
         var comps = URLComponents(url: base.appendingPathComponent(path), resolvingAgainstBaseURL: false)!
@@ -148,7 +163,7 @@ final class BridgeClient: VoiceBridge {
         switch code {
         case 200..<300: return data
         case 401:
-            if auth { token = nil }
+            if auth { forgetRejectedToken(req) }
             throw BridgeError.unpaired
         default:
             // 409 is also `busy`, `needs_connect`, `paused`…: only `not_ready` means the accurate model isn't there.
@@ -157,6 +172,14 @@ final class BridgeClient: VoiceBridge {
             if code == 409 && error == "not_ready" { throw BridgeError.notReady }
             throw BridgeError.http(code, error ?? json?["reason"] as? String)
         }
+    }
+
+    func health() async throws -> BridgeHealth {
+        try JSONDecoder().decode(BridgeHealth.self, from: try await call("GET", "/health", auth: false, timeout: 4))
+    }
+
+    func update() async throws {
+        _ = try await call("POST", "/update", json: [String: Any](), timeout: 10)
     }
 
     func status() async throws -> VoiceStatus {
@@ -182,11 +205,11 @@ final class BridgeClient: VoiceBridge {
     }
 
     /// `supports: ["thread"]` tells the bridge this app shows a thread reply's original and sends it in the thread.
-    func intent(transcript: String, cards: [BoardCard]) async throws -> [VoiceAction] {
+    func intent(transcript: String, cards: [BoardCard]) async throws -> IntentAnswer {
         let data = try await call("POST", "/voice/intent", json: ["transcript": transcript, "cards": cards.map { ["id": $0.id, "title": $0.title] },
                                                                "supports": ["thread"]],
                                   timeout: 30)
-        return try JSONDecoder().decode(IntentAnswer.self, from: data).actions
+        return try JSONDecoder().decode(IntentAnswer.self, from: data)
     }
 
     func ask(question: String, board: [String: Any]) async throws -> AskAnswer {

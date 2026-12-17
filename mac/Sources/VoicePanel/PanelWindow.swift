@@ -5,6 +5,19 @@ import AppKit
 import SwiftUI
 
 final class VoicePanelWindow: NSPanel {
+    var activity: (() -> Void)?
+    override func sendEvent(_ event: NSEvent) {
+        super.sendEvent(event)
+        switch event.type {
+        case .mouseMoved, .leftMouseDown, .rightMouseDown, .keyDown, .scrollWheel, .leftMouseDragged:
+            activity?()
+        default: break
+        }
+    }
+    override func resignKey() {
+        super.resignKey()
+        activity?()
+    }
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
 }
@@ -23,12 +36,16 @@ final class PanelController {
     }
 
     var isVisible: Bool { panel?.isVisible ?? false }
+    var editing: Bool { panel?.isKeyWindow == true && panel?.firstResponder is NSTextView }
     var windowNumber: Int { panel?.windowNumber ?? 0 }
 
     private func make() -> VoicePanelWindow {
         let panel = VoicePanelWindow(contentRect: NSRect(x: 0, y: 0, width: PanelMetrics.width + PanelMetrics.margin * 2, height: height),
                                      styleMask: [.borderless, .nonactivatingPanel, .fullSizeContentView], backing: .buffered, defer: false)
         panel.isFloatingPanel = true
+        panel.acceptsMouseMovedEvents = true
+        // Script playback drives activity explicitly, independent of the operator's pointer.
+        if !Config.voiceScripted { panel.activity = { [weak self] in self?.model.actions?.activity() } }
         panel.level = .floating
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient, .ignoresCycle]
         panel.isOpaque = false
@@ -58,7 +75,7 @@ final class PanelController {
         let width = PanelMetrics.width + PanelMetrics.margin * 2
         top = visible.maxY - 12 + PanelMetrics.margin
         panel.setFrame(NSRect(x: visible.midX - width / 2, y: top - height, width: width, height: height), display: false)
-        if !panel.isVisible {
+        if !panel.isVisible || panel.alphaValue == 0 {
             panel.alphaValue = 0
             panel.orderFrontRegardless()
             NSAnimationContext.runAnimationGroup { ctx in
@@ -68,8 +85,9 @@ final class PanelController {
         }
     }
 
-    func hide() {
+    func hide(alreadyFaded: Bool = false) {
         guard let panel, panel.isVisible else { return }
+        if alreadyFaded { panel.orderOut(nil); return }
         NSAnimationContext.runAnimationGroup({ ctx in
             ctx.duration = 0.12
             panel.animator().alphaValue = 0

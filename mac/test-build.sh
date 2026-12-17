@@ -108,5 +108,19 @@ if [ -n "${PB_SMOKE_URL:-}" ]; then
     grep -q "$line" "$tmp/extras.log" || { cat "$tmp/extras.log"; fail "voice extras script: no '$line'"; }
   done
   if grep -q 'Sounds good\|receipt email\|due today' "$tmp/extras.log"; then fail "voice extras script: a transcript or message reached the log"; fi
+
+  # No live client. The script asserts counts and states itself, including no replay on reconnect,
+  # an explicitly selected correction, blocked empty send, Undo, and the full inactivity interval.
+  PB_VOICE_BRIDGE=fake PB_VOICE_SCRIPT="$here/Tests/voice-recovery.json" "$app/Contents/MacOS/ProjectBoard" > "$tmp/recovery.log" 2>&1 &
+  pid=$!
+  for _ in $(seq 1 180); do
+    grep -q 'voice script: done\|assertion failed' "$tmp/recovery.log" && break
+    kill -0 "$pid" 2>/dev/null || break
+    sleep 0.5
+  done
+  kill "$pid" 2>/dev/null || true
+  wait "$pid" 2>/dev/null || true
+  grep -q 'voice script: done' "$tmp/recovery.log" || { cat "$tmp/recovery.log"; fail "voice recovery"; }
+  if grep -q 'Schedule a meeting\|The demo is ready\|Send a text' "$tmp/recovery.log"; then fail "voice recovery: logged speech"; fi
 fi
 echo "mac/test-build.sh: all checks passed ($((size / 1024)) KB zip, $archs)"

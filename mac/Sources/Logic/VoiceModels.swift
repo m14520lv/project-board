@@ -99,7 +99,7 @@ extension VoiceAction: Decodable {
         let c = try decoder.container(keyedBy: Keys.self)
         switch try c.decode(String.self, forKey: .type) {
         case "slack_message":
-            self = .slack(to: try c.decode(Recipient.self, forKey: .to), text: try c.decode(String.self, forKey: .text),
+            self = .slack(to: try c.decode(Recipient.self, forKey: .to), text: try c.decodeIfPresent(String.self, forKey: .text) ?? "",
                           thread: try? c.decodeIfPresent(SlackThread.self, forKey: .thread),
                           replyNotFound: try? c.decodeIfPresent(String.self, forKey: .replyNotFound))
         case "todo":
@@ -120,16 +120,26 @@ extension VoiceAction: Decodable {
 /// `POST /voice/intent`'s answer. Actions of a type this app doesn't know yet are skipped, not fatal.
 struct IntentAnswer: Decodable {
     var actions: [VoiceAction]
+    var reply: String?
+    var feature: String?
+
+    init(actions: [VoiceAction], reply: String? = nil, feature: String? = nil) {
+        self.actions = actions
+        self.reply = reply
+        self.feature = feature
+    }
 
     private struct Lossy: Decodable {
         var value: VoiceAction?
         init(from decoder: Decoder) throws { value = try? VoiceAction(from: decoder) }
     }
-    private enum Keys: String, CodingKey { case actions }
+    private enum Keys: String, CodingKey { case actions, reply, feature }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: Keys.self)
         actions = (try c.decodeIfPresent([Lossy].self, forKey: .actions) ?? []).compactMap(\.value)
+        reply = try? c.decode(String.self, forKey: .reply)
+        feature = try? c.decode(String.self, forKey: .feature)
     }
 }
 

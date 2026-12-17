@@ -156,6 +156,7 @@ struct IconButton: View {
 
 struct CloseButton: View {
     @ObservedObject var model: VoiceModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         Button { model.actions?.close() } label: {
@@ -164,7 +165,19 @@ struct CloseButton: View {
         .buttonStyle(.plain)
         .foregroundStyle(.secondary)
         .background(Circle().fill(Color.primary.opacity(0.06)))
-        .help("Close")
+        .overlay {
+            if let deadline = model.countdown {
+                TimelineView(.periodic(from: .now, by: reduceMotion ? 1 : 0.1)) { context in
+                    Circle().trim(from: 0, to: max(0, min(1, deadline.timeIntervalSince(context.date) / 30)))
+                        .stroke(Color.secondary.opacity(0.55), lineWidth: 1.5)
+                        .rotationEffect(.degrees(-90))
+                }
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            }
+        }
+        .help(model.countdown == nil ? "Close" : "Close · Dismisses after 30 seconds of inactivity")
         .accessibilityLabel("Close")
+        .accessibilityHint(model.countdown == nil ? "" : "Closes after 30 seconds of inactivity.")
     }
 }

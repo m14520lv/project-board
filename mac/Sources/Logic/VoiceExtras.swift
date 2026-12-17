@@ -13,13 +13,19 @@ enum Question {
     /// "Tell Sam …", "add …", "remind me …": a request, even when it ends in a question mark.
     private static let requests: Set<String> = [
         "tell", "add", "remind", "send", "message", "reply", "respond", "note", "draft", "write", "ask", "ping", "dm", "post", "put",
-        "make", "create", "set", "schedule", "move", "mark", "change",
+        "make", "create", "set", "schedule", "move", "mark", "change", "text", "slack",
     ]
 
     static func isQuestion(_ raw: String) -> Bool {
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         let words = Words.split(text.lowercased()).map(Words.key)
-        guard let first = words.first else { return false }
+        guard let first = words.first, Conversation.local(raw) == nil else { return false }
+        // A question mark alone isn't a reason to share the board. Let intent classify ambiguous questions.
+        let boardWords: Set<String> = ["board", "cards", "card", "due", "overdue", "late", "tasks", "task", "to-dos",
+                                       "todo", "todos", "promise", "promised", "commitments", "deadline", "deadlines",
+                                       "plan", "planned", "assigned", "priorities", "status", "projects", "project", "notes"]
+        guard !boardWords.isDisjoint(with: words) || text.lowercased().contains("next week")
+            || text.lowercased().contains("on my plate") else { return false }
         if requests.contains(first) { return false }
         if modals.contains(first) {
             // "Can you tell Sam …" asks for something to be done; "Can I see what's due" is a question only with "?".

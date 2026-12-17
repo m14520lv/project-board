@@ -90,7 +90,8 @@ struct ActionCardView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             RecipientsField(item: $item, model: model)
-            messageField(placeholder: "Message")
+                .disabled(item.state == .working)
+            messageField(placeholder: "What would you like to say?")
         case .todo:
             messageField(placeholder: "To-do")
         case .note:
@@ -146,7 +147,7 @@ struct ActionCardView: View {
                 Button { model.actions?.send(item.id) } label: { Label("Send", systemImage: "paperplane.fill") }
                     .buttonStyle(PrimaryButtonStyle())
                     .keyboardShortcut(.return, modifiers: .command)
-                    .disabled(!item.to.canSend(text: item.text) || item.state == .working)
+                    .disabled(!item.to.canSend(text: item.text) || !item.recipientQuery.isEmpty || item.state == .working)
             case (.statusDraft, _):
                 Button("Discard") { model.actions?.discard(item.id) }
                 Button("Draft it") { model.actions?.apply(item.id) }.buttonStyle(PrimaryButtonStyle()).disabled(item.state == .working)
@@ -158,6 +159,7 @@ struct ActionCardView: View {
             }
         }
         .buttonStyle(SecondaryButtonStyle())
+        .disabled(item.state == .working)
     }
 }
 
@@ -178,9 +180,13 @@ struct Chip: View {
 struct RecipientsField: View {
     @Binding var item: ActionItem
     @ObservedObject var model: VoiceModel
-    @State private var query = ""
     @State private var found: [Person] = []
-    @State private var search: Task<Void, Never>?
+    @State private var searched = ""
+
+    private var query: String {
+        let typed = item.recipientQuery.trimmingCharacters(in: .whitespaces)
+        return typed.isEmpty ? item.to.unresolved.first ?? "" : typed
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -212,16 +218,16 @@ struct RecipientsField: View {
                     .padding(.trailing, 7)
                     .padding(.vertical, 3)
                     .background(Capsule().strokeBorder(Color.orange.opacity(0.6), lineWidth: 1))
-                    .accessibilityElement(children: .combine)
                 }
-                TextField(item.to.labels.isEmpty ? "Add a person" : "Add", text: $query)
+                TextField(item.to.labels.isEmpty ? "Add a person" : "Add", text: $item.recipientQuery)
                     .textFieldStyle(.plain)
                     .frame(width: 110)
                     .padding(.vertical, 3)
-                    .onChange(of: query) { lookUp($0) }
                     .accessibilityLabel("Add a recipient")
             }
-            if !found.isEmpty {
+            if !found.isEmpty, searched == query {
+                Text(item.to.unresolved.count > 1 ? "Choose a match for \(query)" : "Choose a recipient")
+                    .font(.callout).foregroundStyle(.secondary)
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(found.prefix(4)) { person in
                         Button { add(person) } label: {
@@ -229,36 +235,38 @@ struct RecipientsField: View {
                                 Image(systemName: "person.crop.circle").foregroundStyle(.secondary)
                                 Text(person.label)
                                 Spacer()
+                                Image(systemName: "plus.circle").foregroundStyle(.secondary).accessibilityHidden(true)
                             }
                             .contentShape(Rectangle())
                             .padding(.horizontal, 8)
                             .padding(.vertical, 5)
                         }
                         .buttonStyle(.plain)
+                        .accessibilityLabel("Choose \(person.label)")
                     }
                 }
                 .background(RoundedRectangle(cornerRadius: PanelMetrics.innerRadius, style: .continuous).fill(Color.primary.opacity(0.05)))
             }
         }
         .font(.system(size: 13))
+        .task(id: query) {
+            let q = query
+            found = []
+            guard q.count >= 2 else { return }
+            try? await Task.sleep(nanoseconds: 200_000_000)
+            guard !Task.isCancelled, let actions = model.actions else { return }
+            let people = await actions.people(q)
+            guard !Task.isCancelled, q == query else { return }
+            searched = q
+            found = people.filter { !item.to.ids.contains($0.id) }
+        }
     }
 
     private func add(_ person: Person) {
         item.to.add(id: person.id, label: person.label)
-        query = ""
+        item.recipientQuery = ""
+        PanelController.announce("To \(person.label)")
         found = []
-    }
-
-    private func lookUp(_ text: String) {
-        search?.cancel()
-        let q = text.trimmingCharacters(in: .whitespaces)
-        guard q.count >= 2 else { found = []; return }
-        search = Task {
-            try? await Task.sleep(nanoseconds: 200_000_000)
-            guard !Task.isCancelled, let actions = model.actions else { return }
-            let people = await actions.people(q)
-            if !Task.isCancelled { found = people }
-        }
     }
 }
 

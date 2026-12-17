@@ -662,5 +662,63 @@ test("history file: 0700 folder, 0600 file, out of backups; empty deletes it") {
     check(HistoryStore.standard(bundleID: "io.example.board").folder.path.hasSuffix("Application Support/io.example.board/Voice"), "standard place")
 }
 
+test("native health is separate from browser pairing; older contracts support fewer routes") {
+    eq(BridgeHealth().connection(paired: false), .old)
+    let three = BridgeHealth(contract: 3, updater: true)
+    eq(three.connection(paired: false), .disconnected)
+    eq(three.connection(paired: true), .connected)
+    eq(three.connection(paired: true, needs: 4), .old)
+    eq(BridgeHealth(contract: 4).connection(paired: true, needs: 4), .connected)
+}
+
+test("casual conversation stays local; unrelated questions and commands don't request a snapshot") {
+    for greeting in ["How are you?", "Hey, how are you doing?", "How’s it going?"] {
+        eq(Conversation.local(greeting), "Good, what can I help you do?")
+    }
+    for text in ["What's the weather today?", "How are you?", "Who are you?", "Can you text Demo?", "What can you do?"] {
+        check(!Question.isQuestion(text), "not about the board")
+    }
+    eq(Conversation.local("Hi, add a task"), nil)
+    eq(Conversation.emptyDraft("Send a text to Demo Tram."),
+       .slack(to: Recipient(kind: "user", ids: [], labels: [], unresolved: ["Demo Tram"]), text: ""))
+    eq(Conversation.emptyDraft("Send a text to Demo saying hi"), nil)
+    let response = try JSONDecoder().decode(IntentAnswer.self, from: Data(#"{"actions":[],"reply":"Hello","feature":"Calendar"}"#.utf8))
+    eq(response.reply, "Hello")
+    eq(response.feature, "Calendar")
+}
+
+test("request history stores and exports only generic category counts, fails closed") {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("requests-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: root) }
+    let store = HistoryStore(folder: root)
+    var requests = FeatureRequests()
+    check(requests.record("Calendar scheduling", store: store), "saved")
+    check(requests.record("Schedule a meeting with Demo", store: store), "dedup")
+    check(requests.record("sample private content", store: store), "safe fallback")
+    let data = try Data(contentsOf: store.requestsFile)
+    eq(FeatureRequests(data: data).export, "Calendar: 2\nOther requests: 1")
+    check(!String(decoding: data, as: UTF8.self).contains("Demo"), "no names")
+    eq(try store.requestsFile.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup, true)
+    eq(FeatureRequests(data: Data(#"{"private":2}"#.utf8)).export, "")
+    check(!requests.record("Music", store: HistoryStore(folder: store.requestsFile)), "can't save in a file")
+    eq(requests.counts["Music"], nil)
+}
+
+test("one-letter spelling suggestions never select or unblock an empty message") {
+    let people = [Person(id: "1", label: "Demo Frost"), Person(id: "2", label: "Demo Tran")]
+    for query in ["Tram", "Demo Tram", "Demo Tra", "Demo Traan"] {
+        eq(Person.ranked(people, query: query).first?.id, "2")
+    }
+    let answer = try JSONDecoder().decode(IntentAnswer.self, from: Data(
+        #"{"actions":[{"type":"slack_message","to":{"kind":"user","ids":[],"labels":[],"unresolved":["Demo Tram"]}}]}"#.utf8))
+    guard case .slack(let recipient, let text, _, _) = answer.actions.first else { return check(false, "missing draft") }
+    var draft = SlackDraft(recipient)
+    check(!draft.canSend(text: "Hello"), "unresolved")
+    draft.add(id: "2", label: "Demo Tran")
+    eq(draft.labels, ["Demo Tran"])
+    check(!draft.canSend(text: text), "empty")
+    check(draft.canSend(text: "Hello"), "ready")
+}
+
 print("\(count) checks, \(failures) failed")
 exit(failures == 0 ? 0 : 1)

@@ -51,6 +51,7 @@ struct TranscriptHistory: Equatable {
 final class HistoryStore {
     let folder: URL
     var file: URL { folder.appendingPathComponent("history.json") }
+    var requestsFile: URL { folder.appendingPathComponent("requests.json") }
     private let fm = FileManager.default
 
     init(folder: URL) { self.folder = folder }
@@ -73,12 +74,17 @@ final class HistoryStore {
             delete()
             return true
         }
+        return write(history.encoded(), to: file)
+    }
+
+    func write(_ data: Data, to file: URL) -> Bool {
         do {
             try fm.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
             try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path)
             exclude(folder)
             let temp = folder.appendingPathComponent(".history-\(UUID().uuidString).tmp")
-            guard fm.createFile(atPath: temp.path, contents: history.encoded(), attributes: [.posixPermissions: 0o600]) else { return false }
+            defer { try? fm.removeItem(at: temp) }
+            guard fm.createFile(atPath: temp.path, contents: data, attributes: [.posixPermissions: 0o600]) else { return false }
             if fm.fileExists(atPath: file.path) {
                 _ = try fm.replaceItemAt(file, withItemAt: temp)
             } else {

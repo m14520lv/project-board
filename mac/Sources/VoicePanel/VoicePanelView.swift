@@ -36,6 +36,11 @@ struct VoicePanelView: View {
                             .panelSurface(radius: PanelMetrics.cardRadius, id: item.id.uuidString, in: glass)
                             .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: -8)).combined(with: .scale(scale: 0.98, anchor: .top)))
                     }
+                    ForEach(model.sentToasts) { toast in
+                        ToastView(toast: toast, model: model)
+                            .panelSurface(radius: PanelMetrics.cardRadius, id: toast.id.uuidString, in: glass)
+                            .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: -6)))
+                    }
                     if let toast = model.toast {
                         ToastView(toast: toast, model: model)
                             .panelSurface(radius: 22, id: "toast", in: glass)
@@ -46,6 +51,8 @@ struct VoicePanelView: View {
         }
         .frame(width: PanelMetrics.width)
         .padding(PanelMetrics.margin)
+        .opacity(model.leaving ? 0 : 1)
+        .scaleEffect(model.leaving && !reduceMotion ? 0.975 : 1, anchor: .top)
         .fixedSize(horizontal: false, vertical: true)
         .background(GeometryReader { geo in Color.clear.preference(key: PanelHeightKey.self, value: geo.size.height) })
         .onPreferenceChange(PanelHeightKey.self) { height in model.onHeight?(height) }
@@ -73,6 +80,9 @@ struct TranscriptBubble: View {
                 .transition(.opacity)
             }
             if let notice = model.notice { NoticeRow(notice: notice, model: model) }
+            if let error = model.modelError {
+                Label(error, systemImage: "exclamationmark.triangle").font(.callout).foregroundStyle(.secondary)
+            }
             if model.commandListening {
                 Label("Say “send it”, “cancel”, or “change to …”", systemImage: "mic.fill")
                     .font(.system(size: 12))
@@ -102,6 +112,7 @@ struct StatusRow: View {
                 KeyCap("esc").accessibilityLabel("Press Escape to cancel")
             } else if model.phase != .refining {
                 IconButton(icon: "clock.arrow.circlepath", label: "Recent transcripts (⌘Y)") { model.actions?.showHistory() }
+                    .disabled(model.protectsUndo)
                 CloseButton(model: model)
             }
         }
@@ -270,15 +281,25 @@ struct NoticeRow: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Image(systemName: notice.isError ? "exclamationmark.triangle.fill" : "info.circle")
+            Image(systemName: notice.isError ? "exclamationmark.triangle.fill" : notice.recovery ? "info.circle" : "text.bubble")
                 .foregroundStyle(notice.isError ? Color.orange : Color.secondary)
             Text(notice.text).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 4)
+            if notice.recovery {
+                if model.connection == .disconnected {
+                    Button("Connect") { model.actions?.connectBridge() }
+                } else if model.connection == .old {
+                    Button("Update") { model.actions?.updateBridge() }
+                }
+                Button("Retry") { model.actions?.retry() }
+                    .disabled(model.busy || model.connection == .updating)
+            }
             if let copy = notice.copy {
                 Button("Copy text") { model.actions?.copy(copy) }.controlSize(.small)
             }
         }
         .font(.system(size: 12))
+        .controlSize(.small)
     }
 }
 
@@ -295,6 +316,8 @@ struct FooterRow: View {
             }
             Spacer(minLength: 8)
             accurate
+                .disabled(model.downloading)
+                .layoutPriority(1)
         }
         .font(.system(size: 11))
         .foregroundStyle(.secondary)
@@ -305,24 +328,27 @@ struct FooterRow: View {
         switch model.footer.accurate {
         case .none:
             EmptyView()
-        case .nudge:
-            HStack(spacing: 6) {
-                Text("Want more accurate text?")
-                Button("Download") { model.actions?.downloadModel() }
-                    .buttonStyle(.link)
-                    .font(.system(size: 11, weight: .semibold))
-                Button { model.actions?.dismissNudge() } label: { Image(systemName: "xmark").font(.system(size: 9, weight: .semibold)) }
-                    .buttonStyle(.plain)
-                    .help("Don’t show again")
-                    .accessibilityLabel("Don’t show again")
-            }
+        case .missing:
+            Text("Accurate model not installed")
+            Button(model.modelError == nil ? "Download (about 3 GB)" : "Retry") { model.actions?.downloadModel() }
+                .controlSize(.small)
+                .foregroundStyle(.primary)
+        case .ready:
+            Label("Accurate model ready", systemImage: "checkmark.circle")
+        case .unsupported:
+            Label("Accurate model needs Apple silicon", systemImage: "info.circle")
+        case .failed:
+            Label("Model download failed", systemImage: "exclamationmark.triangle")
+            Button("Retry") { model.actions?.downloadModel() }.buttonStyle(.link)
         case .downloading(let fraction, let words):
             HStack(spacing: 6) {
                 ProgressView(value: fraction).progressViewStyle(.linear).frame(width: 70).controlSize(.small)
+                    .accessibilityLabel("Accurate model download")
                 Text(words).monospacedDigit()
             }
         case .paused(let words):
             Label(words, systemImage: "pause.circle")
+            Button("Resume") { model.actions?.downloadModel() }.buttonStyle(.link)
         }
     }
 }
@@ -337,7 +363,8 @@ struct ToastView: View {
             Text(toast.text).foregroundStyle(.primary).lineLimit(1)
             Spacer(minLength: 8)
             if toast.undo != nil {
-                Button("Undo") { model.actions?.undo() }
+                Button("Undo") { model.actions?.undo(toast.id) }
+                    .accessibilityLabel("Undo: \(toast.text)")
                     .keyboardShortcut("z", modifiers: .command)
                     .font(.system(size: 13, weight: .semibold))
                     .buttonStyle(.plain)

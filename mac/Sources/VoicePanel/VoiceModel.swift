@@ -27,6 +27,7 @@ struct ActionItem: Identifiable, Equatable {
     var state: ActionState = .pending
     /// Send was asked for while something blocked it; the card then says why until it's fixed.
     var askedToSend = false
+    var recipientQuery = ""
     /// A reply in this thread: the original shows above the reply, and the conversation can't be changed.
     var thread: SlackThread?
     /// A reply was asked for but there was no message to answer: this goes to that person as a new message.
@@ -64,7 +65,8 @@ struct ActionItem: Identifiable, Equatable {
     }
 }
 
-struct Toast: Equatable {
+struct Toast: Equatable, Identifiable {
+    let id = UUID()
     var text: String
     var undo: (channel: String, ts: String)?
     var until: Date
@@ -77,12 +79,12 @@ struct Notice: Equatable {
     var isError = false
     /// Offers Copy for the transcript when it couldn't become actions.
     var copy: String?
+    var recovery = false
 }
 
 enum AccurateFooter: Equatable {
     case none
-    /// The one-time quiet line: "Want more accurate text? Download".
-    case nudge
+    case missing, ready, failed, unsupported
     case downloading(fraction: Double, words: String)
     case paused(words: String)
 }
@@ -95,15 +97,18 @@ struct Footer: Equatable {
 
 @MainActor
 protocol PanelActions: AnyObject {
+    func activity()
     func send(_ id: UUID)
     func apply(_ id: UUID)
     func discard(_ id: UUID)
     func copy(_ text: String)
     func openSlack(_ id: UUID)
-    func undo()
+    func undo(_ id: UUID)
     func close()
     func downloadModel()
-    func dismissNudge()
+    func connectBridge()
+    func updateBridge()
+    func retry()
     func people(_ query: String) async -> [Person]
     func finishOnboarding()
     func requestMic()
@@ -124,8 +129,16 @@ final class VoiceModel: ObservableObject {
     @Published var source: TranscriptSource?
     @Published var items: [ActionItem] = []
     @Published var toast: Toast?
+    @Published var sentToasts: [Toast] = []
     @Published var footer = Footer()
     @Published var notice: Notice?
+    @Published var connection: VoiceConnection = .checking
+    @Published var busy = false
+    @Published var modelError: String?
+    @Published var downloading = false
+    @Published var countdown: Date?
+    @Published var leaving = false
+    private(set) var generation = UUID()
     @Published var engineNote: String?
     /// Listening again for "send it", "cancel", or "change to …" after the cards show.
     @Published var commandListening = false
@@ -150,9 +163,27 @@ final class VoiceModel: ObservableObject {
 
     var pendingItems: [ActionItem] { items.filter { $0.state == .pending } }
 
+    var protectsUndo: Bool {
+        !sentToasts.isEmpty || items.contains {
+            if case .sent = $0.state { return true }
+            return $0.state == .working
+        }
+    }
+
+    var canExpire: Bool {
+        (phase == .review || phase == .notice) && !commandListening && !asking && !busy && !protectsUndo
+            && toast == nil && !downloading && connection != .updating
+            && (notice != nil || answer != nil || !items.isEmpty)
+    }
+
     func index(_ id: UUID) -> Int? { items.firstIndex { $0.id == id } }
 
     func reset() {
+        generation = UUID()
+        sentToasts = []
+        busy = false
+        countdown = nil
+        leaving = false
         transcript.reset()
         words = []
         level = 0

@@ -29,16 +29,32 @@ final class FakeBridge: VoiceBridge {
     var answer: AskAnswer?
     var asked: [(String, [String: Any])] = []
     var isPaired = true
+    var contract = 4
+    var offline = false
+    var reply: String?
+    var feature: String?
+    var intents = 0
+    var lookups = 0
+    var unauthorized = false
+    var downloads = 0
+
+    func health() async throws -> BridgeHealth {
+        if offline { throw BridgeError.unreachable }
+        return BridgeHealth(contract: contract, updater: true)
+    }
+    func update() async throws { contract = 4 }
 
     func status() async throws -> VoiceStatus {
+        if unauthorized { isPaired = false; throw BridgeError.unpaired }
         guard let statusValue else { throw BridgeError.unreachable }
         return statusValue
     }
     func transcribe(_ samples: [Int16], terms: [String]) async throws -> String { final }
     func liveRequest() -> URLRequest? { nil }
-    func intent(transcript: String, cards: [BoardCard]) async throws -> [VoiceAction] {
+    func intent(transcript: String, cards: [BoardCard]) async throws -> IntentAnswer {
+        intents += 1
         try await Task.sleep(nanoseconds: 300_000_000)
-        return actions
+        return IntentAnswer(actions: actions, reply: reply, feature: feature)
     }
     /// No `answer` in the script: answers as an older bridge would, 404.
     func ask(question: String, board: [String: Any]) async throws -> AskAnswer {
@@ -48,7 +64,9 @@ final class FakeBridge: VoiceBridge {
         return answer
     }
     func people(_ query: String) async throws -> [Person] {
-        [Person(id: "U100", label: "Sam Lee"), Person(id: "U101", label: "Samira Diaz")].filter { $0.label.lowercased().contains(query.lowercased()) }
+        lookups += 1
+        return [Person(id: "U100", label: "Sam Lee"), Person(id: "U101", label: "Samira Diaz"),
+                Person(id: "U102", label: "Demo Tran")].filter { $0.label.lowercased().contains(query.lowercased()) }
     }
     func send(to: Recipient, text: String, clientId: String, threadTs: String?) async throws -> SlackSendResult {
         try await Task.sleep(nanoseconds: 400_000_000)
@@ -57,7 +75,10 @@ final class FakeBridge: VoiceBridge {
             : SlackSendResult(ok: false, reason: "not_allowed", fallback: .init(deepLink: "slack://open"))
     }
     func unsend(channel: String, ts: String) async throws {}
-    func model(_ op: ModelOp) async throws {}
+    func model(_ op: ModelOp) async throws {
+        downloads += 1
+        statusValue?.accurate = .init(state: "downloading", progress: .init(bytes: 1.2e9, total: 3e9))
+    }
     func setCloudKey(_ key: String) async throws {}
     func removeCloudKey() async throws {}
     func setCloudLimit(words: Int) async throws {}
@@ -130,12 +151,13 @@ final class VoiceScript {
             setAnswer(json["answer"], on: fake)
         }
         interval = json["interval"] as? Double ?? 0.25
-        out = json["out"] as? String
-        prefix = json["prefix"] as? String ?? ""
+        let env = ProcessInfo.processInfo.environment
+        out = env["PB_VOICE_SHOTS"] ?? json["out"] as? String
+        prefix = env["PB_VOICE_THEME"] ?? json["prefix"] as? String ?? ""
         viewsOnly = json["capture"] as? String == "views"
         steps = json["steps"] as? [[String: Any]] ?? []
         PanelSurface.forceSolid = json["surface"] as? String == "solid"
-        switch json["appearance"] as? String {
+        switch env["PB_VOICE_THEME"] ?? json["appearance"] as? String {
         case "dark": NSApp.appearance = NSAppearance(named: .darkAqua)
         case "light": NSApp.appearance = NSAppearance(named: .aqua)
         default: break
@@ -166,6 +188,40 @@ final class VoiceScript {
         }
         if let fake = bridge as? FakeBridge {
             if let final = step["final"] as? String { fake.final = final }
+            if let paired = step["paired"] as? Bool { fake.isPaired = paired }
+            if let unauthorized = step["unauthorized"] as? Bool { fake.unauthorized = unauthorized }
+            if let offline = step["offline"] as? Bool { fake.offline = offline }
+            if let contract = step["contract"] as? Int { fake.contract = contract }
+            if let state = step["model"] as? String { fake.statusValue?.accurate = .init(state: state) }
+            if step.keys.contains("reply") { fake.reply = step["reply"] as? String; fake.feature = step["feature"] as? String }
+            if let expected = step["expect"] as? [String: Int] {
+                let model = controller.model
+                if expected["hidden"] == 1 {
+                    // Under load the window server can coalesce background wakeups. Still require the
+                    // real timer and exit transition to finish, never close the panel from this step.
+                    for _ in 0..<40 where model.phase != .hidden { try? await Task.sleep(nanoseconds: 100_000_000) }
+                }
+                if let hidden = expected["hidden"], let deadline = model.countdown {
+                    log("voice: expected hidden \(hidden), countdown \(deadline.timeIntervalSinceNow)")
+                }
+                let actual = ["sent": fake.sent.count, "asked": fake.asked.count, "intents": fake.intents,
+                              "items": model.items.count, "requests": controller.requestCount,
+                              "suggestions": fake.lookups, "downloads": fake.downloads,
+                              "blocked": model.items.first.map { $0.to.canSend(text: $0.text) ? 0 : 1 } ?? 0,
+                              "undo": model.sentToasts.count,
+                              "timer": model.countdown == nil ? 0 : 1, "hidden": model.phase == .hidden ? 1 : 0,
+                              "noted": model.notice?.text == Conversation.noted ? 1 : 0,
+                              "local": model.notice?.text == Conversation.local(fake.final) && model.notice != nil ? 1 : 0,
+                              model.connection.rawValue: 1, controller.status?.accurate?.state ?? "unknown": 1]
+                for (key, count) in expected where actual[key] != count {
+                    log("voice script: assertion failed \(key)")
+                    exit(1)
+                }
+            }
+            if let text = step["edit"] as? String { controller.model.items[0].text = text }
+            if let name = step["choose"] as? String, let match = await controller.people(name).first {
+                controller.model.items[0].to.add(id: match.id, label: match.label)
+            }
             if let a = step["actions"], let d = try? JSONSerialization.data(withJSONObject: ["actions": a]) {
                 fake.actions = (try? JSONDecoder().decode(IntentAnswer.self, from: d))?.actions ?? []
             }
@@ -174,6 +230,14 @@ final class VoiceScript {
         if let action = step["do"] as? String {
             switch action {
             case "listen": controller.scriptListen()
+            case "retry": controller.retry()
+            case "update" where bridge is FakeBridge: controller.updateBridge()
+            case "download" where bridge is FakeBridge: controller.downloadModel()
+            case "clear-requests": controller.clearRequests()
+            case "activity": controller.activity()
+            case "undo" where bridge is FakeBridge:
+                if let toast = controller.model.sentToasts.first { controller.undo(toast.id) }
+            case "settings" where bridge is FakeBridge: controller.openSettings()
             case "stop": controller.scriptStop(clip: clip)
             case "pair": await pair()
             case "status":
@@ -226,6 +290,11 @@ final class VoiceScript {
         if let name = step["snap"] as? String {
             try? await Task.sleep(nanoseconds: 450_000_000)
             snap(name)
+        }
+        if let name = step["settingsSnap"] as? String, let out, bridge is FakeBridge,
+           let view = controller.settingsContent,
+           let png = Self.render(view, dark: view.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua) {
+            try? png.write(to: URL(fileURLWithPath: "\(out)/\(prefix)-\(name).png"))
         }
         let wait = step["wait"] as? Double ?? (step["snap"] == nil ? interval : 0)
         if wait > 0 { try? await Task.sleep(nanoseconds: UInt64(wait * 1e9)) }
@@ -286,6 +355,7 @@ final class VoiceScript {
         {
             return log("snap: \(file) (views)")
         }
+        if viewsOnly { return log("snap failed: \(file)") }
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
         p.arguments = ["-x", "-R", rect, file]
@@ -384,7 +454,7 @@ extension VoiceController {
             } else {
                 do {
                     accurate = try await bridge.transcribe(clip, terms: cards.map(\.title))
-                    log("voice: accurate \(accurate ?? "")")
+                    log("voice: accurate")
                 } catch {
                     log("voice: accurate failed \(error)")
                 }

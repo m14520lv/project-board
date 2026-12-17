@@ -18,8 +18,6 @@ final class VoiceSettings: ObservableObject {
     @Published var accurateFinal: Bool { didSet { defaults.set(accurateFinal, forKey: "Voice.accurate") } }
     @Published var voiceCommands: Bool { didSet { defaults.set(voiceCommands, forKey: "Voice.commands") } }
     @Published var onboarded: Bool { didSet { defaults.set(onboarded, forKey: "Voice.onboarded") } }
-    /// The one-time "Want more accurate text?" line was shown and dismissed (D-175's notice rule).
-    @Published var nudgeDismissed: Bool { didSet { defaults.set(nudgeDismissed, forKey: "Voice.nudgeDismissed") } }
     /// Keep the last 20 transcripts on this Mac (§20.9). Turning it off deletes them.
     @Published var keepHistory: Bool { didSet { defaults.set(keepHistory, forKey: "Voice.history") } }
     /// Onboarding's "Open at login" checkbox, applied when it's done.
@@ -33,7 +31,6 @@ final class VoiceSettings: ObservableObject {
         accurateFinal = defaults.object(forKey: "Voice.accurate") as? Bool ?? true
         voiceCommands = defaults.object(forKey: "Voice.commands") as? Bool ?? true
         onboarded = defaults.bool(forKey: "Voice.onboarded")
-        nudgeDismissed = defaults.bool(forKey: "Voice.nudgeDismissed")
         keepHistory = defaults.object(forKey: "Voice.history") as? Bool ?? true
     }
 
@@ -44,6 +41,8 @@ final class VoiceSettings: ObservableObject {
 
 @MainActor
 final class SettingsState: ObservableObject {
+    @Published var requests = FeatureRequests()
+    @Published var connection: VoiceConnection = .checking
     @Published var status: VoiceStatus?
     @Published var paired = false
     @Published var busy = false
@@ -87,6 +86,21 @@ struct VoiceSettingsView: View {
 
     var body: some View {
         Form {
+            Section("Mac app bridge") {
+                HStack {
+                    Label(state.connection.words, systemImage: state.connection == .connected ? "checkmark.circle" : "info.circle")
+                        .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    Spacer()
+                    switch state.connection {
+                    case .disconnected: Button("Connect") { controller.connectBridge() }
+                    case .connected: Button("Disconnect") { controller.disconnectBridge() }
+                    case .old: Button("Update") { controller.updateBridge() }
+                    case .checking, .updating: ProgressView().controlSize(.small)
+                    default: Button("Retry") { controller.refreshSettings() }
+                    }
+                }
+                if let message = state.message { Text(message).foregroundStyle(.secondary) }
+            }
             Section("Shortcut") {
                 LabeledContent("Shortcut") {
                     HStack {
@@ -125,6 +139,23 @@ struct VoiceSettingsView: View {
                 modelRow
             }
 
+            Section("Feature requests") {
+                Text("Only categories and counts stay on this Mac. Nothing is submitted. Copy the list to share it yourself.")
+                    .font(.callout).foregroundStyle(.secondary)
+                if state.requests.labels.isEmpty {
+                    Text("No requests yet.").foregroundStyle(.secondary)
+                } else {
+                    ForEach(state.requests.labels, id: \.self) { label in
+                        LabeledContent(label, value: String(state.requests.counts[label] ?? 0))
+                    }
+                    HStack {
+                        Button("Copy list") { controller.copy(state.requests.export) }
+                        Spacer()
+                        Button("Clear requests") { controller.clearRequests() }
+                    }
+                }
+            }
+
             Section(cloudLabel) { cloudRows }
 
             Section("History") {
@@ -141,22 +172,6 @@ struct VoiceSettingsView: View {
                         try? LoginItem.set(on)
                         if LoginItem.needsApproval { LoginItem.openSettings() }
                     }
-                LabeledContent("Bridge") {
-                    if state.paired {
-                        HStack {
-                            Label("Connected", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
-                            Button("Disconnect") { controller.disconnectBridge() }
-                        }
-                    } else {
-                        HStack {
-                            Text("Not connected").foregroundStyle(.secondary)
-                            Button("Connect") { controller.connectBridge() }
-                        }
-                    }
-                }
-            }
-            if let message = state.message {
-                Text(message).foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)
@@ -180,7 +195,8 @@ struct VoiceSettingsView: View {
         case "downloading", "paused":
             let p = accurate?.progress
             VStack(alignment: .leading) {
-                ProgressView(value: p.map { $0.total > 0 ? $0.bytes / $0.total : 0 } ?? 0)
+                ProgressView(value: p.map { $0.total > 0 ? min(1, max(0, $0.bytes / $0.total)) : 0 } ?? 0)
+                    .accessibilityLabel("Accurate model download")
                 HStack {
                     Text(accurate?.state == "paused" ? "Paused" : "Downloading…")
                     if let p { Text("\(Format.gb(p.bytes)) of \(Format.gb(p.total)) GB").monospacedDigit() }
@@ -204,7 +220,7 @@ struct VoiceSettingsView: View {
                 Button("Try again") { controller.model(.download) }
             }
         default:
-            Text(state.paired ? "Checking the bridge…" : "Connect the bridge to use it.").foregroundStyle(.secondary)
+            Text("Model status unavailable until voice connects.").foregroundStyle(.secondary)
         }
     }
 
