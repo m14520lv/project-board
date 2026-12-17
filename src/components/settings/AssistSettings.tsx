@@ -1,3 +1,4 @@
+import { Category } from './Category';
 import { ExternalLink, RefreshCw } from 'lucide-react';
 import { syncChatNow, useChat } from '../../assist/chat';
 import { AVAILABILITY_TEXT, refreshCalendar, useAiAvailability, useAssist } from '../../assist/engine';
@@ -42,12 +43,15 @@ const setFlag = (key: 'ai' | 'calendar' | 'chat', value: boolean) =>
  */
 export function AssistSettings() {
   const settings = useBoard((s) => s.board?.settings);
+  const demo = useBoard((s) => s.mode === 'demo');
+  const connection = useTracker((s) => s.connection);
   if (!settings) return null;
+  const enabled = [settings.ai && 'AI', settings.calendar && 'Calendar', settings.chat && 'Chat'].filter(Boolean);
+  const available = demo || connection === 'connected';
+  const services = available ? enabled.join(' · ') : enabled.length ? 'Bridge needed' : '';
+  const summary = [services, settings.suggestions.enabled && 'Suggestions'].filter(Boolean).join(' · ');
   return (
-    <section className={styles.section} aria-labelledby="settings-assist" data-settings-section="assist">
-      <h3 id="settings-assist" className={styles.heading}>
-        Assist
-      </h3>
+    <Category id="assist" title="Assist" summary={summary || 'Off'}>
       <p className={styles.hint}>AI, your work calendar, and chat to-dos run through the bridge, like {settings.tracker.name}. Meetings show only their titles and times.</p>
       <div>
         <AiToggle />
@@ -55,7 +59,7 @@ export function AssistSettings() {
         <ChatToggle />
         <SuggestionsToggle />
       </div>
-    </section>
+    </Category>
   );
 }
 

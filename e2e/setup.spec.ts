@@ -11,6 +11,41 @@ test.use({ setupSeen: false });
 const settings = (page: Page) => page.getByRole('dialog', { name: 'Settings' });
 const board = (page: Page) => page.getByRole('main', { name: 'Board' });
 
+test('quick walkthrough keeps the first item editable, skips, and replays without changing setup', async ({ page }) => {
+  await openBoard(page, '');
+  await welcomeField(page).fill('Launch');
+  await welcomeField(page).press('Enter');
+  const item = page.getByRole('textbox', {name:'Checklist item'});
+  await expect(item).toBeFocused();
+  await item.fill('Send the draft');
+  await page.getByRole('button', {name:/Quick walkthrough/}).click();
+  await atStop(page, 'planning');
+  await expectNoSeriousA11yViolations(page);
+  await tourButton(page, 'Skip tour').click();
+  await expect(tour(page)).toBeHidden();
+  await expect(item).toHaveValue('Send the draft');
+  await openSettings(page);
+  await expect(settings(page).locator('h3 button[aria-expanded="true"]')).toHaveCount(0);
+  const sync = settings(page).locator('[data-settings-section="sync"] > h3 button');
+  await page.keyboard.press('Tab');
+  await expect(sync).toBeFocused();
+  await sync.press('Space');
+  await expect(sync).toHaveAttribute('aria-expanded','true');
+  await sync.press('Enter');
+  await expect(sync).toHaveAttribute('aria-expanded','false');
+  await openMoreSettings(page);
+  await settings(page).getByRole('button', {name:'Quick walkthrough'}).click();
+  for (const stop of ['planning', 'capture', 'actions', 'protection']) {
+    await atStop(page, stop);
+    await tourButton(page, stop === 'protection' ? 'Done' : 'Next').click();
+  }
+  await expect(tour(page)).toBeHidden();
+  expect(await page.evaluate(key => localStorage.getItem(key), SETUP_KEY)).toBeNull();
+  await page.reload();
+  await expect(page.getByRole('article', {name:'Launch'})).toBeVisible();
+  await expect(page.getByRole('button', {name:/Quick walkthrough/})).toHaveCount(0);
+});
+
 /** The board as saved in IndexedDB, to know a change is on disk before a reload. */
 function stored(page: Page) {
   return page.evaluate(
@@ -102,7 +137,7 @@ test('a first run opens on the welcome board, not a tour; the tour is one click 
   await expect(tour(page)).toHaveCount(0);
 
   // The choice made during the tour was kept.
-  await openSettings(page);
+  await openSettings(page, 'assist');
   await expect(settings(page).getByRole('checkbox', { name: /^Suggestions/ })).not.toBeChecked();
 });
 
@@ -167,7 +202,7 @@ test('with a bridge that offers chat, every stop shows, and Chat to-dos comes pr
   await expect(tour(page)).toHaveCount(0);
   await expect.poll(async () => (await stored(page))?.settings.chat).toBe(true);
   await expect.poll(() => chat.reads.length).toBeGreaterThan(0);
-  await openSettings(page);
+  await openSettings(page, 'assist');
   await expect(settings(page).getByRole('checkbox', { name: /^Chat to-dos/ })).toBeChecked();
 });
 
@@ -248,7 +283,7 @@ test('the demo never shows the tour, and has no Run setup again', async ({ page 
   await expect(tour(page)).toHaveCount(0);
   await openSettings(page);
   await expect(page.getByRole('button', { name: 'Run setup again' })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'More settings' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Advanced' })).toHaveCount(0);
 });
 
 test('Try the demo opens the demo board', async ({ page }) => {

@@ -1091,3 +1091,17 @@ States: board, sync-dot tooltip (keyboard focus), and the mobile Today tab, in l
 - Mobile copy: correct.
 - Rest of the checklist: the gray ramp is correct (only the wordmark and rail title are ink), the 4 px rhythm holds in the header and rail header, nothing clips at 390 px, and the dark mode has no pure black or white surfaces.
 - No further issues.
+
+## 2026-12-17 · Settings index and four-stop walkthrough (D-194)
+
+### Pass 1
+Reviewed the demo board and Settings, then a fresh local welcome and walkthrough, in light and dark at 1440×900 and 390×844. Three details changed:
+
+- At 390 px, three links shared one line until the demo link wrapped, leaving an orphaned separator. Quick walkthrough now gets its own line with “4 steps”; the other two links stay together.
+- Advanced looked like an indented footnote with a smaller hit target and its arrow on the wrong side. It now matches the 44 px rows and right-hand chevrons and names the controls inside.
+- The Assist row listed enabled services even when no bridge was present. It now indicates the missing bridge while keeping local Suggestions visible. The Sync summary says “Off · Local only” so the actual setup button is unambiguous.
+
+### Pass 2
+Re-shot both sizes and themes. The index fits on one screen including Advanced and the Mac app offer. The walkthrough points to Today on desktop and the Today tab on mobile, with the whole coach mark in view. The demo’s plan pills remain the main color accents; no board snapshot change was needed.
+
+Also checked the simulated Mac web view at both widths in both themes: the folded Voice row and expanded model card agreed on 1.2 of 3.0 GB, the bar showed 40%, and Pause and Cancel fit side by side. No console or page errors in these captures.

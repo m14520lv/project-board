@@ -51,14 +51,19 @@ export function boardOf(projects: Project[], settings: Partial<BoardData['settin
   return { schemaVersion: CURRENT_SCHEMA_VERSION, projects: projects.map((p, n) => ({ ...p, order: n })), settings: { ...defaultSettings(STAMP), ...settings }, calendar: null };
 }
 
-export async function openSettings(page: Page) {
+export async function openSettings(page: Page, ...sections: string[]) {
   await page.getByRole('banner').getByRole('button', { name: 'Settings', exact: true }).click();
   await expect(page.getByRole('dialog', { name: 'Settings' })).toHaveCSS('opacity', '1');
+  for (const section of sections) {
+    const toggle = page.locator(`[data-settings-section="${section}"] > h3 button`);
+    if (section === 'dock' && !(await toggle.count())) continue;
+    if (await toggle.getAttribute('aria-expanded') !== 'true') await toggle.click();
+  }
 }
 
-/** §9.1 Settings' folded More settings (History, Run setup again): opens it unless it already is. */
+/** §9.1 Settings' folded Advanced (History, Run setup again): opens it unless it already is. */
 export async function openMoreSettings(page: Page) {
-  const toggle = page.getByRole('dialog', { name: 'Settings' }).getByRole('button', { name: 'More settings' });
+  const toggle = page.getByRole('dialog', { name: 'Settings' }).getByRole('button', { name: 'Advanced' });
   if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
   await expect(toggle).toHaveAttribute('aria-expanded', 'true');
 }
@@ -69,7 +74,7 @@ export async function chooseImportFile(page: Page, contents: string, name = 'boa
 
 /** Replaces the whole board with `data` through Settings → Restore from backup file → Replace board. */
 export async function importBoard(page: Page, data: BoardData) {
-  await openSettings(page);
+  await openSettings(page, 'data');
   await chooseImportFile(page, JSON.stringify(data));
   await page.getByRole('button', { name: 'Replace board' }).click();
   await expect(page.getByRole('dialog', { name: 'Settings' })).toBeHidden();

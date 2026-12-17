@@ -60,7 +60,7 @@ async function setup(page: Page, opts: { projects?: Project[]; bridge?: FakeBrid
   await importBoard(page, boardOf(opts.projects ?? [checkout()], { tracker: TRACKER, chat: Boolean(opts.chat) }));
   if (opts.sync === false) return { bridge, draft, chat };
   // The import from WT #2062 lands first, so "since the last update" has its anchor.
-  await openSettings(page);
+  await openSettings(page, 'tracker');
   const settings = page.getByRole('dialog', { name: 'Settings' });
   await settings.getByRole('button', { name: 'Sync now' }).click();
   await expect(settings.getByText(/Bridge: Connected · Synced just now/)).toBeVisible();

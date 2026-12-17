@@ -1,7 +1,7 @@
+import { Category } from './Category';
 import { setTheme } from '../../logic/ops';
 import type { Settings } from '../../logic/schema';
 import { useBoard } from '../../store/board';
-import styles from '../SettingsPanel.module.css';
 import css from './AppearanceSettings.module.css';
 
 const THEMES: readonly { value: Settings['theme']; label: string }[] = [
@@ -15,10 +15,7 @@ export function AppearanceSettings() {
   const theme = useBoard((s) => s.board?.settings.theme ?? 'auto');
   const pick = (value: Settings['theme']) => useBoard.getState().commit((b, t) => setTheme(b, value, t));
   return (
-    <section className={styles.section} aria-labelledby="settings-appearance" data-settings-section="appearance">
-      <h3 id="settings-appearance" className={styles.heading}>
-        Appearance
-      </h3>
+    <Category id="appearance" title="Appearance" summary={THEMES.find(t => t.value === theme)!.label} >
       <div className={css.segments} role="radiogroup" aria-labelledby="settings-appearance">
         {THEMES.map((t) => (
           <label key={t.value} className={css.segment}>
@@ -27,6 +24,6 @@ export function AppearanceSettings() {
           </label>
         ))}
       </div>
-    </section>
+    </Category>
   );
 }

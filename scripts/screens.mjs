@@ -292,6 +292,7 @@ const states = {
   },
   'settings-assist': async (page) => {
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await page.locator('[data-settings-section="assist"] > h3 button').click();
     await page.locator('[data-settings-section="assist"]').scrollIntoViewIfNeeded();
     await page.waitForTimeout(500);
     return true;

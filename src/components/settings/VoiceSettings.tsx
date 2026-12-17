@@ -1,3 +1,4 @@
+import { Category, revealCategory } from './Category';
 import { AlertTriangle, Check, ExternalLink, Info, RefreshCw } from 'lucide-react';
 import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import { deviceBridgeSupport } from '../../lib/platform';
@@ -23,7 +24,7 @@ import {
 } from '../../logic/voiceStatus';
 import { useBoard } from '../../store/board';
 import { BridgeError, bridgeOrigin, getToken } from '../../tracker/bridge';
-import { useTracker } from '../../tracker/engine';
+import { syncTracker, useTracker } from '../../tracker/engine';
 import { updateBridge, useBridgeUpdate } from '../../tracker/update';
 import { bridgeSetupUrl, downloadModel, getVoiceStatus, pauseModel, removeCloudKey, removeModel, setWordLimit } from '../../voice/client';
 import { inMacApp, macHasVoice, postToMac } from '../../voice/mac';
@@ -38,7 +39,7 @@ import styles from './VoiceSettings.module.css';
 const FAST_MS = 1500;
 const SLOW_MS = 15_000;
 
-type Load = { kind: 'loading' } | { kind: 'ok'; status: VoiceStatus } | { kind: 'old' } | { kind: 'error' };
+type Load = { kind: 'loading' | 'old' | 'offline' | 'unpaired' | 'error' } | { kind: 'ok'; status: VoiceStatus };
 
 /**
  * §20 Settings → Voice. Voice itself is the Mac app's: this section shows how it's set up on the bridge and offers the
@@ -50,18 +51,58 @@ export function VoiceSettings() {
   const trackerName = useBoard((s) => s.board?.settings.tracker.name ?? 'the bridge');
   const paired = useTracker((s) => s.connection !== 'unpaired') && !!getToken();
 
+  const run = useBridgeUpdate((s) => s.run);
+  const build = useTracker((s) => s.info?.build);
+  const offline = useTracker((s) => s.connection === 'offline');
+  const native = !demo && deviceBridgeSupport() === 'mac' && macHasVoice();
+  const updating = isWorking(run);
+  // Contract 2 has an updater but no voice routes. Its preflight can fail before any HTTP status reaches the page.
+  const old = !!build && build.contract < 3 && !offline;
+  const { load, refresh, setAccurate } = useVoiceStatus(native && paired && !updating && !old, build?.commit);
   let body;
-  if (demo || deviceBridgeSupport() !== 'mac' || !macHasVoice()) body = <NeedsApp demo={demo} />;
-  else if (!paired) body = <p className={panel.hint}>Voice runs through the bridge on your Mac. Connect it under {trackerName}.</p>;
-  else body = <VoiceStatusView />;
+  let summary: string;
+  if (!native) {
+    summary = demo ? 'Demo · Off' : inMacApp() ? 'Update Mac app' : 'Requires Mac app';
+    body = <NeedsApp demo={demo} />;
+  } else if (updating) {
+    summary = run.phase === 'restarting' || (run.phase === 'running' && run.step === 'restarting') ? 'Bridge restarting…' : 'Bridge updating…';
+    body = <p className={panel.hint} role="status">{summary} Voice will reconnect automatically.</p>;
+  } else if (!paired || load.kind === 'unpaired') {
+    summary = 'Board disconnected';
+    body = (
+      <>
+        <p className={panel.hint}>Voice runs through the bridge on your Mac. Connect it under {trackerName}.</p>
+        <button type="button" className={panel.linkButton} onClick={() => revealCategory('tracker')}>Open board connection</button>
+      </>
+    );
+  } else if (old || load.kind === 'old') {
+    summary = 'Update bridge';
+    body = <BridgeTooOld />;
+  } else if (load.kind === 'ok') {
+    const { accurate, labels } = load.status;
+    summary = accurate.state === 'not_installed' ? 'Model download needed' : accurate.state === 'error' ? 'Download failed' : accurateLine(accurate, labels.sharedSource);
+    body = <VoiceReady status={load.status} refresh={refresh} setAccurate={setAccurate} />;
+  } else if (load.kind === 'loading') {
+    summary = 'Checking…';
+    body = <p className={panel.hint}>Checking voice on the bridge…</p>;
+  } else {
+    summary = load.kind === 'offline' ? 'Bridge offline' : 'Status unavailable';
+    body = (
+      <>
+        <Problem text={load.kind === 'offline' ? 'The bridge is offline. Start it on your Mac, then try again.' : 'The bridge didn’t return voice status. Try again in a moment.'} />
+        <button type="button" className={panel.button} onClick={() => { void syncTracker(); void refresh(); }}>Try again</button>
+      </>
+    );
+  }
 
   return (
-    <section className={panel.section} aria-labelledby="settings-voice" data-settings-section="voice">
-      <h3 id="settings-voice" className={panel.heading}>
-        Voice
-      </h3>
+    <Category id="voice" title="Voice" summary={summary}>
       {body}
-    </section>
+      {native && <>
+        <p className={panel.hint}>The board and Mac voice pair separately. If the shortcut asks to connect, pair voice in the Mac app.</p>
+        <button type="button" className={panel.linkButton} onClick={() => postToMac({ type: 'settings' })}>Open Mac voice settings</button>
+      </>}
+    </Category>
   );
 }
 
@@ -102,33 +143,43 @@ const dockDismissed = (): boolean => {
   }
 };
 
-function useVoiceStatus() {
+function useVoiceStatus(enabled: boolean, commit: string | null | undefined) {
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
   const timer = useRef<number | undefined>(undefined);
-  const live = useRef(true);
+  const generation = useRef(0);
+  const live = useRef(false);
 
   const refresh = useCallback(async () => {
+    if (!live.current) return;
+    const request = ++generation.current;
     window.clearTimeout(timer.current);
     let next: Load;
     try {
       next = { kind: 'ok', status: await getVoiceStatus() };
     } catch (err) {
-      next = err instanceof BridgeError && err.kind === 'not_found' ? { kind: 'old' } : { kind: 'error' };
+      const reason = err instanceof BridgeError ? err.kind : 'error';
+      next = { kind: reason === 'not_found' ? 'old' : reason === 'offline' || reason === 'unpaired' ? reason : 'error' };
+      if (request === generation.current && reason === 'unpaired') void syncTracker();
     }
-    if (!live.current) return;
+    if (request !== generation.current) return;
     setLoad(next);
     const fast = next.kind === 'ok' && next.status.accurate.state === 'downloading';
     timer.current = window.setTimeout(() => void refresh(), fast ? FAST_MS : SLOW_MS);
   }, []);
 
   useEffect(() => {
+    setLoad({ kind: 'loading' });
+    if (!enabled) return;
     live.current = true;
     void refresh();
+    window.addEventListener('focus', refresh);
     return () => {
+      window.removeEventListener('focus', refresh);
+      generation.current++;
       live.current = false;
       window.clearTimeout(timer.current);
     };
-  }, [refresh]);
+  }, [enabled, commit, refresh]);
 
   const setAccurate = useCallback((accurate: AccurateModel | null) => {
     if (accurate) setLoad((l) => (l.kind === 'ok' ? { kind: 'ok', status: { ...l.status, accurate } } : l));
@@ -153,44 +204,19 @@ function usePrefs() {
   return [prefs, update] as const;
 }
 
-function VoiceStatusView() {
-  const { load, refresh, setAccurate } = useVoiceStatus();
-  const run = useBridgeUpdate((s) => s.run);
-  const working = isWorking(run);
-  const wasWorking = useRef(working);
-  useEffect(() => {
-    if (wasWorking.current && !working) void refresh();
-    wasWorking.current = working;
-  }, [working, refresh]);
-
-  if (load.kind === 'loading') return <p className={panel.hint}>Checking voice on the bridge…</p>;
-  if (load.kind === 'old') return <BridgeTooOld />;
-  if (load.kind === 'error') {
-    return (
-      <>
-        <p className={`${panel.syncLine} ${styles.problem}`} data-state="error" role="status">
-          <AlertTriangle size={13} strokeWidth={2} aria-hidden="true" />
-          Couldn’t reach voice on the bridge.
-        </p>
-        <div className={panel.buttons}>
-          <button type="button" className={panel.button} onClick={() => void refresh()}>
-            <RefreshCw size={14} strokeWidth={1.75} aria-hidden="true" />
-            Try again
-          </button>
-        </div>
-      </>
-    );
-  }
-  return <VoiceReady status={load.status} refresh={refresh} setAccurate={setAccurate} />;
-}
-
 function BridgeTooOld() {
   const build = useTracker((s) => s.info?.build ?? null);
   const run = useBridgeUpdate((s) => s.run);
   return (
     <div data-voice="too-old">
       <p className={panel.hint}>Update the bridge to use voice.</p>
-      {run.phase !== 'idle' ? (
+      {run.phase === 'done' && build ? (
+        <>
+          <p className={panel.hint}>This version still has no voice support. Check again or run this in the bridge folder:</p>
+          <UpdateCommand command={build.updateCommand} />
+          <button type="button" className={panel.linkButton} onClick={() => void syncTracker()}>Check again</button>
+        </>
+      ) : run.phase !== 'idle' ? (
         <BridgeUpdateLine />
       ) : build?.updater ? (
         <div className={`${panel.buttons} ${styles.gap}`}>
@@ -220,6 +246,7 @@ function VoiceReady({ status, refresh, setAccurate }: ReadyProps) {
 
   return (
     <div className={styles.stack}>
+      <AccurateCard model={status.accurate} name={status.labels.accurate} sharedSource={status.labels.sharedSource} setAccurate={setAccurate} />
       <p className={styles.row}>
         <span>Shortcut</span>
         <span className={styles.rowValue}>Set in the Mac app</span>
@@ -256,14 +283,15 @@ function VoiceReady({ status, refresh, setAccurate }: ReadyProps) {
             <span className={trackerStyles.toggleHint}>
               {status.accurate.state === 'ready'
                 ? 'When you stop, the text is checked again on your Mac before anything is proposed.'
-                : 'Needs the accurate model below. Until then, the live text is used.'}
+                : 'Needs the accurate model above. Until then, the live text is used.'}
             </span>
           </span>
         </label>
       </ExplainedToggle>
 
-      <AccurateCard model={status.accurate} name={status.labels.accurate} sharedSource={status.labels.sharedSource} setAccurate={setAccurate} />
-      <CloudCard status={status} refresh={refresh} />
+      <Category id="cloud" title="Advanced voice" summary={`${status.labels.speechify} · ${cloud.connected ? 'Connected' : 'Optional'}`}>
+        <CloudCard status={status} refresh={refresh} />
+      </Category>
 
       <p className={styles.note}>
         {status.slack.canSend
@@ -323,7 +351,7 @@ function AccurateCard({ model, name, sharedSource, setAccurate }: { model: Accur
           aria-label={`${name} model download`}
           aria-valuemin={0}
           aria-valuemax={100}
-          aria-valuenow={Math.round(ratio * 100)}
+          aria-valuenow={model.progress?.total ? Math.round(ratio * 100) : undefined}
           data-paused={model.state === 'paused' ? '' : undefined}
         >
           <span className={styles.fill} style={{ '--ratio': ratio } as CSSProperties} />

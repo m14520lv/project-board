@@ -146,7 +146,7 @@ test.describe('suggestions', () => {
     await page.getByRole('menuitem', { name: 'Don’t suggest this kind' }).click();
     await expect(row).toHaveCount(0);
 
-    await openSettings(page);
+    await openSettings(page, 'assist');
     const settings = page.getByRole('dialog', { name: 'Settings' });
     const prep = settings.getByRole('checkbox', { name: 'Prep before meetings' });
     await expect(prep).not.toBeChecked();
@@ -157,7 +157,7 @@ test.describe('suggestions', () => {
 
   test('the master switch turns them all off', async ({ page }) => {
     await setup(page, withCalendar(boardOf([launch()]), [review()]));
-    await openSettings(page);
+    await openSettings(page, 'assist');
     await page.getByRole('dialog', { name: 'Settings' }).getByRole('checkbox', { name: /^Suggestions/ }).uncheck();
     await page.keyboard.press('Escape');
     await expect(page.getByRole('group', { name: /^Suggestion:/ })).toHaveCount(0);
@@ -202,7 +202,7 @@ test.describe('calendar', () => {
 
   test('a bridge that needs calendar access links to the page that grants it', async ({ page }) => {
     await setup(page, boardOf([launch()]), { paired: true, calendar: 'needs_connect' });
-    await openSettings(page);
+    await openSettings(page, 'assist');
     const settings = page.getByRole('dialog', { name: 'Settings' });
     await expect(settings.getByText('Needs calendar access, one time.')).toBeVisible();
     await expect(settings.getByRole('link', { name: 'Connect calendar' })).toHaveAttribute('href', CONNECT_URL);
@@ -210,7 +210,7 @@ test.describe('calendar', () => {
 
   test('the bridge calendar is read into the board', async ({ page }) => {
     await setup(page, boardOf([launch()]), { paired: true, calendar: 'ready', events: [meeting('e1', 'Spring launch review', at(11), at(11, 45))] });
-    await openSettings(page);
+    await openSettings(page, 'assist');
     await page.getByRole('dialog', { name: 'Settings' }).getByRole('button', { name: 'Read now' }).click();
     await page.keyboard.press('Escape');
     await expect(card(page, 'Spring launch').getByRole('group', { name: 'Suggestion: Prep for Spring launch review' })).toBeVisible();
@@ -323,7 +323,7 @@ test.describe('settings', () => {
   test('turning AI off removes its entry points', async ({ page }) => {
     await setup(page, boardOf([launch()]), ready);
     await expect(page.getByRole('button', { name: 'Capture with AI' })).toBeVisible();
-    await openSettings(page);
+    await openSettings(page, 'assist');
     await page.getByRole('dialog', { name: 'Settings' }).getByRole('checkbox', { name: /^AI capture/ }).uncheck();
     await expectNoSeriousA11yViolations(page);
     await page.keyboard.press('Escape');

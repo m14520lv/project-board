@@ -41,6 +41,8 @@ interface UiState {
   /** §19 the tour. `tourIntro` false skips its Welcome stop: the empty board already said hello (§19.1). */
   setupOpen: boolean;
   tourIntro: boolean;
+  featureTour: boolean;
+  offerFeatures: boolean;
   /** A request for a card's items to open a new row with the caret in it; `seq` makes each request new. */
   addItem: { projectId: string; seq: number } | null;
   /** A request for a card to open its note field (§5.8); `seq` makes each request new. */
@@ -78,6 +80,8 @@ export const useUi = create<UiState>((set, get) => ({
   draftStatus: null,
   setupOpen: false,
   tourIntro: true,
+  featureTour: false,
+  offerFeatures: false,
   addItem: null,
   addNote: null,
   quickAddOpen: false,
@@ -95,7 +99,7 @@ export const useUi = create<UiState>((set, get) => ({
   jumpTo: (target) => set({ jump: { ...target, seq: ++seq } }),
   openSheet: (sheet) => set({ sheet }),
   requestDraft: (projectId) => set({ draftStatus: { projectId, seq: ++seq } }),
-  setSetupOpen: (setupOpen, tourIntro = true) => set(setupOpen ? { setupOpen, tourIntro } : { setupOpen }),
+  setSetupOpen: (setupOpen, tourIntro = true) => set(setupOpen ? { setupOpen, tourIntro, featureTour: false } : { setupOpen, featureTour: false, offerFeatures: false }),
   requestAddItem: (projectId) => set({ addItem: { projectId, seq: ++seq } }),
   requestAddNote: (projectId) => set({ addNote: { projectId, seq: ++seq } }),
 }));

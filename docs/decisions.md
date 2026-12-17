@@ -2394,3 +2394,13 @@ Voice and notes add 2.8 kB gzipped to the first load (239.8 → 242.6 kB, measur
 - **On by default, off deletes.** Being able to copy a transcript after a failed send is the point; turning the setting off deletes the file and stops keeping new ones. Clear all and Delete write the smaller list at once, and an empty list leaves no file.
 - **Scripted and test runs** keep history in a throwaway temporary folder, never the person's own, and log only the file's mode and entry count, never its text.
 - **⌘Y is a global hot key only while the panel is up**, like Esc (D-187), so it's never taken from other apps at rest.
+
+<a id="d-194"></a>
+
+### D-194 · Compact Settings, a four-stop walkthrough, and voice during bridge updates
+
+*Recorded 2026-12-17 · Active · updates D-175 and D-185*
+
+- **Settings opens on a one-screen index.** Basics and Connections keep their sections and jump targets. Each heading now has a disclosure button and a short status. Panels fold independently so a person can compare two sections or return to an unfinished form. Hidden controls leave the focus cycle. History and both tours live under Advanced; the optional cloud key and word budget live under Advanced voice.
+- **Learning the board is separate from configuring it.** Quick walkthrough reuses the setup tour’s spotlight, keyboard navigation, and reduced-motion behavior. Offer it at welcome and after naming the first project without interrupting the first item. It never changes setup flags or enables a service. Existing users can replay it in Settings; the demo has no setup.
+- **Voice status is not a pairing test for the Mac app.** The web view’s bridge pairing and the native voice pairing are independent. The web view can read model status with its own pairing but cannot infer the native pairing from it. Offer the app’s settings action rather than guessing. Contract 2 supports updates, not voice; contract 3 adds voice and 4 extends it. Wait out updates, invalidate older reads, and refresh on focus and after a restart. Use the bridge’s model labels, state, and byte counts. No progress percentage when the total is unknown.

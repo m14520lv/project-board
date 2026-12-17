@@ -41,7 +41,7 @@ async function setup(
 
 /** Settings → Sign in with GitHub, until the code shows. */
 async function startSignIn(page: Page) {
-  await openSettings(page);
+  await openSettings(page, 'sync');
   await settings(page).getByRole('button', { name: 'Sign in with GitHub' }).click();
   await expect(settings(page).getByTestId('device-code')).toHaveText(USER_CODE);
 }
@@ -155,7 +155,7 @@ test.describe('Sign in with GitHub (D-168)', () => {
   test('a bridge whose GitHub App isn’t set up says who can fix it, with no retry loop', async ({ page }) => {
     const { s } = await setup(page);
     s.setupBroken = true;
-    await openSettings(page);
+    await openSettings(page, 'sync');
     await settings(page).getByRole('button', { name: 'Sign in with GitHub' }).click();
     await expect(settings(page).getByRole('alert')).toContainText('Sign-in isn’t set up on this bridge yet.');
     await expect(settings(page).getByRole('button', { name: 'Try again' })).toHaveCount(0);
@@ -164,7 +164,7 @@ test.describe('Sign in with GitHub (D-168)', () => {
 
   test('not paired yet: Sign in opens the Allow page inside the click, then shows the code', async ({ page, context }) => {
     const { bridge } = await setup(page, { paired: false });
-    await openSettings(page);
+    await openSettings(page, 'sync');
     await expect.poll(() => bridge.log.some((l) => l.path === '/health')).toBe(true);
     const popupPromise = context.waitForEvent('page');
     await settings(page).getByRole('button', { name: 'Sign in with GitHub' }).click();
@@ -227,7 +227,7 @@ test.describe('renewing a sign-in (D-168)', () => {
 
   const askedToSignIn = async (page: Page) => {
     await expect(dot(page)).toHaveAccessibleName(/Sync error/, { timeout: 10_000 });
-    await openSettings(page);
+    await openSettings(page, 'sync');
     await expect(settings(page).getByText('Your GitHub sign-in ended. Sign in again to keep syncing.', { exact: false })).toBeVisible();
     await expect(settings(page).getByRole('button', { name: 'Sign in again' })).toBeVisible();
   };
@@ -261,7 +261,7 @@ test.describe('renewing a sign-in (D-168)', () => {
 
     bridge.offline = false;
     s.refreshSignedOut = true;
-    await openSettings(page);
+    await openSettings(page, 'sync');
     await settings(page).getByRole('group', { name: 'Sync status' }).getByRole('button', { name: 'Sync now' }).click();
     await expect(settings(page).getByText('Your GitHub sign-in ended. Sign in again to keep syncing.', { exact: false })).toBeVisible();
     await expect(settings(page).getByRole('button', { name: 'Sign in again' })).toBeVisible();
@@ -354,7 +354,7 @@ test.describe('renewing a sign-in (D-168)', () => {
 test.describe('without sign-in on the bridge, the token cards stay (D-168)', () => {
   test('a bridge from before sign-in: Set up sync, and no Sign in button', async ({ page }) => {
     await setup(page, { capability: 'absent' });
-    await openSettings(page);
+    await openSettings(page, 'sync');
     await expect(settings(page).getByRole('button', { name: 'Set up sync' })).toBeVisible();
     await expect(settings(page).getByRole('button', { name: 'Sign in with GitHub' })).toHaveCount(0);
   });
@@ -366,7 +366,7 @@ test.describe('without sign-in on the bridge, the token cards stay (D-168)', () 
     });
     await openBoard(page, '');
     await importBoard(page, local);
-    await openSettings(page);
+    await openSettings(page, 'sync');
     await expect(settings(page).getByRole('button', { name: 'Set up sync' })).toBeVisible();
     await expect(settings(page).getByRole('button', { name: 'Sign in with GitHub' })).toHaveCount(0);
     expect(requests).toEqual([]);

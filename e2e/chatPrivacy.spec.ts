@@ -106,7 +106,7 @@ test.describe('chat privacy', () => {
     const { privacy } = await setup(page);
     await expect(suggestionCount(page)).toHaveAccessibleName('Suggestions · 3');
 
-    await openSettings(page);
+    await openSettings(page, 'assist');
     await button(page, /^Privacy/).click();
     await expect(button(page, /^Privacy/)).toHaveAttribute('aria-expanded', 'true');
     await expect(panel(page).getByText(/^Reads all your conversations\./)).toBeVisible();
@@ -147,7 +147,7 @@ test.describe('chat privacy', () => {
 
   test('a channel let back in is saved without it, and a failed save is undone in words', async ({ page }) => {
     const { bridge, privacy } = await setup(page, { channels: ['C0ENGWEB'] });
-    await openSettings(page);
+    await openSettings(page, 'assist');
     await button(page, /^Privacy/).click();
     const eng = panel(page).getByRole('checkbox', { name: /#eng-web/ });
     await expect(eng).toBeChecked();
@@ -165,7 +165,7 @@ test.describe('chat privacy', () => {
 
   test('pause: a calm gray line with Resume, and nothing syncs until then', async ({ page }) => {
     const { bridge, privacy } = await setup(page);
-    await openSettings(page);
+    await openSettings(page, 'assist');
     const sync = button(page, 'Sync Slack now');
     await expect(sync).toBeEnabled();
     await button(page, /^Pause/).click();
@@ -193,14 +193,14 @@ test.describe('chat privacy', () => {
 
   test('for 1 hour says until when, and a pause set on the Mac shows after a reload', async ({ page }) => {
     const { privacy } = await setup(page);
-    await openSettings(page);
+    await openSettings(page, 'assist');
     await button(page, /^Pause/).click();
     await settingsDialog(page).getByRole('button', { name: 'For 1 hour' }).click();
     await expect(chatToggle(page)).toHaveAccessibleName(/Paused until 10:31 AM\./);
 
     privacy!.pause = { until: '2026-12-03T08:00:00-08:00' };
     await page.reload();
-    await openSettings(page);
+    await openSettings(page, 'assist');
     await expect(chatToggle(page)).toHaveAccessibleName(/Paused until tomorrow, 8:00 AM\./);
     await expect(button(page, 'Sync Slack now')).toBeDisabled();
     await expect(button(page, 'Resume')).toBeVisible();
@@ -208,7 +208,7 @@ test.describe('chat privacy', () => {
 
   test('paused on the Mac meanwhile: Sync now says so instead of checking', async ({ page }) => {
     const { bridge, privacy } = await setup(page);
-    await openSettings(page);
+    await openSettings(page, 'assist');
     privacy!.pause = { until: null };
     await button(page, 'Sync Slack now').click();
     await expect(chatToggle(page)).toHaveAccessibleName(/Paused until you turn it back on\./);
@@ -218,7 +218,7 @@ test.describe('chat privacy', () => {
 
   test('what it read: counts per kind and channel names, never message text', async ({ page }) => {
     await setup(page);
-    await openSettings(page);
+    await openSettings(page, 'assist');
     await button(page, /^Privacy/).click();
     await button(page, /^What it read/).click();
     await expect(panel(page).getByText(/^Last check \d+m ago$/)).toBeVisible();
@@ -234,13 +234,13 @@ test.describe('chat privacy', () => {
 
   test('an older bridge has no Pause or Privacy, and the demo has neither', async ({ page }) => {
     await setup(page, null);
-    await openSettings(page);
+    await openSettings(page, 'assist');
     await expect(button(page, 'Sync Slack now')).toBeVisible();
     await expect(button(page, /^Pause/)).toHaveCount(0);
     await expect(button(page, /^Privacy/)).toHaveCount(0);
 
     await openBoard(page, '?demo=1');
-    await openSettings(page);
+    await openSettings(page, 'assist');
     await expect(button(page, /^Pause/)).toHaveCount(0);
     await expect(button(page, /^Privacy/)).toHaveCount(0);
   });
@@ -250,7 +250,7 @@ test.describe('chat privacy, dark', () => {
   test.use({ colorScheme: 'dark' });
   test('the open panels pass axe and stay gray in dark mode', async ({ page }) => {
     await setup(page, { pause: { until: null } });
-    await openSettings(page);
+    await openSettings(page, 'assist');
     await expect(chatToggle(page)).toHaveAccessibleName(/Paused until you turn it back on\./);
     await expectGray(settingsDialog(page).getByText('Paused until you turn it back on.', { exact: true }));
     await button(page, /^Privacy/).click();

@@ -4,6 +4,7 @@ import { boardOf, importBoard, item, openSettings, project } from './boards';
 import { FakeBridge, type FakeBridgeOptions } from './bridge';
 import { expect, expectNoSeriousA11yViolations, openBoard, settle, test } from './fixtures';
 import { installVoice, MODEL_BYTES, type FakeVoice, type MacMessage } from './voiceBridge';
+import { installUpdater, NEW } from './updateBridge';
 
 /**
  * §20 voice, the page's side: Settings → Voice against the fake bridge's voice routes, `window.__pbVoice` with a
@@ -41,8 +42,10 @@ async function setup(page: Page, opts: Options = {}) {
 }
 
 async function openVoice(page: Page) {
-  await openSettings(page);
+  await openSettings(page, 'voice', 'dock');
   const section = page.getByRole('dialog', { name: 'Settings' }).locator('[data-settings-section="voice"]');
+  await expect(section.locator(':scope > h3')).not.toContainText('Checking…');
+  if (await section.locator('[data-settings-section="cloud"]').count()) await section.getByRole('button', { name: 'Advanced voice' }).click();
   await section.scrollIntoViewIfNeeded();
   return section;
 }
@@ -51,6 +54,47 @@ const toast = (page: Page, text: string | RegExp) => page.getByRole('status').lo
 const card = (page: Page, name: string) => page.getByRole('article', { name });
 
 test.describe('Settings → Voice', () => {
+  test('contract 2 updates through restart to contract 4, even with Voice folded', async ({page}) => {
+    await stubMacApp(page, true);
+    const bridge = await FakeBridge.install(page, { paired: true });
+    const voice = installVoice(bridge);
+    const updater = installUpdater(bridge);
+    bridge.extensions.push({health: () => updater.commit === NEW.commit ? {contract:4, voice:true} : {contract:2, voice:false}});
+    await openBoard(page, '');
+    await openSettings(page, 'voice');
+    const section = page.locator('[data-settings-section="voice"]');
+    const toggle = section.locator(':scope > h3 button');
+    await expect(toggle).toContainText('Update bridge');
+    expect(voice.requests).toHaveLength(0);
+    await section.getByRole('button',{name:'Update now'}).click();
+    await expect(toggle).toContainText('Bridge updating');
+    await toggle.click();
+    await expect(toggle).toContainText('Bridge restarting');
+    await expect(toggle).toContainText('Model download needed', {timeout:15000});
+    await toggle.click();
+    await section.getByRole('button',{name:/Download \(about/}).click();
+    await expect(toggle).toContainText(/Downloading… \d\.\d of 3\.0 GB/);
+    await section.getByRole('button',{name:'Pause'}).click();
+    await expect(toggle).toContainText('Paused');
+    await section.getByRole('button',{name:'Open Mac voice settings'}).click();
+    expect(await macMessages(page)).toContainEqual({type:'settings'});
+  });
+
+  test('voice distinguishes offline, a malformed reply, and a recovered status', async ({page}) => {
+    const {bridge} = await setup(page, {mac:true});
+    bridge!.offline = true;
+    await openSettings(page,'voice');
+    const section = page.locator('[data-settings-section="voice"]');
+    await expect(section).toContainText('Bridge offline');
+    bridge!.offline = false;
+    bridge!.extensions.unshift({handle: (_,url) => url.pathname === '/voice/status' ? {status:200,body:{}} : null});
+    await section.getByRole('button',{name:'Try again'}).click();
+    await expect(section).toContainText('Status unavailable');
+    bridge!.extensions.shift();
+    await section.getByRole('button',{name:'Try again'}).click();
+    await expect(section).toContainText('Model download needed');
+  });
+
   test('a plain browser explains voice lives in the Mac app, with no key field anywhere', async ({ page }) => {
     const { voice } = await setup(page);
     const section = await openVoice(page);
@@ -233,6 +277,10 @@ test.describe('Settings → Voice', () => {
     await setup(page, { mac: true, bridge: false });
     const section = await openVoice(page);
     await expect(section).toContainText('Voice runs through the bridge on your Mac. Connect it under Work tracker.');
+    await section.getByRole('button', { name: 'Open board connection' }).click();
+    const tracker = page.locator('[data-settings-section="tracker"] > h3 button');
+    await expect(tracker).toHaveAttribute('aria-expanded', 'true');
+    await expect(tracker).toBeFocused();
   });
 
   for (const scheme of ['light', 'dark'] as const) {

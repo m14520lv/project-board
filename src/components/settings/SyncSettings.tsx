@@ -1,3 +1,4 @@
+import { Category } from './Category';
 import { AlertTriangle, CloudOff, KeyRound, LogOut, RefreshCw, UserRound } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { defaultDeviceName, errorMessage, needsUser, settingsSyncLine, syncIndicator } from '../../logic/sync';
@@ -118,7 +119,8 @@ export function SyncSettings({ embedded = false, onActive }: { embedded?: boolea
     requestAnimationFrame(() => {
       const root = section.current;
       if (!root || root.contains(document.activeElement)) return;
-      (root.querySelector<HTMLElement>('[data-connect-first]') ?? root.querySelector<HTMLElement>('button:not([disabled])'))?.focus({ preventScroll: true });
+      const next = root.querySelector<HTMLElement>('[data-connect-first]') ?? root.querySelector<HTMLElement>('button:not([disabled], [aria-controls="settings-sync-body"])');
+      next?.focus({ preventScroll: true });
     });
   };
 
@@ -126,18 +128,7 @@ export function SyncSettings({ embedded = false, onActive }: { embedded?: boolea
   useEffect(() => onActive?.(showFlow), [showFlow, onActive]);
 
   return (
-    <section
-      ref={section}
-      className={styles.section}
-      aria-labelledby={embedded ? undefined : 'settings-sync'}
-      aria-label={embedded ? 'Sync' : undefined}
-      data-settings-section="sync"
-    >
-      {!embedded && (
-        <h3 id="settings-sync" className={styles.heading}>
-          Sync
-        </h3>
-      )}
+    <Category id="sync" title="Sync" summary={demo ? 'Demo · Off' : s.choice ? 'Choose a board' : configured ? settingsSyncLine(indicator.label) : 'Off · Local only'} sectionRef={section} embedded={embedded}>
       {demo && (
         <>
           <p className={styles.hint}>This is the demo board. It never syncs. Leave the demo to set up sync on your own board.</p>
@@ -262,7 +253,7 @@ export function SyncSettings({ embedded = false, onActive }: { embedded?: boolea
           </span>
         </label>
       )}
-    </section>
+    </Category>
   );
 }
 

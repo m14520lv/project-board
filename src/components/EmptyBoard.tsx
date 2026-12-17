@@ -4,7 +4,7 @@ import { isMacApp } from '../logic/dockApp';
 import { bringBoardLead, needsSetup } from '../logic/setup';
 import { startProject } from '../store/actions';
 import { useBoard } from '../store/board';
-import { setupDoneOnDevice } from '../store/setup';
+import { setupDoneOnDevice, showFeatures } from '../store/setup';
 import { useUi } from '../store/ui';
 import { useSync } from '../sync/engine';
 import { useTracker } from '../tracker/engine';
@@ -33,6 +33,15 @@ export function EmptyBoard({ onNewProject }: EmptyBoardProps) {
   return welcome || firstRun ? <Welcome /> : <NoProjects onNewProject={onNewProject} />;
 }
 
+export function FeatureOffer() {
+  const offered = useUi(s => s.offerFeatures);
+  if (!offered) return null;
+  return <p className={styles.offer}>
+    <button type="button" className={styles.link} onClick={showFeatures}>Quick walkthrough · 4 steps</button>
+    <button type="button" className={styles.link} onClick={() => useUi.setState({ offerFeatures: false })}>Skip</button>
+  </p>;
+}
+
 function NoProjects({ onNewProject }: EmptyBoardProps) {
   return (
     <div className={styles.empty} data-tour="cards">
@@ -54,6 +63,7 @@ function NoProjects({ onNewProject }: EmptyBoardProps) {
  * the tour and the demo wait one line below, and sync and connections come later (§9.1), never in the way.
  */
 function Welcome() {
+  const fresh = useFirstRun();
   const [name, setName] = useState('');
   const field = useRef<HTMLInputElement>(null);
 
@@ -75,7 +85,10 @@ function Welcome() {
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (name.trim()) startProject(name);
+    if (name.trim()) {
+      if (fresh) useUi.setState({ offerFeatures: true });
+      startProject(name);
+    }
     else field.current?.focus();
   };
 
@@ -101,6 +114,10 @@ function Welcome() {
           <ArrowRight size={14} strokeWidth={1.75} aria-hidden="true" />
         </button>
       </form>
+      <p className={styles.preview}>
+        <button type="button" className={styles.link} onClick={(e) => { keepFocus(e); showFeatures(); }}>Quick walkthrough</button>
+        <span> · 4 steps</span>
+      </p>
       <p className={styles.more}>
         <button
           type="button"

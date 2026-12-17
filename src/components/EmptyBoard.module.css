@@ -111,8 +111,22 @@
   transform: scale(var(--scale-press));
 }
 
-.more {
+.preview {
   margin-top: var(--space-2);
+  color: var(--text-3);
+  font: var(--font-control);
+}
+
+.more {
+  color: var(--text-3);
+  font: var(--font-meta);
+}
+
+.offer {
+  display: flex;
+  justify-content: center;
+  gap: var(--space-4);
+  padding-bottom: var(--space-2);
   color: var(--text-3);
   font: var(--font-meta);
 }

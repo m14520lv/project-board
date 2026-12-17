@@ -68,7 +68,7 @@ test.describe('chat to-dos', () => {
     expect(bridge.log.filter((l) => l.path.startsWith('/chat'))).toEqual([]);
     await expect(chatRows(page)).toHaveCount(0);
 
-    await openSettings(page);
+    await openSettings(page, 'assist');
     await expect(chatToggle(page)).toBeEnabled();
     await expect(chatToggle(page)).not.toBeChecked();
     await expectNoSeriousA11yViolations(page);
@@ -87,7 +87,7 @@ test.describe('chat to-dos', () => {
   test('a bridge without chat: the switch is disabled with the reason, and nothing is read', async ({ page }) => {
     const { bridge } = await setup(page, board(false), null);
     await expect.poll(() => bridge.log.filter((l) => l.path === '/health').length).toBeGreaterThan(0);
-    await openSettings(page);
+    await openSettings(page, 'assist');
     await expect(chatToggle(page)).toBeDisabled();
     await expect(chatToggle(page)).toHaveAccessibleName(/This bridge doesn’t offer chat to-dos yet/);
     await expectNoSeriousA11yViolations(page);
@@ -161,7 +161,7 @@ test.describe('chat to-dos', () => {
     // The prep suggestion for the same meeting takes the slot back.
     await expect(card(page, 'Spring launch').getByRole('group', { name: 'Suggestion: Prep for Spring launch review' })).toBeVisible();
 
-    await openSettings(page);
+    await openSettings(page, 'assist');
     const kind = settingsDialog(page).getByRole('checkbox', { name: 'To-dos from chat' });
     await expect(kind).not.toBeChecked();
     await kind.check();
@@ -245,7 +245,7 @@ test.describe('chat to-dos', () => {
 
   test('a bridge that needs chat access links to the page that grants it', async ({ page }) => {
     await setup(page, board(), { capability: 'needs_connect' });
-    await openSettings(page);
+    await openSettings(page, 'assist');
     await expect(settingsDialog(page).getByText('Needs chat access, one time.')).toBeVisible();
     await expect(settingsDialog(page).getByRole('link', { name: 'Connect chat' })).toHaveAttribute('href', CHAT_CONNECT_URL);
   });
@@ -267,7 +267,7 @@ test.describe('chat to-dos', () => {
 
     test('checks at once, says so calmly, then shows what it found', async ({ page }) => {
       const { chat } = await setup(page, board(), { refreshAnswers: [{ kind: 'done', add: [deck()] }] });
-      await openSettings(page);
+      await openSettings(page, 'assist');
       await expect(syncButton(page)).toBeVisible();
       await expectNoSeriousA11yViolations(page);
       let release!: () => void;
@@ -297,7 +297,7 @@ test.describe('chat to-dos', () => {
 
     test('a long check: it asks again until it’s done, and says when nothing is new', async ({ page }) => {
       const { chat } = await setup(page, board(), { refreshAnswers: [{ kind: 'running' }, { kind: 'done' }] });
-      await openSettings(page);
+      await openSettings(page, 'assist');
       await syncButton(page).click();
       await expect(chatToggle(page)).toHaveAccessibleName(/Checked just now · nothing new/, { timeout: 15_000 });
       expect(chat!.refreshes).toBe(2);
@@ -305,7 +305,7 @@ test.describe('chat to-dos', () => {
 
     test('says why it didn’t finish, in words, and offers it again', async ({ page }) => {
       const { chat } = await setup(page, board(), { refreshAnswers: [{ kind: 'error', status: 429, error: 'rate_limited' }, { kind: 'done', outcome: 'internal' }] });
-      await openSettings(page);
+      await openSettings(page, 'assist');
       await syncButton(page).click();
       await expect(chatToggle(page)).toHaveAccessibleName(/Slack asked to wait a moment\. It checks again on its own\./);
       await expect(syncButton(page)).toBeEnabled();
@@ -317,14 +317,14 @@ test.describe('chat to-dos', () => {
     test('off the company network it says so like the rest of Assist', async ({ page }) => {
       // Like a bridge that doesn't report reachability: the needs_network answer is what says it.
       await setup(page, board(), { refreshAnswers: [{ kind: 'error', status: 503, error: 'needs_network' }] }, { needs: ['tracker', 'ai', 'calendar', 'chat'], reachable: null });
-      await openSettings(page);
+      await openSettings(page, 'assist');
       await syncButton(page).click();
       await expect(chatToggle(page)).toHaveAccessibleName(/Needs your company network/);
     });
 
     test('an older bridge has no button', async ({ page }) => {
       const { chat } = await setup(page, board(), { refresh: false });
-      await openSettings(page);
+      await openSettings(page, 'assist');
       await expect(chatToggle(page)).toBeChecked();
       await expect(chatToggle(page)).toHaveAccessibleName(/Checked Slack/);
       await expect(syncButton(page)).toHaveCount(0);
@@ -333,7 +333,7 @@ test.describe('chat to-dos', () => {
 
     test('a bridge that changed under it: a 404 hides the button', async ({ page }) => {
       const { chat } = await setup(page, board(), { refreshAnswers: [{ kind: 'error', status: 404, error: 'not_found' }] });
-      await openSettings(page);
+      await openSettings(page, 'assist');
       await syncButton(page).click();
       await expect(syncButton(page)).toHaveCount(0);
       expect(chat!.refreshes).toBe(1);
@@ -341,7 +341,7 @@ test.describe('chat to-dos', () => {
 
     test('never on the demo board or in the tour', async ({ page }) => {
       await openBoard(page, '?demo=1');
-      await openSettings(page);
+      await openSettings(page, 'assist');
       await expect(syncButton(page)).toHaveCount(0);
     });
   });

@@ -40,7 +40,7 @@ const loops = (el: Locator) =>
 test.describe('Assist explainers', () => {
   test.beforeEach(async ({ page }) => {
     await openBoard(page);
-    await openSettings(page);
+    await openSettings(page, 'assist');
   });
 
   test('hovering each ⓘ opens its card with a looping scene and what it reads; moving away closes it', async ({ page }) => {
@@ -125,7 +125,7 @@ test.describe('Assist explainers with reduced motion', () => {
   for (const t of TOPICS) {
     test(`the ${t.topic} card shows a still frame and its words, with nothing looping`, async ({ page }) => {
       await openBoard(page);
-      await openSettings(page);
+      await openSettings(page, 'assist');
       await info(page, t.name).click();
       await expect(card(page, t.topic)).toBeVisible();
       await expect(card(page, t.topic)).toContainText(t.words);
@@ -153,7 +153,7 @@ test.describe('Assist explainers on a phone', () => {
 
   test('a tap opens each card inside the screen, a second tap or a tap elsewhere closes it', async ({ page }) => {
     await openBoard(page);
-    await openSettings(page);
+    await openSettings(page, 'assist');
     for (const t of TOPICS) {
       const button = info(page, t.name);
       await button.scrollIntoViewIfNeeded();

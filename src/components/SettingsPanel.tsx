@@ -1,3 +1,4 @@
+import { Category } from './settings/Category';
 import { ChevronRight, Download, Upload, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useId, useRef, useState, type ChangeEvent, type KeyboardEvent, type ReactNode } from 'react';
@@ -5,13 +6,16 @@ import { createPortal } from 'react-dom';
 import { config as zodConfig } from 'zod/mini';
 import zodEnglish from 'zod/v4/locales/en.js';
 import { describeImport, readImport, replaceBoard, type ImportSummary } from '../logic/transfer';
-import { downloadBackup } from '../backup/engine';
+import { useNow } from '../hooks/useNow';
+import { savedAgo } from '../logic/backup';
+import { bridgeOffersBackup, useBackup, downloadBackup } from '../backup/engine';
 import type { BoardData } from '../logic/schema';
 import { exportBoard } from '../store/actions';
 import { useBoard } from '../store/board';
-import { runSetupAgain, settingsClosed, settingsOpened } from '../store/setup';
+import { runSetupAgain, settingsClosed, settingsOpened, showFeatures } from '../store/setup';
 import { useToasts } from '../store/toasts';
 import { useUi } from '../store/ui';
+import { useTracker } from '../tracker/engine';
 import { useSync } from '../sync/engine';
 import { dur, easeIos, easeOut } from '../styles/motion';
 import { HistorySettings } from './settings/HistorySettings';
@@ -34,11 +38,11 @@ zodConfig(zodEnglish());
 
 const FOCUSABLE =
   'button:not([disabled]), [href], input:not([disabled]):not([type="file"]), [tabindex]:not([tabindex="-1"])';
-const focusable = (root: HTMLElement) => [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => !el.closest('[inert]'));
+const focusable = (root: HTMLElement) => [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => !el.closest('[inert], [hidden]') && el.getClientRects().length > 0);
 
 /**
  * Settings (D-37): a glass slide-over on the right. Two groups (§9.1): Basics (sync, backup, appearance, the Mac app) and
- * Connections (the bridge and what runs through it), then More settings, folded, for the rarely used.
+ * Connections (the bridge and what runs through it), then Advanced, folded, for the rarely used.
  */
 export function SettingsPanel() {
   const open = useUi((s) => s.settingsOpen);
@@ -56,6 +60,12 @@ function Panel() {
   const importButton = useRef<HTMLButtonElement>(null);
   const [pending, setPending] = useState<Pending>(null);
   const demo = useBoard((s) => s.mode === 'demo');
+  const backup = useBackup();
+  const bridge = useTracker((s) => bridgeOffersBackup(s));
+  const now = useNow();
+  const saved = bridge ? backup.bridgeSavedAt : backup.fileSavedAt;
+  const problem = bridge ? backup.bridge === 'error' || backup.bridge === 'no_access' : backup.file === 'error' || backup.file === 'needs_permission';
+  const backupSummary = demo ? 'Download or restore' : problem ? 'Check file access' : saved ? savedAgo(saved, now) : 'Download or restore';
   const close = () => useUi.getState().setSettingsOpen(false);
 
   useEffect(() => {
@@ -169,10 +179,7 @@ function Panel() {
 
         <Group label="Basics">
           <SyncSettings />
-          <section className={styles.section} aria-labelledby="settings-data" data-settings-section="data">
-            <h3 id="settings-data" className={styles.heading}>
-              Backup
-            </h3>
+          <Category id="data" title="Backup" summary={backupSummary}>
             <p className={styles.hint}>A backup file is a second copy of the whole board, not a replacement for sync. Restoring one replaces the board.</p>
             {!demo && <BackupStatus />}
             <div className={styles.buttons}>
@@ -210,7 +217,7 @@ function Panel() {
                 </div>
               </div>
             )}
-          </section>
+          </Category>
           <AppearanceSettings />
           <DockAppNudge variant="settings" />
         </Group>
@@ -252,17 +259,19 @@ function MoreSettings({ demo }: { demo: boolean }) {
   return (
     <div className={styles.more}>
       <button type="button" className={styles.disclosure} aria-expanded={open} aria-controls={`${id}-more`} onClick={() => setOpen((o) => !o)}>
+        Advanced
+        <span className={styles.summary}>{syncOn ? 'History · ' : ''}Setup</span>
         <ChevronRight size={14} strokeWidth={1.75} aria-hidden="true" className={styles.disclosureIcon} />
-        More settings
       </button>
-      {open && (
-        <div id={`${id}-more`} className={styles.moreBody}>
+      <div hidden={!open} id={`${id}-more`}>
+        <div className={styles.moreBody}>
           <HistorySettings />
           {!demo && (
             <section className={styles.section} aria-labelledby="settings-setup" data-settings-section="setup">
               <h3 id="settings-setup" className={styles.heading}>
                 Setup
               </h3>
+              <button type="button" className={styles.linkButton} onClick={showFeatures}>Quick walkthrough</button>
               <p className={styles.hint}>Walk through your data, connections, and features again.</p>
               <button type="button" className={styles.linkButton} onClick={runSetupAgain}>
                 Run setup again
@@ -270,7 +279,7 @@ function MoreSettings({ demo }: { demo: boolean }) {
             </section>
           )}
         </div>
-      )}
+      </div>
     </div>
   );
 }

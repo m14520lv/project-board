@@ -36,7 +36,7 @@ test('the tracker section and the tour’s tracker stop say up front that it nee
   const bridge = await FakeBridge.install(page, { paired: true });
   bridge.network = { needs: ALL, reachable: null };
   await openBoard(page, '');
-  await openSettings(page);
+  await openSettings(page, 'tracker', 'assist');
   const section = settings(page).locator('[data-settings-section="tracker"]');
   await expect(section.getByText('Bridge: Connected')).toBeVisible();
   await expect(section.getByText(NOTE, { exact: true })).toBeVisible();
@@ -60,7 +60,7 @@ test('the tracker section and the tour’s tracker stop say up front that it nee
 
   // A bridge that needs no company network: no note.
   bridge.network = { needs: [], reachable: null };
-  await openSettings(page);
+  await openSettings(page, 'tracker', 'assist');
   await settings(page).getByRole('button', { name: 'Sync now' }).click();
   await expect(section.getByText(/Synced/)).toBeVisible();
   await expect(section.getByText(/company network/)).toHaveCount(0);
@@ -101,7 +101,7 @@ test('off the company network, AI, calendar, and chat say so calmly under their 
   });
   await openBoard(page, '');
   await importBoard(page, boardOf([project('p1', 'Spring launch', [item('i1', 'Draft the checklist')])], { ai: true, calendar: true, chat: true }));
-  await openSettings(page);
+  await openSettings(page, 'tracker', 'assist');
   const toggle = (name: RegExp) => settings(page).locator('label').filter({ has: page.getByRole('checkbox', { name }) });
   const ai = toggle(/^AI capture/);
   const calendar = toggle(/^Work calendar/);
