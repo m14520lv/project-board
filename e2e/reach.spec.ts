@@ -131,7 +131,7 @@ test.describe('first run', () => {
     await footer(page, 'Skip tour').click();
     bridge.offline = true;
     await page.reload();
-    await openSettings(page);
+    await openSettings(page, 'tracker');
     const settings = page.getByRole('dialog', { name: 'Settings' });
     await expect(settings.getByRole('heading', { name: 'Work tracker' })).toBeVisible();
     await expect(settings.getByText('Bridge: Not found on this Mac')).toBeVisible();
@@ -146,7 +146,7 @@ test.describe('paired', () => {
     await FakeBridge.install(page, { paired: true, offline: true }, HTTPS_APP_ORIGIN);
     await openHttps(page);
     await expect(page.getByRole('button', { name: /^Sync status: .*Tracker: browser can’t reach the bridge/ })).toBeVisible();
-    await openSettings(page);
+    await openSettings(page, 'tracker');
     const settings = page.getByRole('dialog', { name: 'Settings' });
     await expect(settings.getByText(/^Bridge: Safari can’t reach it yet/)).toBeVisible();
     await expect(settings.locator('code')).toHaveText(INSTALL);

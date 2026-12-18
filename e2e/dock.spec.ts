@@ -92,7 +92,7 @@ test.describe('the nudge in Settings (D-169)', () => {
     test('one recommended path, then Safari’s Dock app in one line, why sync comes first, and it stays dismissed', async ({ page }) => {
       await openBoard(page, '');
       await importBoard(page, local);
-      await openSettings(page);
+      await openSettings(page, 'dock');
       const section = settings(page).getByRole('region', { name: 'Use it as a Mac app' });
       await expect(section).toBeVisible();
       // In Basics (§9.1), after Sync, Backup, and Appearance.
@@ -108,7 +108,7 @@ test.describe('the nudge in Settings (D-169)', () => {
       await section.getByRole('button', { name: 'Don’t show again' }).click();
       await expect(nudge(page)).toHaveCount(0);
       await page.reload();
-      await openSettings(page);
+      await openSettings(page, 'dock');
       await expect(settings(page).getByRole('heading', { name: 'Sync', exact: true })).toBeVisible();
       await expect(nudge(page)).toHaveCount(0);
     });
@@ -116,7 +116,7 @@ test.describe('the nudge in Settings (D-169)', () => {
     test('recommends the Mac app download, with the one macOS step (D-172)', async ({ page }) => {
       await openBoard(page, '');
       await importBoard(page, local);
-      await openSettings(page);
+      await openSettings(page, 'dock');
       const section = settings(page).getByRole('region', { name: 'Use it as a Mac app' });
       await expect(section.getByText('Its own window, Dock icon, and menus, in a small download.')).toBeVisible();
       const link = section.getByRole('link', { name: 'Get the Mac app' });
@@ -149,14 +149,14 @@ test.describe('the nudge in Settings (D-169)', () => {
       await standalone(context);
       await openBoard(page, '');
       await importBoard(page, local);
-      await openSettings(page);
+      await openSettings(page, 'dock');
       await expect(settings(page).getByRole('heading', { name: 'Sync', exact: true })).toBeVisible();
       await expect(nudge(page)).toHaveCount(0);
     });
 
     test('never on the demo board', async ({ page }) => {
       await openBoard(page);
-      await openSettings(page);
+      await openSettings(page, 'dock');
       await expect(settings(page).getByRole('heading', { name: 'Sync', exact: true })).toBeVisible();
       await expect(nudge(page)).toHaveCount(0);
     });
@@ -168,7 +168,7 @@ test.describe('the nudge in Settings (D-169)', () => {
     test('the one Dock line is Chrome’s Install', async ({ page }) => {
       await openBoard(page, '');
       await importBoard(page, local);
-      await openSettings(page);
+      await openSettings(page, 'dock');
       const section = settings(page).getByRole('region', { name: 'Use it as a Mac app' });
       await expect(section.locator('[data-dock-line]')).toHaveText(
         'Or, without a download: in Chrome or Edge, click the install icon at the right of the address bar.',
@@ -182,7 +182,7 @@ test.describe('the nudge in Settings (D-169)', () => {
     test('no nudge: it is the Mac app', async ({ page }) => {
       await openBoard(page, '');
       await importBoard(page, local);
-      await openSettings(page);
+      await openSettings(page, 'dock');
       await expect(settings(page).getByRole('heading', { name: 'Sync', exact: true })).toBeVisible();
       await expect(nudge(page)).toHaveCount(0);
     });
@@ -194,7 +194,7 @@ test.describe('the nudge in Settings (D-169)', () => {
     test('Firefox has no Dock app of its own, so the Mac app comes first and Safari’s way follows', async ({ page }) => {
       await openBoard(page, '');
       await importBoard(page, local);
-      await openSettings(page);
+      await openSettings(page, 'dock');
       const section = settings(page).getByRole('region', { name: 'Use it as a Mac app' });
       await expect(section.getByRole('link', { name: 'Get the Mac app' })).toBeVisible();
       await expect(section.locator('[data-dock-line]')).toHaveText('Or, without a download: open this page in Safari and choose File → Add to Dock…');
@@ -207,7 +207,7 @@ test.describe('the nudge in Settings (D-169)', () => {
     test('no nudge on Windows', async ({ page }) => {
       await openBoard(page, '');
       await importBoard(page, local);
-      await openSettings(page);
+      await openSettings(page, 'dock');
       await expect(settings(page).getByRole('heading', { name: 'Sync', exact: true })).toBeVisible();
       await expect(nudge(page)).toHaveCount(0);
     });
@@ -230,7 +230,7 @@ test.describe('the first-open sheet (§19.6)', () => {
     });
     await openBoard(page, '');
     await importBoard(page, local);
-    await openSettings(page);
+    await openSettings(page, 'dock');
     const link = settings(page).getByRole('link', { name: 'Get the Mac app' });
     await link.scrollIntoViewIfNeeded();
     await link.click();
@@ -369,7 +369,7 @@ test.describe('pairing inside the Dock app (D-169)', () => {
     const bridge = await FakeBridge.install(page, { paired: false });
     await openBoard(page, '');
     await importBoard(page, local);
-    await openSettings(page);
+    await openSettings(page, 'tracker');
     await expect.poll(() => bridge.log.filter((l) => l.path === '/health').length).toBeGreaterThan(0);
     const popupPromise = context.waitForEvent('page');
     await settings(page).getByRole('button', { name: /^Connect / }).click();

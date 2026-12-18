@@ -1,6 +1,6 @@
 import { useEffect, useMemo } from 'react';
 import { Board } from './components/Board';
-import { EmptyBoard } from './components/EmptyBoard';
+import { EmptyBoard, FeatureOffer } from './components/EmptyBoard';
 import { Header } from './components/Header';
 import { MobileTabs } from './components/MobileTabs';
 import { ArchivedDrawer } from './components/ArchivedDrawer';
@@ -105,6 +105,7 @@ export function App() {
         <VoiceNudge />
         <div className={styles.layout}>
           <main id="board" className={styles.board} aria-label="Board" hidden={isMobile && view !== 'board'}>
+            {mode === 'local' && hasProjects && <FeatureOffer />}
             {mode !== 'loading' &&
               settings &&
               (hasProjects ? <Board settings={settings} now={now} /> : <EmptyBoard onNewProject={newProject} />)}

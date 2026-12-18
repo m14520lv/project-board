@@ -27,7 +27,17 @@ export function markSetupDone(): void {
   }
 }
 
-let setupAfterSettings = false;
+let setupAfterSettings: 'setup' | 'features' | null = null;
+
+export function showFeatures(): void {
+  if (useBoard.getState().mode !== 'local') return;
+  if (useUi.getState().settingsOpen) {
+    setupAfterSettings = 'features';
+    useUi.getState().setSettingsOpen(false);
+  } else {
+    useUi.setState({ setupOpen: true, featureTour: true });
+  }
+}
 
 /**
  * Settings → Run setup again. The tour opens once Settings has finished closing (`settingsClosed`): mounted over the
@@ -36,18 +46,20 @@ let setupAfterSettings = false;
  */
 export function runSetupAgain(): void {
   if (useBoard.getState().mode !== 'local') return;
-  setupAfterSettings = true;
+  setupAfterSettings = 'setup';
   useUi.getState().setSettingsOpen(false);
 }
 
 /** Settings' exit finished. */
 export function settingsClosed(): void {
   if (!setupAfterSettings) return;
-  setupAfterSettings = false;
-  useUi.getState().setSetupOpen(true);
+  const tour = setupAfterSettings;
+  setupAfterSettings = null;
+  if (tour === 'features') showFeatures();
+  else useUi.getState().setSetupOpen(true);
 }
 
 /** Settings opened again before it finished closing: the user chose Settings, not the tour. */
 export function settingsOpened(): void {
-  setupAfterSettings = false;
+  setupAfterSettings = null;
 }

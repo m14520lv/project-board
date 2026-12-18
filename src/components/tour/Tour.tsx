@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
 import { followFrames } from '../../lib/follow';
 import { holeMask, holeRect, placeCoach, type Rect, type Size } from '../../logic/coach';
-import { applyTourChat, moveStop, resolveStop, tourStops, type TourStop } from '../../logic/setup';
+import { applyTourChat, FEATURE_STOPS, moveStop, resolveStop, tourStops, type TourStop } from '../../logic/setup';
 import { useBoard } from '../../store/board';
 import { markSetupDone } from '../../store/setup';
 import { useUi } from '../../store/ui';
@@ -32,6 +32,10 @@ export function Tour() {
 
 /** Where each stop points, first visible match wins; none (or nothing visible) centers the box with no arrow. */
 const TARGETS: Record<TourStop, readonly string[]> = {
+  planning: ['[data-tour="rail-head"]', '#tab-today'],
+  capture: ['[data-quick-add-trigger]', '[data-search-trigger]'],
+  actions: ['[data-capture-trigger]', '[data-settings-trigger]'],
+  protection: ['[data-tour="sync"]'],
   welcome: [],
   sync: ['[data-tour="sync"]'],
   bridge: [],
@@ -99,7 +103,8 @@ function TourView() {
   const name = useBoard((s) => s.board?.settings.tracker.name ?? 'Tracker');
   const bridge = connection !== 'unpaired' || reach === 'found';
   const intro = useUi((s) => s.tourIntro);
-  const stops = useMemo(() => tourStops({ bridge, chat: bridge && chatCapability !== 'off', intro }), [bridge, chatCapability, intro]);
+  const features = useUi(s => s.featureTour);
+  const stops = useMemo<readonly TourStop[]>(() => features ? FEATURE_STOPS : tourStops({ bridge, chat: bridge && chatCapability !== 'off', intro }), [features, bridge, chatCapability, intro]);
   const [wanted, setWanted] = useState<TourStop>(() => stops[0] ?? 'welcome');
   const stop = resolveStop(stops, wanted);
   const index = stops.indexOf(stop);
@@ -119,8 +124,8 @@ function TourView() {
   const [geo, setGeo] = useState<Geometry>({ target: null, box: { width: 0, height: 0 }, view: { width: window.innerWidth, height: window.innerHeight }, body: null });
 
   useEffect(() => {
-    void probeBridge();
-  }, []);
+    if (!features) void probeBridge();
+  }, [features]);
 
   // The target moves with scrolling, resizing, and the board itself (turning AI on adds the ✨ button). One frame
   // loop reads it while anything moves, and only a real change re-renders.
@@ -204,6 +209,7 @@ function TourView() {
     const opener = active instanceof HTMLElement && active !== document.body ? active : null;
     return () => {
       if (opener?.isConnected) opener.focus({ preventScroll: true });
+      else if (features) document.querySelector<HTMLElement>('[data-settings-trigger]')?.focus({preventScroll: true});
     };
   }, []);
   useEffect(() => {
@@ -222,7 +228,7 @@ function TourView() {
     if (closing) return;
     if (chatShown.current) useBoard.getState().commit((b, at) => applyTourChat(b, chatOn, true, at));
     setClosing(true);
-    markSetupDone();
+    if (!features) markSetupDone();
     void requestPersistence();
     window.setTimeout(() => useUi.getState().setSetupOpen(false), (reduced ? dur.fast : dur.base) * 1000);
   };
@@ -377,6 +383,26 @@ interface StopContent {
 
 /** Each stop's words, one or two plain sentences, and the very Settings control it's about. */
 const STOPS: Record<TourStop, (p: StopProps) => StopContent> = {
+  planning: () => ({
+    title: 'Choose what to do today',
+    text: <><p>Give each project a card. Add a checklist item and plan it for Today or the next workday.</p>
+      <p>Today gathers those items across projects. If something slips, Address means it’s time to finish it or pick a new date.</p></>,
+  }),
+  capture: () => ({
+    title: 'Quick add from anywhere',
+    text: <><p>Open Search and choose New item. On a phone, just tap + in the header.</p>
+      <p>Try “Send the first draft”. Pick a project, or leave it in Inbox and sort it later.</p></>,
+  }),
+  actions: () => ({
+    title: 'Turn notes into actions',
+    text: <><p>With a bridge on your Mac, turn on AI in Settings → Assist. Use the sparkles to turn meeting notes into tasks or draft a status.</p>
+      <p>In the Mac app, hold your voice shortcut and say “Add a reminder to send the draft tomorrow”. Review the proposal before you confirm.</p></>,
+  }),
+  protection: () => ({
+    title: 'Keep a second copy',
+    text: <><p>Your board starts in this browser. Clearing browser data can erase it.</p>
+      <p>Open Settings → Sync to keep a private copy across devices. Under Backup, download a file you can restore later.</p></>,
+  }),
   welcome: () => ({
     title: 'Welcome to your board',
     text: (
@@ -418,7 +444,7 @@ const STOPS: Record<TourStop, (p: StopProps) => StopContent> = {
     text: <p>Link a card to its {name} item, and the card shows the item’s status and brings in its updates.</p>,
     controls: (
       <div className={styles.section}>
-        <TrackerSettings />
+        <TrackerSettings embedded />
       </div>
     ),
   }),

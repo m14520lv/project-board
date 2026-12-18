@@ -117,7 +117,7 @@ test('⌘K offers Leave demo only on the demo board', async ({ page }) => {
 
 test('Settings → Sync on the demo offers Leave demo', async ({ page }) => {
   await openBoard(page, '?demo=1');
-  await openSettings(page);
+  await openSettings(page, 'sync', 'tracker');
   const settings = page.getByRole('dialog', { name: 'Settings' }).locator('[data-settings-section="sync"]');
   await expect(settings.getByText('This is the demo board. It never syncs. Leave the demo to set up sync')).toBeVisible();
   await settings.getByRole('button', { name: 'Leave demo' }).click();
@@ -127,7 +127,7 @@ test('Settings → Sync on the demo offers Leave demo', async ({ page }) => {
 
 test('the tracker section on the demo offers Leave demo', async ({ page }) => {
   await openBoard(page, '?demo=1');
-  await openSettings(page);
+  await openSettings(page, 'sync', 'tracker');
   const section = page.locator('[data-settings-section="tracker"]');
   await expect(section.getByText('This is the demo board. It never connects. Leave the demo to connect')).toBeVisible();
   // Nothing can connect here, so Connections doesn't pitch the bridge.

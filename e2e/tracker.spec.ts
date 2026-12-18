@@ -53,7 +53,7 @@ async function setup(page: Page, projects: Project[], opts: Parameters<typeof Fa
 const card = (page: Page, name = 'Checkout') => page.getByRole('article', { name });
 
 async function syncNow(page: Page) {
-  await openSettings(page);
+  await openSettings(page, 'tracker');
   const dialog = page.getByRole('dialog', { name: 'Settings' });
   await dialog.getByRole('button', { name: 'Sync now' }).click();
   await expect(dialog.getByText(/Bridge: Connected · Synced just now/)).toBeVisible();
@@ -460,7 +460,7 @@ test.describe('sending', () => {
 
   test('auto-post is gone: no setting, and a board that had it on never posts by itself', async ({ page }) => {
     const bridge = await setup(page, [linkedCheckout()], { paired: true }, { tracker: { ...TRACKER, autoPost: true as unknown as false } } /* as an older app saved it */);
-    await openSettings(page);
+    await openSettings(page, 'tracker');
     await expect(page.getByRole('dialog', { name: 'Settings' }).getByText(/Auto-post/)).toHaveCount(0);
     await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog', { name: 'Settings' })).toBeHidden();
@@ -500,7 +500,7 @@ test.describe('bridge states', () => {
       await expect(banner.getByRole('button', { name: 'Copied' })).toBeVisible();
       expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('tracker login');
     }
-    await openSettings(page);
+    await openSettings(page, 'tracker');
     await expect(page.getByText('Bridge: Needs Work tracker sign-in')).toBeVisible();
     await expectNoSeriousA11yViolations(page);
   });
@@ -508,7 +508,7 @@ test.describe('bridge states', () => {
   test('bridge offline: cached data, quiet notes, nothing breaks', async ({ page }) => {
     await setup(page, [linkedCheckout({ tracker: link(2062, { name: 'Cached name', status: 'at_risk', statusLabel: 'At Risk' }) })], { paired: true, offline: true });
     await expect(card(page).getByRole('button', { name: 'WT 2062: At Risk. Show Work tracker details' })).toBeVisible();
-    await openSettings(page);
+    await openSettings(page, 'tracker');
     await page.getByRole('button', { name: 'Sync now' }).click();
     await expect(page.getByText('Bridge: Not running on this Mac')).toBeVisible();
     await page.keyboard.press('Escape');
@@ -521,7 +521,7 @@ test.describe('bridge states', () => {
   test('tracker off its network: the bridge is running, the VPN hint shows, and Sync now recovers', async ({ page }) => {
     const bridge = await setup(page, [linkedCheckout({ tracker: link(2062, { name: 'Cached name', status: 'at_risk', statusLabel: 'At Risk' }) })], { paired: true });
     bridge.itemError = { status: 503, error: 'needs_network' };
-    await openSettings(page);
+    await openSettings(page, 'tracker');
     const settings = page.getByRole('dialog', { name: 'Settings' });
     await settings.getByRole('button', { name: 'Sync now' }).click();
     await expect(settings.getByText('Bridge: Can’t reach Work tracker from this network')).toBeVisible();
@@ -542,7 +542,7 @@ test.describe('bridge states', () => {
   test('a slow tracker call says so, not that the bridge is gone', async ({ page }) => {
     const bridge = await setup(page, [linkedCheckout()], { paired: true });
     bridge.itemError = { status: 504, error: 'timeout' };
-    await openSettings(page);
+    await openSettings(page, 'tracker');
     const settings = page.getByRole('dialog', { name: 'Settings' });
     await settings.getByRole('button', { name: 'Sync now' }).click();
     await expect(settings.getByText('Bridge: Work tracker is slow to answer. Retrying soon.')).toBeVisible();
@@ -567,7 +567,7 @@ test.describe('bridge states', () => {
 
   test('a bridge that does not allow this origin answers nothing', async ({ page }) => {
     const bridge = await setup(page, [linkedCheckout()], { paired: true, allowedOrigin: 'https://someone-else.example' });
-    await openSettings(page);
+    await openSettings(page, 'tracker');
     await page.getByRole('button', { name: 'Sync now' }).click();
     await expect(page.getByText(/^Bridge: Work tracker returned an error/)).toBeVisible();
     expect(bridge.log.length).toBeGreaterThan(0);
@@ -581,7 +581,7 @@ test.describe('bridge states', () => {
 test.describe('pairing', () => {
   test('Connect opens the Allow page; Allow pairs this browser; Disconnect revokes it', async ({ page, context }) => {
     const bridge = await setup(page, [checkout()], { paired: false });
-    await openSettings(page);
+    await openSettings(page, 'tracker');
     const settings = page.getByRole('dialog', { name: 'Settings' });
     await expect(settings.getByRole('heading', { name: 'Work tracker' })).toBeVisible();
     const popupPromise = context.waitForEvent('page');
@@ -596,7 +596,7 @@ test.describe('pairing', () => {
     await card(page).hover();
     await expect(card(page).getByRole('button', { name: 'Link Checkout to a WT item' })).toBeVisible();
 
-    await openSettings(page);
+    await openSettings(page, 'tracker');
     await settings.getByRole('button', { name: 'Disconnect' }).click();
     await expect(settings.getByRole('button', { name: 'Connect Work tracker' })).toBeVisible();
     expect(bridge.log.some((l) => l.method === 'DELETE' && l.path === '/pair' && l.authorized)).toBe(true);
@@ -609,7 +609,7 @@ test.describe('pairing', () => {
 
   test('Cancel on the Allow page leaves this browser unpaired', async ({ page, context }) => {
     await setup(page, [checkout()], { paired: false });
-    await openSettings(page);
+    await openSettings(page, 'tracker');
     const popupPromise = context.waitForEvent('page');
     await page.getByRole('button', { name: 'Connect Work tracker' }).click();
     const popup = await popupPromise;
@@ -620,7 +620,7 @@ test.describe('pairing', () => {
 
   test('without an opener (the page opened as a plain tab), Allow still connects on its own', async ({ page, context }) => {
     await setup(page, [checkout()], { paired: false });
-    await openSettings(page);
+    await openSettings(page, 'tracker');
     const settings = page.getByRole('dialog', { name: 'Settings' });
     const popupPromise = context.waitForEvent('page');
     await settings.getByRole('button', { name: 'Connect Work tracker' }).click();
@@ -641,7 +641,7 @@ test.describe('pairing', () => {
 
   test('if the browser shows nothing, the in-app link opens the Allow page, and that connects too', async ({ page, context }) => {
     await setup(page, [checkout()], { paired: false });
-    await openSettings(page);
+    await openSettings(page, 'tracker');
     const settings = page.getByRole('dialog', { name: 'Settings' });
     const first = context.waitForEvent('page');
     await settings.getByRole('button', { name: 'Connect Work tracker' }).click();
@@ -668,7 +668,7 @@ test.describe('pairing', () => {
       }) as typeof window.open;
     });
     await page.reload();
-    await openSettings(page);
+    await openSettings(page, 'tracker');
     const settings = page.getByRole('dialog', { name: 'Settings' });
     await expect.poll(() => bridge.log.filter((l) => l.path === '/health').length).toBeGreaterThan(0);
     // Still loading when pairing starts: a window opened on the Allow page reads as about:blank until it commits.
@@ -697,7 +697,7 @@ test.describe('pairing', () => {
       }) as typeof window.open;
     });
     await page.reload();
-    await openSettings(page);
+    await openSettings(page, 'tracker');
     const settings = page.getByRole('dialog', { name: 'Settings' });
     await settings.getByRole('button', { name: 'Connect Work tracker' }).click();
     await expect(settings.getByText('Bridge: Waiting for Allow…')).toBeVisible();
@@ -727,7 +727,7 @@ test.describe('pairing', () => {
 
   test('where the Allow page can’t close, its way back goes only to the app, which opens connected (D-149)', async ({ page, context }) => {
     const bridge = await setup(page, [checkout()], { paired: false });
-    await openSettings(page);
+    await openSettings(page, 'tracker');
     const settings = page.getByRole('dialog', { name: 'Settings' });
     const popupPromise = context.waitForEvent('page');
     await settings.getByRole('button', { name: 'Connect Work tracker' }).click();
@@ -746,7 +746,7 @@ test.describe('pairing', () => {
     // Followed in a page of its own: WebKit swaps the opener-less popup's process on the cross-origin navigation.
     const app = await context.newPage();
     await app.goto((await back.getAttribute('href'))!);
-    await openSettings(app);
+    await openSettings(app, 'tracker');
     await expect(app.getByRole('dialog', { name: 'Settings' }).getByText(/Bridge: Connected/)).toBeVisible();
 
     // A forged way back to another origin falls back to the app's own root.
@@ -762,7 +762,7 @@ test.describe('pairing', () => {
 
   test('a token another tab claimed connects this one too, and its Disconnect disconnects this one', async ({ page, context }) => {
     const bridge = await setup(page, [checkout()], { paired: false });
-    await openSettings(page);
+    await openSettings(page, 'tracker');
     const settings = page.getByRole('dialog', { name: 'Settings' });
     const other = await context.newPage();
     await other.goto(page.url());
@@ -776,7 +776,7 @@ test.describe('pairing', () => {
 
   test('a pairing claim works once, and only from the app’s origin', async ({ page, context }) => {
     const bridge = await setup(page, [checkout()], { paired: false });
-    await openSettings(page);
+    await openSettings(page, 'tracker');
     const popupPromise = context.waitForEvent('page');
     await page.getByRole('button', { name: 'Connect Work tracker' }).click();
     const popup = await popupPromise;
@@ -805,7 +805,7 @@ test.describe('pairing', () => {
 
   test('an Allow page left too long says it expired, and so does the app', async ({ page, context }) => {
     const bridge = await setup(page, [checkout()], { paired: false });
-    await openSettings(page);
+    await openSettings(page, 'tracker');
     const popupPromise = context.waitForEvent('page');
     await page.getByRole('button', { name: 'Connect Work tracker' }).click();
     const popup = await popupPromise;
@@ -821,7 +821,7 @@ test.describe('pairing', () => {
 
   test('Cancel in Settings stops waiting for Allow', async ({ page, context }) => {
     await setup(page, [checkout()], { paired: false });
-    await openSettings(page);
+    await openSettings(page, 'tracker');
     const settings = page.getByRole('dialog', { name: 'Settings' });
     const popupPromise = context.waitForEvent('page');
     await settings.getByRole('button', { name: 'Connect Work tracker' }).click();
@@ -835,7 +835,7 @@ test.describe('pairing', () => {
 
   test('a bridge from before claims still pairs through the opener', async ({ page, context }) => {
     await setup(page, [checkout()], { paired: false, legacyPairing: true });
-    await openSettings(page);
+    await openSettings(page, 'tracker');
     const popupPromise = context.waitForEvent('page');
     await page.getByRole('button', { name: 'Connect Work tracker' }).click();
     const popup = await popupPromise;
@@ -848,7 +848,7 @@ test.describe('pairing', () => {
     const bridge = await setup(page, [linkedCheckout()]);
     await syncNow(page);
     bridge.tokens.clear();
-    await openSettings(page);
+    await openSettings(page, 'tracker');
     await page.getByRole('button', { name: 'Sync now' }).click();
     await expect(page.getByRole('button', { name: 'Connect Work tracker' })).toBeVisible();
     expect(await page.evaluate((k) => localStorage.getItem(k), TOKEN_KEY)).toBeNull();
@@ -856,7 +856,7 @@ test.describe('pairing', () => {
 
   test('without a running bridge, Connect explains how to start it', async ({ page }) => {
     await setup(page, [checkout()], { paired: false, offline: true });
-    await openSettings(page);
+    await openSettings(page, 'tracker');
     await page.getByRole('button', { name: 'Connect Work tracker' }).click();
     const settings = page.getByRole('dialog', { name: 'Settings' });
     await expect(settings.getByText('Bridge: Not found on this Mac')).toBeVisible();
@@ -898,7 +898,7 @@ test.describe('bridge status line (D-152)', () => {
       await page.emulateMedia({ colorScheme: scheme });
       const bridge = await setup(page, [checkout()], { paired: true });
       await syncNow(page);
-      await openSettings(page);
+      await openSettings(page, 'tracker');
       let line = await readLine(page);
       expect(line.state).toBe('synced');
       expect(line.word).toBe('Connected');
@@ -930,7 +930,7 @@ test.describe('bridge status line (D-152)', () => {
     await setup(page, [linkedCheckout()], { paired: true, offline: true });
     const dot = page.getByRole('button', { name: /^Sync status: .*Work tracker: bridge not running/ });
     await expect(dot).toHaveAttribute('data-state', 'error');
-    await openSettings(page);
+    await openSettings(page, 'tracker');
     const line = await readLine(page);
     expect([line.state, line.word]).toEqual(['error', 'Not running on this Mac']);
   });

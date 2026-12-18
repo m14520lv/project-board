@@ -107,6 +107,7 @@ test.describe('Settings opens from the real header button (fix 3, D-90)', () => 
       await expect(dialog).toHaveCSS('opacity', '1');
       await expect(dialog.getByRole('button', { name: 'Close settings' })).toBeFocused();
 
+      await dialog.locator('[data-settings-section="data"] > h3 button').click();
       const download = page.waitForEvent('download');
       await dialog.getByRole('button', { name: 'Download a backup' }).click();
       expect((await download).suggestedFilename()).toMatch(/^project-board-\d{4}-\d{2}-\d{2}\.json$/);

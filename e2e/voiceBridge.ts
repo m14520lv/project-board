@@ -40,6 +40,7 @@ export function installVoice(bridge: FakeBridge, over: Partial<Omit<FakeVoice, '
     labels: fake.labels,
   });
   bridge.extensions.push({
+    health: () => ({ contract: fake.supported ? 4 : 2, voice: fake.supported }),
     handle: (method, url, body) => {
       const path = url.pathname;
       if (!path.startsWith('/voice/') && !path.startsWith('/slack/')) return null;
@@ -57,15 +58,15 @@ export function installVoice(bridge: FakeBridge, over: Partial<Omit<FakeVoice, '
       if (method === 'POST' && path === '/voice/model/download') {
         const bytes = fake.accurate.progress?.bytes ?? 0;
         fake.accurate = { state: 'downloading', progress: { bytes, total: MODEL_BYTES }, loaded: false };
-        return { status: 200, body: { accurate: fake.accurate } };
+        return { status: 200, body: fake.accurate };
       }
       if (method === 'POST' && path === '/voice/model/pause') {
         fake.accurate = { ...fake.accurate, state: 'paused' };
-        return { status: 200, body: { accurate: fake.accurate } };
+        return { status: 200, body: fake.accurate };
       }
       if (method === 'DELETE' && path === '/voice/model') {
         fake.accurate = { state: 'not_installed', loaded: false };
-        return { status: 200, body: { accurate: fake.accurate } };
+        return { status: 200, body: fake.accurate };
       }
       if (method === 'PUT' && path === '/voice/speechify/limit') {
         const words = (JSON.parse(body ?? '{}') as { words?: unknown }).words;

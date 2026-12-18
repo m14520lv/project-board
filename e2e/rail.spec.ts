@@ -392,7 +392,7 @@ test.describe('a long rail (M5, §8)', () => {
 test.describe('Settings: export and import JSON (M5, pulled from M6)', () => {
   test('export downloads the whole board as JSON', async ({ page }) => {
     await openBoard(page);
-    await openSettings(page);
+    await openSettings(page, 'data');
     await expectNoSeriousA11yViolations(page);
     const download = page.waitForEvent('download');
     await page.getByRole('button', { name: 'Download a backup' }).click();
@@ -410,7 +410,7 @@ test.describe('Settings: export and import JSON (M5, pulled from M6)', () => {
       project('p2', 'Imported two', [item('c', 'Third thing')]),
       project('p3', 'Old stuff', [], { archivedAt: '2026-11-01T10:00:00.000Z' }),
     ]);
-    await openSettings(page);
+    await openSettings(page, 'data');
     await chooseImportFile(page, JSON.stringify(incoming), 'backup.json');
     const confirm = page.getByRole('group', { name: /Replace your board with “backup.json”/ });
     await expect(confirm).toContainText('2 projects (plus 1 archived) and 3 items, 2 open.');
@@ -421,7 +421,7 @@ test.describe('Settings: export and import JSON (M5, pulled from M6)', () => {
     await expect(card(page, 'Spring launch')).toBeVisible();
 
     // Not JSON: an inline error, nothing replaced.
-    await openSettings(page);
+    await openSettings(page, 'data');
     await chooseImportFile(page, '{ nope');
     await expect(page.getByRole('alert')).toContainText('Couldn’t restore that file.');
     await page.keyboard.press('Escape');

@@ -1,3 +1,4 @@
+import { Category } from './Category';
 import { ExternalLink, LogOut, Plug, RefreshCw, Unplug } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useNow } from '../../hooks/useNow';
@@ -57,7 +58,7 @@ export function lineState(c: Connection, waiting: boolean, reach: BridgeReach | 
  * Settings → linked tracker (§17.5). The section takes the bridge's name as soon as the bridge answers, paired or not;
  * until one ever has, it reads "Tracker". The connection is per device; links and imports sync with the board.
  */
-export function TrackerSettings() {
+export function TrackerSettings({embedded = false}: {embedded?:boolean} = {}) {
   const now = useNow();
   const demo = useBoard((s) => s.mode === 'demo');
   const tracker = useBoard((s) => s.board?.settings.tracker);
@@ -85,10 +86,7 @@ export function TrackerSettings() {
   };
 
   return (
-    <section className={styles.section} aria-labelledby="settings-tracker" data-settings-section="tracker">
-      <h3 id="settings-tracker" className={styles.heading}>
-        {name}
-      </h3>
+    <Category id="tracker" title={name} summary={demo ? 'Demo · Off' : unavailable ? 'Requires a Mac' : waiting ? 'Checking…' : connectionLabel(t.connection, name, t.reach)} embedded={embedded}>
       <p className={styles.hint}>
         Link cards to {name} items. Linked cards show the item’s status and import its updates. Other devices show the last synced
         data.
@@ -176,6 +174,6 @@ export function TrackerSettings() {
 
         </div>
       )}
-    </section>
+    </Category>
   );
 }

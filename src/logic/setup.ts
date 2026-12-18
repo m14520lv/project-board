@@ -5,7 +5,8 @@ import type { BoardData } from './schema';
  * feature can't run here are left out: with no bridge answering, one install stop stands in for the bridge's four.
  */
 export const TOUR_STOPS = ['welcome', 'sync', 'bridge', 'tracker', 'ai', 'calendar', 'suggestions', 'chat', 'done'] as const;
-export type TourStop = (typeof TOUR_STOPS)[number];
+export const FEATURE_STOPS = ['planning', 'capture', 'actions', 'protection'] as const;
+export type TourStop = (typeof TOUR_STOPS)[number] | (typeof FEATURE_STOPS)[number];
 
 export interface TourAvailability {
   /** The bridge answered on this Mac (paired or not). */
@@ -35,7 +36,7 @@ export function resolveStop(stops: readonly TourStop[], current: TourStop): Tour
   if (stops.includes(current)) return current;
   if (current === 'bridge' && stops.includes('tracker')) return 'tracker';
   if ((current === 'tracker' || current === 'ai' || current === 'calendar' || current === 'chat') && stops.includes('bridge')) return 'bridge';
-  for (let i = TOUR_STOPS.indexOf(current) - 1; i >= 0; i--) {
+  for (let i = TOUR_STOPS.findIndex(s => s === current) - 1; i >= 0; i--) {
     const s = TOUR_STOPS[i]!;
     if (stops.includes(s)) return s;
   }

@@ -1,3 +1,4 @@
+import { Category } from './Category';
 import { AlertTriangle, Download, X } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
@@ -93,10 +94,7 @@ export function DockAppNudge({ variant }: { variant: 'settings' | 'tour' }) {
   }
 
   return (
-    <section className={styles.section} aria-labelledby="settings-dock" data-settings-section="dock">
-      <h3 id="settings-dock" className={styles.heading}>
-        Use it as a Mac app
-      </h3>
+    <Category id="dock" title="Use it as a Mac app" summary={'Download'} >
       <div className={css.card} data-dock-nudge="settings">
         {body}
         <div className={flow.actions} data-align="start">
@@ -105,6 +103,6 @@ export function DockAppNudge({ variant }: { variant: 'settings' | 'tour' }) {
           </button>
         </div>
       </div>
-    </section>
+    </Category>
   );
 }

@@ -159,12 +159,12 @@ test.describe('browser storage', () => {
   test('the first edit asks the browser to keep the board, and Settings says it’s kept', async ({ page }) => {
     await mockStorage(page, 'grants');
     await openBoard(page, '');
-    await openSettings(page);
+    await openSettings(page, 'data', 'sync');
     await expect(dialog(page).locator('[data-storage]')).toContainText('Browser storage: May be cleared by the browser');
     await page.keyboard.press('Escape');
     await importBoard(page, data());
     await expect.poll(() => page.evaluate(() => (window as unknown as { __persistCalls: number }).__persistCalls)).toBe(1);
-    await openSettings(page);
+    await openSettings(page, 'data', 'sync');
     await expect(dialog(page).locator('[data-storage]')).toContainText('Browser storage: Kept');
   });
 
@@ -173,7 +173,7 @@ test.describe('browser storage', () => {
     await openBoard(page, '');
     await importBoard(page, data());
     await expect.poll(() => page.evaluate(() => (window as unknown as { __persistCalls: number }).__persistCalls)).toBe(1);
-    await openSettings(page);
+    await openSettings(page, 'data', 'sync');
     await expect(dialog(page).locator('[data-storage]')).toContainText('May be cleared by the browser');
     // §9.1: a fact, not a second warning. Sync's own sentence, just above, carries the warning while sync is off.
     await expect(dialog(page).locator('[data-storage] [data-tone="warn"]')).toHaveCount(0);
@@ -185,7 +185,7 @@ test.describe('browser storage', () => {
     await mockStorage(page, 'unsupported');
     await openBoard(page, '');
     await importBoard(page, data());
-    await openSettings(page);
+    await openSettings(page, 'data', 'sync');
     await expect(dialog(page).locator('[data-storage]')).toContainText('Browser storage: Not reported');
   });
 });
@@ -204,7 +204,7 @@ test.describe('backup file through the bridge', () => {
     // A backup file softens the words, not the advice.
     await expect(notice(page)).toHaveText('Not synced');
 
-    await openSettings(page);
+    await openSettings(page, 'data', 'sync');
     await expect(backupLine(page)).toHaveAttribute('data-backup', 'bridge');
     await expect(backupLine(page)).toContainText('Backup file: saved just now');
     await expect(backupLine(page)).toContainText('Documents → Project Board');
@@ -247,7 +247,7 @@ test.describe('backup file through the bridge', () => {
     await openBoard(page, '');
     await importBoard(page, data());
     await page.clock.runFor(DEBOUNCE_MS + 1000);
-    await openSettings(page);
+    await openSettings(page, 'data', 'sync');
     await expect(backupLine(page)).toContainText('macOS blocked the Documents folder');
     await expect(backupLine(page)).toContainText('Privacy & Security → Files and Folders');
     await expect(backupLine(page).locator('svg').first()).toHaveAttribute('data-tone', 'warn');
@@ -263,7 +263,7 @@ test.describe('backup file through the bridge', () => {
     await page.clock.runFor(DEBOUNCE_MS + 1000);
     expect(backup.saves).toHaveLength(0);
     expect(bridge.log.filter((l) => l.path.startsWith('/backup'))).toEqual([]);
-    await openSettings(page);
+    await openSettings(page, 'data', 'sync');
     await expect(backupLine(page)).toHaveAttribute('data-backup', 'download');
   });
 });
@@ -273,7 +273,7 @@ test.describe('backup file in the browser', () => {
     await mockFilePicker(page);
     await openBoard(page, '');
     await importBoard(page, data());
-    await openSettings(page);
+    await openSettings(page, 'data', 'sync');
     await expect(backupLine(page)).toHaveAttribute('data-backup', 'file');
     await expect(backupLine(page)).toContainText('Backup file: not set up');
     await dialog(page).getByRole('button', { name: 'Keep a backup file…' }).click();
@@ -292,7 +292,7 @@ test.describe('backup file in the browser', () => {
     await page.evaluate(() => ((window as unknown as { __fs: { permission: string } }).__fs.permission = 'prompt'));
     await page.keyboard.type('!');
     await page.clock.runFor(DEBOUNCE_MS + 1000);
-    await openSettings(page);
+    await openSettings(page, 'data', 'sync');
     await expect(backupLine(page)).toContainText('needs your OK to keep saving');
     expect(await fsWrites(page)).toBe(2);
     await dialog(page).getByRole('button', { name: 'Allow saving' }).click();
@@ -308,7 +308,7 @@ test.describe('backup file in the browser', () => {
     await openBoard(page, '');
     await importBoard(page, data());
     await expect(notice(page)).toBeVisible();
-    await openSettings(page);
+    await openSettings(page, 'data', 'sync');
     await expect(backupLine(page)).toHaveAttribute('data-backup', 'download');
     await expect(backupLine(page)).toContainText('download one now and then');
     const download = page.waitForEvent('download');
@@ -332,7 +332,7 @@ test.describe('restore from a backup file', () => {
     await importBoard(page, boardOf([project('p9', 'Something else', [item('x1', 'Other')])]));
     await expect(page.getByRole('article', { name: 'Spring launch' })).toHaveCount(0);
 
-    await openSettings(page);
+    await openSettings(page, 'data', 'sync');
     await chooseImportFile(page, '{"schemaVersion": 1, "projects": "nope"}', 'board-backup.json');
     await expect(dialog(page).getByRole('alert')).toContainText('Couldn’t restore that file.');
     await chooseImportFile(page, file, 'board-backup.json');
@@ -355,7 +355,7 @@ for (const scheme of ['light', 'dark'] as const) {
     await page.clock.runFor(DEBOUNCE_MS + 1000);
     await expect(notice(page)).toBeVisible();
     await expectNoSeriousA11yViolations(page);
-    await openSettings(page);
+    await openSettings(page, 'data', 'sync');
     await dialog(page).locator('[data-settings-section="data"]').scrollIntoViewIfNeeded();
     await expect(backupLine(page)).toContainText('saved');
     await expectNoSeriousA11yViolations(page);

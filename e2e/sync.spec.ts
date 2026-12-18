@@ -21,7 +21,7 @@ const local = boardOf([
 
 /** The setup cards (D-156), start to finish: repository, token page, paste, test, Done. */
 async function connect(page: Page, token = TOKEN) {
-  await openSettings(page);
+  await openSettings(page, 'sync');
   const s = settings(page);
   await s.getByRole('button', { name: 'Set up sync' }).click();
   await s.getByRole('textbox', { name: 'Your repository' }).fill(`${OWNER}/${REPO}`);
@@ -86,7 +86,7 @@ test.describe('sync off by default (D-47)', () => {
     await expect(board(page).locator('article').first()).toBeVisible();
     await settle(page, 120);
     expect(gh.requests.length).toBe(before);
-    await openSettings(page);
+    await openSettings(page, 'sync');
     await expect(settings(page).getByText('This is the demo board. It never syncs')).toBeVisible();
   });
 });
@@ -320,7 +320,8 @@ test.describe('offline, auth, rate limits (§2.2)', () => {
     await expect(dot(page)).toHaveAccessibleName('Sync status: Sync error · open Settings', { timeout: 10_000 });
     await editItem(page, 'Website refresh', 'b', 'Another edit, still local');
     await dot(page).click();
-    await expect(settings(page).getByText('Sync error', { exact: true })).toBeVisible();
+    await expect(settings(page).locator('[data-settings-section="sync"] > h3 button')).toContainText('Sync error');
+    await expect(settings(page).getByRole('group', { name: 'Sync status' }).getByText('Sync error', { exact: true })).toBeVisible();
     await expect(settings(page).getByText(/open Settings/)).toHaveCount(0);
     await expect(settings(page).getByRole('alert')).toContainText('expired or been revoked');
     await expect(settings(page).getByRole('alert')).toContainText('Your changes are safe on this device');
@@ -460,7 +461,7 @@ test.describe('history and restore (§2.2, D-09)', () => {
     await closeSettings(b.page);
     await expect(row(b.page, 'Website refresh', 'a')).toHaveValue('Newer text');
 
-    await openSettings(page);
+    await openSettings(page, 'sync');
     await openMoreSettings(page);
     await settings(page).getByRole('button', { name: 'Show versions' }).click();
     const versions = settings(page).getByRole('list', { name: 'Versions' }).getByRole('button');
@@ -521,6 +522,7 @@ test.describe('the token never leaks (§2.3)', () => {
     );
     expect(idb).not.toContain(TOKEN);
 
+    await settings(page).locator('[data-settings-section="data"] > h3 button').click();
     const download = page.waitForEvent('download');
     await settings(page).getByRole('button', { name: 'Download a backup' }).click();
     const file = await (await download).path();
@@ -569,7 +571,7 @@ test.describe('setup cards (D-156)', () => {
     const gh = new FakeGitHub(null);
     await gh.attach(page);
     await openBoard(page, '');
-    await openSettings(page);
+    await openSettings(page, 'sync');
     const s = settings(page);
     await expect(s.getByRole('heading', { name: 'Use your board on every device' })).toBeVisible();
     await expect(s.getByText('Sync is off')).toBeVisible();
@@ -669,7 +671,7 @@ test.describe('setup cards (D-156)', () => {
   test('with reduced motion the cards only fade', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await openBoard(page, '');
-    await openSettings(page);
+    await openSettings(page, 'sync');
     await settings(page).getByRole('button', { name: 'Set up sync' }).click();
     const transforms = await page.evaluate(() =>
       document.getAnimations().flatMap((a) => ((a.effect as KeyframeEffect | null)?.getKeyframes() ?? []).map((k) => String(k.transform ?? 'none'))),

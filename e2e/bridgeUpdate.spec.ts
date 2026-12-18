@@ -18,7 +18,7 @@ async function paired(page: Page, opts: Parameters<typeof installUpdater>[1] = {
   const bridge = await FakeBridge.install(page, { paired: true });
   const updater = installUpdater(bridge, opts);
   await openBoard(page, '');
-  await openSettings(page);
+  await openSettings(page, 'tracker');
   await expect(section(page).getByText('Bridge: Connected')).toBeVisible();
   return { bridge, updater };
 }

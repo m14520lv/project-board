@@ -48,7 +48,7 @@ test.describe('on Windows', () => {
     await expectNoSeriousA11yViolations(page);
     await skipTour(page);
 
-    await openSettings(page);
+    await openSettings(page, 'tracker', 'assist');
     const tracker = section(page, 'tracker');
     await expect(requirement(tracker)).toHaveText(MAC_ONLY);
     await expect(tracker.getByRole('button', { name: /^Connect / })).toHaveCount(0);
@@ -94,7 +94,7 @@ test.describe('on Windows, with a board a Mac set up', () => {
   test('a switch the Mac turned on stays on, and can be turned off here', async ({ page }) => {
     await openBoard(page, '');
     await importBoard(page, boardOf([project('p1', 'Pricing', [item('i1', 'Draft the deck')])], { ai: true, setupDone: true }));
-    await openSettings(page);
+    await openSettings(page, 'tracker', 'assist');
     const ai = section(page, 'assist').getByRole('checkbox', { name: /^AI capture/ });
     await expect(ai).toBeChecked();
     await expect(ai).toBeEnabled();
@@ -118,7 +118,7 @@ test.describe('on an iPhone', () => {
     await expectNoSeriousA11yViolations(page);
     await skipTour(page);
 
-    await openSettings(page);
+    await openSettings(page, 'tracker', 'assist');
     await expect(requirement(section(page, 'tracker'))).toHaveText(FROM_YOUR_MAC);
     await expect(section(page, 'tracker').getByRole('button', { name: /^Connect / })).toHaveCount(0);
     await expect(section(page, 'assist').getByRole('checkbox', { name: /^Chat to-dos/ })).toBeDisabled();
@@ -142,7 +142,7 @@ test.describe('on a Mac', () => {
     await expect(tourButton(page, 'Check again')).toBeVisible();
     await skipTour(page);
 
-    await openSettings(page);
+    await openSettings(page, 'tracker', 'assist');
     await expect(requirement(section(page, 'tracker'))).toHaveText(ON_A_MAC);
     await expect(section(page, 'tracker').getByRole('button', { name: /^Connect / })).toBeVisible();
     await expect(section(page, 'assist').getByRole('checkbox', { name: /^AI capture/ })).toBeEnabled();
