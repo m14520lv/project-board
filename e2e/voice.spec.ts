@@ -148,6 +148,30 @@ test.describe('Settings → Voice', () => {
     expect(calls).toEqual(['POST /voice/model/download', 'POST /voice/model/pause', 'POST /voice/model/download', 'DELETE /voice/model']);
   });
 
+  test('preparation and verification do not show stale bytes or prompt for a pending key', async ({ page }) => {
+    const { voice } = await setup(page, {
+      mac: true,
+      voice: {
+        step: 0,
+        accurate: { state: 'downloading', phase: 'runtime', progress: { bytes: 0, total: MODEL_BYTES }, loaded: false },
+        cloud: { connected: false, pending: true, wordsUsed: 0, wordLimit: 500_000, resetsAt: null },
+      },
+    });
+    const section = await openVoice(page);
+    const model = section.locator('[data-accurate]');
+    await expect(model).toContainText('Preparing the accurate model');
+    await expect(model.getByRole('progressbar')).toHaveCount(0);
+    await expect(section).toContainText('Checking key');
+    await expect(section).not.toContainText('Add your key');
+    voice!.accurate.phase = 'verify';
+    await expect(model).toContainText('Verifying the accurate model');
+    await expect(model.getByRole('progressbar')).toHaveCount(0);
+    voice!.accurate = { state: 'ready', loaded: false };
+    await expect(model).toContainText('Ready');
+    voice!.cloud.pending = false;
+    await expect(section).toContainText('Add your key');
+  });
+
   test('a download can be cancelled', async ({ page }) => {
     const { voice } = await setup(page, { mac: true, voice: { step: 1, accurate: { state: 'downloading', progress: { bytes: 1_200_000_000, total: MODEL_BYTES }, loaded: false } } });
     const model = (await openVoice(page)).locator('[data-accurate]');

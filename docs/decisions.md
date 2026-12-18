@@ -2404,3 +2404,13 @@ Voice and notes add 2.8 kB gzipped to the first load (239.8 → 242.6 kB, measur
 - **Settings opens on a one-screen index.** Basics and Connections keep their sections and jump targets. Each heading now has a disclosure button and a short status. Panels fold independently so a person can compare two sections or return to an unfinished form. Hidden controls leave the focus cycle. History and both tours live under Advanced; the optional cloud key and word budget live under Advanced voice.
 - **Learning the board is separate from configuring it.** Quick walkthrough reuses the setup tour’s spotlight, keyboard navigation, and reduced-motion behavior. Offer it at welcome and after naming the first project without interrupting the first item. It never changes setup flags or enables a service. Existing users can replay it in Settings; the demo has no setup.
 - **Voice status is not a pairing test for the Mac app.** The web view’s bridge pairing and the native voice pairing are independent. The web view can read model status with its own pairing but cannot infer the native pairing from it. Offer the app’s settings action rather than guessing. Contract 2 supports updates, not voice; contract 3 adds voice and 4 extends it. Wait out updates, invalidate older reads, and refresh on focus and after a restart. Use the bridge’s model labels, state, and byte counts. No progress percentage when the total is unknown.
+
+<a id="d-195"></a>
+
+### D-195 · Recovery preserves the transcript, not consent (§20.10)
+
+*Recorded 2026-12-17 · Active · Mac 1.3.0*
+
+- Reconnecting refreshes status, never intent. Retry is a separate choice. Show preparation, transfer and verification independently: bytes can sit at zero or at the full size while setup is still working. A pending key check is not a missing key.
+- Matching can suggest a likely correction, not confirm an identity. Keep blank drafts editable. Check recipients and text again at confirmation, including spoken commands. The idle timer must not close an active editor or shorten Undo.
+- Keep simple greetings local. Never use free-form bridge text in the request counter or its export. The list stores only category counts on this Mac, separate from transcript history. Acknowledge recording a category only after the write succeeds.

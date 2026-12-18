@@ -163,7 +163,7 @@ function useVoiceStatus(enabled: boolean, commit: string | null | undefined) {
     }
     if (request !== generation.current) return;
     setLoad(next);
-    const fast = next.kind === 'ok' && next.status.accurate.state === 'downloading';
+    const fast = next.kind === 'ok' && (next.status.accurate.state === 'downloading' || next.status.live.speechify.pending);
     timer.current = window.setTimeout(() => void refresh(), fast ? FAST_MS : SLOW_MS);
   }, []);
 
@@ -269,7 +269,7 @@ function VoiceReady({ status, refresh, setAccurate }: ReadyProps) {
           <span>
             {status.labels.speechify} cloud live
             <span className={trackerStyles.toggleHint}>
-              {cloud.connected ? 'Faster with names and jargon. Audio goes to the service with your key.' : 'Add your key below to use it.'}
+              {cloud.pending ? 'Checking your key…' : cloud.connected ? 'Faster with names and jargon. Audio goes to the service with your key.' : 'Add your key below to use it.'}
             </span>
           </span>
         </label>
@@ -289,7 +289,7 @@ function VoiceReady({ status, refresh, setAccurate }: ReadyProps) {
         </label>
       </ExplainedToggle>
 
-      <Category id="cloud" title="Advanced voice" summary={`${status.labels.speechify} · ${cloud.connected ? 'Connected' : 'Optional'}`}>
+      <Category id="cloud" title="Advanced voice" summary={`${status.labels.speechify} · ${cloud.pending ? 'Checking key…' : cloud.connected ? 'Connected' : 'Optional'}`}>
         <CloudCard status={status} refresh={refresh} />
       </Category>
 
@@ -344,7 +344,7 @@ function AccurateCard({ model, name, sharedSource, setAccurate }: { model: Accur
           <span className={model.state === 'error' ? panel.syncWord : undefined}>{line}</span>
         )}
       </p>
-      {moving && (
+      {moving && model.phase !== 'runtime' && model.phase !== 'verify' && (
         <div
           className={styles.bar}
           role="progressbar"
@@ -432,6 +432,7 @@ function CloudCard({ status, refresh }: { status: VoiceStatus; refresh: () => Pr
     void refresh();
   };
 
+  if (cloud.pending) return <p className={panel.hint} role="status">Checking your key…</p>;
   if (!cloud.connected) {
     return (
       <div className={styles.card} data-cloud="off">

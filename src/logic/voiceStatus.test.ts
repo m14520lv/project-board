@@ -74,6 +74,16 @@ describe('reading /voice/status (§20)', () => {
     expect(readAccurate({ state: 'gone' })).toBeNull();
     expect(readAccurate(null)).toBeNull();
   });
+
+  it('keeps setup phases and pending key checks separate from download bytes and missing keys', () => {
+    const raw = { ...status, live: { speechify: { connected: false, pending: true } } };
+    const read = (phase: string) => readVoiceStatus({ ...raw, accurate: { ...status.accurate, phase } })!;
+    expect(read('runtime').live.speechify.pending).toBe(true);
+    expect(accurateLine(read('runtime').accurate, null)).toBe('Preparing the accurate model…');
+    expect(accurateLine(read('verify').accurate, null)).toBe('Verifying the accurate model…');
+    expect(accurateLine(read('model').accurate, null)).toBe('Downloading… 1.2 of 3.0 GB');
+    expect(read('unknown').accurate.phase).toBeNull();
+  });
 });
 
 describe('the accurate model card', () => {

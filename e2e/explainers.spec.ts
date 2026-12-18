@@ -21,7 +21,9 @@ async function hoverOnto(page: Page, target: Locator) {
   await target.scrollIntoViewIfNeeded();
   const b = (await target.boundingBox())!;
   await page.mouse.move(b.x - 30, b.y + b.height / 2);
-  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 4 });
+  // Expanding a Settings section can still move the target after the scroll.
+  // Recheck its stable, unobscured center before the real pointer enters it.
+  await target.hover();
 }
 
 async function expectInViewport(page: Page, el: Locator) {

@@ -1029,6 +1029,16 @@ After voice was used on this device (the app's first `cards()` or `apply` sets a
 
 ---
 
+### 20.10 Voice recovery and review (1.3, D-195)
+
+- Native voice checks bridge health independently of website pairing. A missing or rejected pairing, offline bridge, old contract, ongoing update and failed status read have different recovery paths. Check status after pairing or updating; never resubmit a waiting transcript until **Retry**. Contract 3 supports intent; questions need 4.
+- While visible, refresh downloads and pending key checks every 1.5 s. Settings checks other states every 15 s. During `runtime` and `verify` show preparation and verification, not stalled byte counts. During transfer show available byte progress. Never ask for a key just because its check is pending.
+- A Slack draft can start empty. Ambiguous and approximate matches are suggestions, not recipients. Show distinguishing handles when supplied. Require nonblank text, resolved recipients and explicit confirmation for both spoken and clicked sends.
+- Start the 30-second timer only for idle results. Interaction renews it; editing, pairing, active operations and Undo take priority. No automatic timeout with VoiceOver. Simple greetings work locally without a board snapshot. For unsupported requests, only predefined category counts enter the local feature request list. Voice Settings can copy the counts or clear them.
+- Test with the fake bridge in `mac/Tests/voice-recovery.json`, Swift logic checks and `e2e/voice.spec.ts`. Never use a real account for a smoke test.
+
+---
+
 ## Appendix A: Kickoff prompt (paste into the build tool)
 
 > Read `SPEC.md` and `CLAUDE.md` fully before writing code. Build the app exactly as specified, milestone by milestone (§15). After each milestone: run unit and E2E tests, then do the §14.4 screenshot review loop (at least 2 passes), fix every issue, log the fixes in `docs/ui-review-log.md`, and commit with a message like `M3: items editor`. Don't move on while any test or check fails. If the spec is silent on something, choose the option most consistent with §11–§12 (calm, gray by default, Apple-smooth) and note it in `docs/decisions.md` rather than asking. Never commit tokens or real data. Start with M0 and create the GitHub repo `project-board` with Pages enabled via GitHub Actions.

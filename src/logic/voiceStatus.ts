@@ -21,6 +21,7 @@ const ProgressSchema = z.object({ bytes: z.number().check(z.minimum(0)), total: 
 
 export const AccurateSchema = z.object({
   state: z.enum(ACCURATE_STATES),
+  phase: z.optional(opt(z.enum(['runtime', 'model', 'verify']))),
   source: opt(z.enum(['own', 'shared'])),
   progress: opt(ProgressSchema),
   loaded: z.catch(z.boolean(), false),
@@ -29,6 +30,7 @@ export const AccurateSchema = z.object({
 
 const SpeechifySchema = z.object({
   connected: z.catch(z.boolean(), false),
+  pending: z.optional(z.catch(z.boolean(), false)),
   last4: opt(z.string().check(z.regex(/^[A-Za-z0-9]{4}$/))),
   wordsUsed: count,
   wordLimit: count,
@@ -91,6 +93,8 @@ export function accurateLine(model: AccurateModel, sharedSource: string | null):
     case 'not_installed':
       return 'Not installed';
     case 'downloading':
+      if (model.phase === 'runtime') return 'Preparing the accurate model…';
+      if (model.phase === 'verify') return 'Verifying the accurate model…';
       return done ? `Downloading… ${done}` : 'Downloading…';
     case 'paused':
       return done ? `Paused · ${done}` : 'Paused';

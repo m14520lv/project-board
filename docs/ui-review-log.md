@@ -1105,3 +1105,8 @@ Reviewed the demo board and Settings, then a fresh local welcome and walkthrough
 Re-shot both sizes and themes. The index fits on one screen including Advanced and the Mac app offer. The walkthrough points to Today on desktop and the Today tab on mobile, with the whole coach mark in view. The demo’s plan pills remain the main color accents; no board snapshot change was needed.
 
 Also checked the simulated Mac web view at both widths in both themes: the folded Voice row and expanded model card agreed on 1.2 of 3.0 GB, the bar showed 40%, and Pause and Cancel fit side by side. No console or page errors in these captures.
+
+## 2026-12-17 · Mac 1.3 integration (D-195)
+
+- Pass 1: reviewed the merged demo at 1440×900 and 390×844 in both themes, including Settings and expanded Assist. The three native review fixes were a more distinct download button, a shorter suggestion heading and a plus on each selectable name (see `mac/Tests/VoiceReview.md`). Matched the web view to the panel for preparation, verification and pending key checks: no stalled byte bar or premature key prompt.
+- Pass 2: repeated both sizes and themes, including the history and date popovers, command palette, collapsed card, desktop hover, Address and rail drag, and phone Today. The plan pills still lead, the folded settings summaries fit beside their chevrons, and the expanded mobile controls scroll within the sheet. No baseline updates. Native pairing and permission prompts remain manual checks; the automated sessions use fakes.

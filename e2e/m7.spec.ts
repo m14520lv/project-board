@@ -284,9 +284,10 @@ test.describe('card reorder (§9)', () => {
     await src.hover();
     const grip = src.getByRole('button', { name: 'Reorder Website refresh' });
     await expect(grip).toHaveCSS('opacity', '1');
+    // Hit-test the grip after the import reflow, before measuring the drag path.
+    await grip.hover();
     const g = (await grip.boundingBox())!;
     const target = (await card(page, 'Tax prep').boundingBox())!;
-    await page.mouse.move(g.x + g.width / 2, g.y + g.height / 2);
     await page.mouse.down();
     const steps = 12;
     for (let i = 1; i <= steps; i++) {
@@ -310,12 +311,12 @@ test.describe('card reorder (§9)', () => {
     await importBoard(page, local);
     await settle(page);
     const src = card(page, 'Website refresh');
-    await src.hover();
+    await src.hover({ position: { x: 30, y: 24 } });
     const grip = src.getByRole('button', { name: 'Reorder Website refresh' });
     await expect(grip).toHaveCSS('opacity', '1');
+    await grip.hover();
     const g = (await grip.boundingBox())!;
     const over = (await card(page, 'Tax prep').boundingBox())!;
-    await page.mouse.move(g.x + g.width / 2, g.y + g.height / 2);
     await page.mouse.down();
     await page.mouse.move(g.x + g.width / 2 + 10, g.y + g.height / 2 + 10);
     await expect(page.locator('html')).toHaveAttribute('data-card-drag', '');

@@ -12,10 +12,10 @@ export interface FakeVoice {
   /** False answers 404 on every voice route, like a bridge from before voice. */
   supported: boolean;
   canSend: boolean;
-  accurate: { state: AccurateState; source?: 'own' | 'shared'; progress?: { bytes: number; total: number }; loaded: boolean; error?: string };
+  accurate: { state: AccurateState; phase?: 'runtime' | 'model' | 'verify'; source?: 'own' | 'shared'; progress?: { bytes: number; total: number }; loaded: boolean; error?: string };
   /** Bytes each status read adds while downloading. */
   step: number;
-  cloud: { connected: boolean; last4?: string; wordsUsed: number; wordLimit: number; resetsAt: string | null; usage?: { sttSeconds: number; costUsd: number; asOf: string }; error?: string };
+  cloud: { connected: boolean; pending?: boolean; last4?: string; wordsUsed: number; wordLimit: number; resetsAt: string | null; usage?: { sttSeconds: number; costUsd: number; asOf: string }; error?: string };
   labels: { speechify: string; accurate: string; sharedSource?: string; signupUrl?: string };
   readonly requests: { method: string; path: string; body: unknown }[];
 }
